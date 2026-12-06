@@ -1,6 +1,6 @@
 # SentinelFlow API Referansı
 
-> Bu belge `v2.3.0` rota tablosundan üretilmiştir. Değişmez kaynak(lar):
+> Bu belge `v2.4.0` rota tablosundan üretilmiştir. Değişmez kaynak(lar):
 > interaktif Swagger (`http://localhost:8000/docs`) ve üretilen sözleşmedir
 > (`sentinelflow-web/src/lib/api-schema.ts`). Rota değiştirdikten sonra
 > `python scripts/export_openapi.py` çalıştırıp sözleşmeyi commit edin;
@@ -42,7 +42,7 @@ Aşağıdaki tabloda **Auth** sütunu gereken asgari rolü gösterir.
 | Method | Path | Açıklama | Auth |
 | --- | --- | --- | --- |
 | POST | `/api/v1/auth/login` | Kullanıcı girişi, JWT verir | — |
-| POST | `/api/v1/auth/register` | Yeni kullanıcı kaydı (bootstrap amaçlı; üretimde kapatılmalıdır) | — |
+| POST | `/api/v1/auth/register` | Yeni kullanıcı kaydı (bootstrap amaçlı). `SENTINELFLOW_REGISTRATION_ENABLED=false` iken `403 registration_disabled`; üretimde kapalı tutulur | — |
 | POST | `/api/v1/auth/refresh` | Refresh token ile yeni erişim token'ı | — (refresh token gövdede) |
 | GET | `/api/v1/auth/me` | Oturumdaki kullanıcı | JWT |
 | POST | `/api/v1/auth/logout` | Oturumu kapatır (refresh token iptal) | JWT |
@@ -52,7 +52,7 @@ Aşağıdaki tabloda **Auth** sütunu gereken asgari rolü gösterir.
 
 | Method | Path | Açıklama | Auth |
 | --- | --- | --- | --- |
-| POST | `/api/v1/transactions` | Dolandırıcılık analizi için işlem gönderimi (gerçek zamanlı skorlama) | JWT **veya** `X-API-Key` |
+| POST | `/api/v1/transactions` | Dolandırıcılık analizi için işlem gönderimi (gerçek zamanlı skorlama) | JWT (`analyst`/`admin`) **veya** `X-API-Key` |
 
 ### Alerts (`viewer`+)
 
