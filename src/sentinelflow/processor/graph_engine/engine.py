@@ -52,7 +52,7 @@ def ring_id_for(ibans: list[str]) -> str:
     (Python's ``hash`` of strings changes between processes, so the id used
     to change whenever the API restarted.)
     """
-    digest = hashlib.sha1("|".join(ibans).encode("utf-8")).hexdigest()
+    digest = hashlib.sha1("|".join(ibans).encode("utf-8"), usedforsecurity=False).hexdigest()
     return f"RING-{int(digest[:8], 16) % 100000:05d}"
 
 
