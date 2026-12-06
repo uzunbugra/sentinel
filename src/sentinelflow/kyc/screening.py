@@ -53,6 +53,7 @@ def same_country(a: str, b: str) -> bool:
     """True when two country names or ISO codes name the same country."""
     return _country_key(a) == _country_key(b)
 
+
 # =============================================================================
 # Enums
 # =============================================================================
