@@ -6,6 +6,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- **`.env` is no longer tracked.** The demo computer's `.env` is removed from the repository; its values remain in the git history and must be rotated. CI fails when any `.env` file other than `.env.example` is tracked, and `AGENTS.md` / `CLAUDE.md` tell coding agents not to commit one.
+
 ## [2.4.0] - 2026-12-07
 
 ### Added
