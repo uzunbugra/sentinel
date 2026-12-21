@@ -6,12 +6,23 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Changed
-- **Sprint 5 — demo environment.** The Oracle Cloud deployment is dropped. SentinelFlow runs on a developer's computer with the existing Docker Compose stack and is shared with reviewers through a temporary Tailscale Funnel HTTPS address (`docs/DEMO_TAILSCALE.md`, `docs/SPRINT5_PLAN.md` §12). SF-501, SF-502, SF-511 and SF-512 are cancelled; the server files under `deploy/` stay for a later move to a server.
+## [2.4.0] - 2026-12-07
 
 ### Added
 - **Tailscale Funnel demo.** `scripts/funnel.ps1` starts the stack with `deploy/funnel/compose.funnel.yml` (every container port bound to `127.0.0.1`, registration closed, Caddy on `127.0.0.1:8088` routing `/api` and `/ws` to the API and blocking `/metrics`, `/docs` and registration), waits for health, turns Funnel on and prints the address; `-Stop` / `-Down` turn it off.
 - **Web same-origin mode.** `NEXT_PUBLIC_API_URL=same-origin` makes the web call `/api` on the page's own host and open the WebSocket from `window.location`, so one bundle works on `localhost` and on the Funnel address.
+- **SF-520 — network graph and money rings (#104).** New `/graph` page displaying the Neo4j transaction network, detected money-laundering rings and account neighbourhood exploration.
+- **SF-521 — transaction risk scoring tool (#100).** New `/score` page letting analysts score a transaction with the active LightGBM model and inspect the decision threshold and top-5 feature contributions.
+- **SF-522 — customer KYC screening (#103).** New `/kyc` page for sanctions and PEP screening via `POST /api/v1/kyc/screen`.
+- **SF-523 — synthetic demo transaction form (#101).** Analysts can submit a synthetic demo transaction directly from the dashboard and watch the resulting alert arrive in the live feed.
+- **SF-524 — change-password dialog (#102).** Header user-menu dialog backed by `POST /api/v1/auth/change-password`.
+- **SF-525 — dashboard help assistant (#105).** The existing chat panel is wired into the dashboard as a keyword-based help assistant (no LLM) that loads its starting questions from `/api/v1/chat/suggestions`.
+- **SF-506 — analyst and viewer demo accounts (#94).** `scripts/seed_admin.py` can also seed `analyst` and `viewer` demo accounts alongside the admin user.
+- **Server deployment infrastructure and Sprint 5 docs (#69, #90, #96–#99, #107, #108).** Retained under `deploy/`, `docs/` and `.github/workflows/` for future server deployments: Sprint 5 plan (`docs/SPRINT5_PLAN.md`, #69), production Compose override with no published infra ports and port check (`deploy/compose.prod.yml`, SF-503, #96), Caddy automatic-HTTPS reverse proxy (SF-504, #97), public-origin web build verification (SF-505, #107), daily PostgreSQL backup/restore scripts and systemd timers (SF-508, #98), production runbook and health/disk/memory check (`deploy/README.md`, SF-509, #99), manually triggered SSH deploy workflow (SF-512, #90), and the live acceptance checklist (`docs/SPRINT5_DEMO.md`, SF-510, #108).
+
+### Changed
+- **Sprint 5 — demo environment.** The Oracle Cloud deployment is dropped. SentinelFlow runs on a developer's computer with the existing Docker Compose stack and is shared with reviewers through a temporary Tailscale Funnel HTTPS address (`docs/DEMO_TAILSCALE.md`, `docs/SPRINT5_PLAN.md` §12). SF-501, SF-502, SF-511 and SF-512 are cancelled; the server files under `deploy/` stay for a later move to a server.
+- **SF-526 — web cleanup and feature flags (#106).** Unused frontend components (3D scenes, the Leaflet threat map, the old alert feed and stat card, unused `ui/badge` / `ui/button`) are removed; `NEXT_PUBLIC_ENABLE_AI_CHAT` gates the dashboard assistant and `NEXT_PUBLIC_ENABLE_NETWORK_GRAPH` gates `/graph` and its links.
 
 ### Fixed
 - **Graph page main view was always empty (SF-510).** `GET /api/v1/graph/data` compared the stored Neo4j `DATE_TIME` with an ISO string, which never matches; the query now uses `datetime($since)`.
@@ -19,6 +30,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Rings were listed once per member (SF-510).** A cycle is matched from each of its accounts; the ring queries now keep only the copy that starts at the smallest IBAN, so `GET /api/v1/graph/rings` lists each ring once. Ring ids come from SHA-1 instead of Python's per-process `hash`, so they no longer change when the API restarts.
 - **KYC country filter missed ISO codes (SF-510).** The PEP list stores country names ("Türkiye") while requests send codes ("TR"); `same_country` now treats names, ISO codes and case/diacritic variants of the same country as equal.
 - **Demo doc: the graph needs the detector (SF-510).** `docs/DEMO_TAILSCALE.md` §5 now says the graph page fills only while the Kafka detector writes to Neo4j, and gives the commands to start it with the generator.
+- **Live API-only dashboard without mock fallback (SF-500, #91).** Removed mock fallback data on the dashboard so metrics and feeds show only live API data.
+- **Turkish alert-type labels on linked case alerts (SF-500, #92).** Linked alerts on case detail views now render localized Turkish labels instead of raw alert-type identifiers.
 
 ### Security
 - **Viewers can no longer submit transactions (SF-510).** `POST /api/v1/transactions` creates alerts, so a JWT for a `viewer` now gets `403`; analysts, admins and the `X-API-Key` service path are unchanged.
