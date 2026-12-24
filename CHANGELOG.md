@@ -6,6 +6,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Different rings could share an id (#110 review).** `ring_id_for` mapped every ring to one of 100,000 ids; it now keeps 12 hex digits of the SHA-1 (`RING-` + 12 characters). Ids stay the same across restarts, but differ from the ones shown by 2.4.0.
+
 ## [2.4.0] - 2026-12-07
 
 ### Added
