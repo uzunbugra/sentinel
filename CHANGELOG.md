@@ -11,6 +11,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Security
 - **Demo account passwords are no longer in the repository.** `demo-accounts.txt` is removed; the passwords it listed were changed on the demo computer and stay readable only in the git history. `docs/DEMO_TAILSCALE.md` §4 now points to the password vault.
+- **CI dependency audit ignores two advisories without a fixed release.** CVE-2026-92786 (`lightgbm`) and CVE-2026-137940 (`pillow`); the reasons are in `.github/workflows/ci.yml`. Remove each one when a fix is published.
 
 ## [2.4.0] - 2026-12-07
 
