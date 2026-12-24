@@ -147,7 +147,7 @@ class TestTransactionsAuth:
             json=_TX,
             headers={"Authorization": f"Bearer {analyst_token}"},
         )
-        assert resp.status_code != 401
+        assert resp.status_code not in (401, 403)
 
     def test_submit_rejects_viewer(self, auth_client):
         client, viewer_token, _ = auth_client

@@ -50,10 +50,11 @@ def ring_id_for(ibans: list[str]) -> str:
     """Stable ring id: the same accounts give the same id in every process.
 
     (Python's ``hash`` of strings changes between processes, so the id used
-    to change whenever the API restarted.)
+    to change whenever the API restarted.) 48 bits of the digest are kept so
+    that different rings do not share an id.
     """
     digest = hashlib.sha1("|".join(ibans).encode("utf-8"), usedforsecurity=False).hexdigest()
-    return f"RING-{int(digest[:8], 16) % 100000:05d}"
+    return f"RING-{digest[:12].upper()}"
 
 
 class GraphEngine:

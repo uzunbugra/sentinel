@@ -50,8 +50,8 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 > **`.env` repoya eklenmez.** Dosya v2.4.0 dahil repodaydı ve git geçmişinde hâlâ **herkes
 > tarafından okunabilir**. O değerleri kullanmayın; `JWT_SECRET_KEY`'i bilen herkes token
-> üretebilir. Funnel'ı yeniden açmadan önce `.env` değerlerini yenileyin. Demo hesap parolaları
-> (`demo-accounts.txt`) hâlâ repoda ve herkese açıktır; Funnel yalnız demo süresince açılır.
+> üretebilir. Funnel'ı yeniden açmadan önce `.env` değerlerini yenileyin. Demo hesap
+> parolaları da repoda tutulmaz (§4). Funnel yalnız demo süresince açılır.
 
 `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` ve `CORS_ORIGINS` bu kurulumda **gerekmez**:
 web, açıldığı adresin `/api` ve `/ws` yollarını kullanır.
@@ -89,9 +89,9 @@ docker compose -f docker-compose.yml -f deploy/funnel/compose.funnel.yml exec -T
 Remove-Item Env:SEED_ADMIN_PASSWORD
 ```
 
-Aynısını `--role viewer` (ve gerekirse `--role admin`) için tekrarlayın. Demo bilgisayarındaki
-`admin`, `analyst` ve `viewer` hesaplarının şu anki parolaları repodaki `demo-accounts.txt`
-dosyasındadır. Betik var olan
+Aynısını `--role viewer` (ve gerekirse `--role admin`) için tekrarlayın. Parolalar
+repoya yazılmaz; parola kasasında tutulur. v2.4.0'daki `demo-accounts.txt` parolaları
+değiştirildi ve artık geçersizdir. Betik var olan
 kullanıcıyı değiştirmez. Hocalara adres ve hesap bilgisini özel bir kanaldan iletin;
 demodan sonra parolaları uygulamadaki **Parola değiştir** menüsünden değiştirin.
 
