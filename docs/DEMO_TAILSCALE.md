@@ -90,9 +90,9 @@ docker compose -f docker-compose.yml -f deploy/funnel/compose.funnel.yml exec -T
 Remove-Item Env:SEED_ADMIN_PASSWORD
 ```
 
-Aynısını `--role viewer` (ve gerekirse `--role admin`) için tekrarlayın. Demo bilgisayarındaki
-`admin`, `analyst` ve `viewer` hesaplarının şu anki parolaları repodaki `demo-accounts.txt`
-dosyasındadır. Betik var olan
+Aynısını `--role viewer` (ve gerekirse `--role admin`) için tekrarlayın. Parolalar
+repoya yazılmaz; parola kasasında tutulur. v2.4.0'daki `demo-accounts.txt` parolaları
+değiştirildi ve artık geçersizdir. Betik var olan
 kullanıcıyı değiştirmez. Hocalara adres ve hesap bilgisini özel bir kanaldan iletin;
 demodan sonra parolaları uygulamadaki **Parola değiştir** menüsünden değiştirin.
 

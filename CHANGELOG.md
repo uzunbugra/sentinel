@@ -9,6 +9,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 - **Different rings could share an id (#110 review).** `ring_id_for` mapped every ring to one of 100,000 ids; it now keeps 12 hex digits of the SHA-1 (`RING-` + 12 characters). Ids stay the same across restarts, but differ from the ones shown by 2.4.0.
 
+### Security
+- **Demo account passwords are no longer in the repository.** `demo-accounts.txt` is removed; the passwords it listed were changed on the demo computer and stay readable only in the git history. `docs/DEMO_TAILSCALE.md` §4 now points to the password vault.
+
 ## [2.4.0] - 2026-12-07
 
 ### Added
