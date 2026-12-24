@@ -230,6 +230,12 @@ class TestRingQueries:
         assert ring_id_for(ibans).startswith("RING-")
         assert ring_id_for(ibans) != ring_id_for(["TR01", "TR03", "TR02", "TR01"])
 
+    def test_ring_ids_do_not_collide(self):
+        from sentinelflow.processor.graph_engine.engine import ring_id_for
+
+        rings = [[f"TR{i:05d}", f"TR{i + 1:05d}", f"TR{i:05d}"] for i in range(5000)]
+        assert len({ring_id_for(ring) for ring in rings}) == len(rings)
+
 
 class TestSanctionsChecker:
     """Tests for sanctions checking."""
