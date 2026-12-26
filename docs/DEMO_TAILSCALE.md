@@ -48,12 +48,11 @@ güçlü, rastgele değerler kullanın:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-> **Demo dönemi kararı:** Şu anki her şey demo olduğu için ekip, demo bilgisayarının `.env`
-> dosyasını ve demo hesap parolalarını (`demo-accounts.txt`) repoya ekledi. Repo herkese açık
-> olduğundan bu değerler **herkes tarafından okunabilir**: Funnel açıkken adresi bilen herkes
-> bu hesaplarla giriş yapabilir ve `JWT_SECRET_KEY` ile token üretebilir. Bu yüzden Funnel
-> yalnız demo süresince açılır. Gerçek bir ortama geçilmeden önce bütün değerler yenilenir ve
-> `.env` repodan çıkarılır.
+> **`.env` repoya eklenmez.** Dosya v2.4.0 dahil repodaydı ve git geçmişinde hâlâ **herkes
+> tarafından okunabilir**. O değerleri kullanmayın; `JWT_SECRET_KEY`'i bilen herkes token
+> üretebilir. Funnel'ı yeniden açmadan önce `.env` değerlerini yenileyin. Demo hesap
+> parolaları da repoda tutulmaz (§4). Funnel yalnız demo süresince açılır.
+
 `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` ve `CORS_ORIGINS` bu kurulumda **gerekmez**:
 web, açıldığı adresin `/api` ve `/ws` yollarını kullanır.
 
