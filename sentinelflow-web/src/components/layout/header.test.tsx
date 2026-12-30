@@ -39,6 +39,16 @@ describe("Header erişilebilirliği", () => {
     mocks.role = "analyst"
   })
 
+  it("kullanıcı yönetimini yalnız yöneticiye gösterir", () => {
+    mocks.role = "admin"
+    const { unmount } = render(<Header />)
+    expect(screen.getByRole("link", { name: "Kullanıcılar" })).toHaveAttribute("href", "/users")
+    unmount()
+    mocks.role = "analyst"
+    render(<Header />)
+    expect(screen.queryByRole("link", { name: "Kullanıcılar" })).not.toBeInTheDocument()
+  })
+
   it("adlandırılmış çıkış düğmesi oturumu kapatır", async () => {
     render(<Header />)
     await userEvent.click(screen.getByRole("button", { name: "Çıkış yap" }))

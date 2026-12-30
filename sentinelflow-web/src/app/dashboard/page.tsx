@@ -24,7 +24,7 @@ import { AnimatePresence, motion } from "motion/react"
 import { useWebSocket } from "@/hooks/use-websocket"
 import { formatTime } from "@/lib/datetime"
 import { config } from "@/lib/config"
-import { apiRequest, canWrite } from "@/lib/auth"
+import { apiRequest, canWrite, hasRole } from "@/lib/auth"
 import { useAuth } from "@/contexts/auth-context"
 import { describeError } from "@/components/ui/request-state"
 import { cn } from "@/lib/utils"
@@ -403,6 +403,14 @@ function DashboardHeader({
             className="text-[12px] text-muted hover:text-ink transition-colors"
           >
             Müşteri taraması
+          </Link>
+        )}
+        {hasRole(user, "admin") && (
+          <Link
+            href="/users"
+            className="text-[12px] text-muted hover:text-ink transition-colors"
+          >
+            Kullanıcılar
           </Link>
         )}
         {user && (

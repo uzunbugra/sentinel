@@ -17,6 +17,7 @@ const venvPython = [
 export const PYTHON = process.env.E2E_PYTHON ?? venvPython ?? "python"
 
 export const USERS = {
+  admin: "e2e_admin",
   analyst: "e2e_analyst",
   viewer: "e2e_viewer",
 } as const

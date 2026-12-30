@@ -11,9 +11,20 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from pydantic import EmailStr, Field, field_validator
+from pydantic import EmailStr, Field, field_validator, model_validator
 
 from sentinelflow.contracts.base import ContractBase, generate_id, utc_now
+
+
+def check_password_rules(password: str) -> str:
+    """The password itself, or ``ValueError`` with the rule it breaks."""
+    if len(password) < 8:
+        raise ValueError("Password must be at least 8 characters")
+    if not any(c.isupper() for c in password):
+        raise ValueError("Password must contain at least one uppercase letter")
+    if not any(c.isdigit() for c in password):
+        raise ValueError("Password must contain at least one digit")
+    return password
 
 
 class UserRole(str, Enum):
@@ -69,13 +80,7 @@ class UserCreate(ContractBase):
     @classmethod
     def validate_password(cls, v: str) -> str:
         """Basic password validation."""
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
-        if not any(c.isupper() for c in v):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("Password must contain at least one digit")
-        return v
+        return check_password_rules(v)
 
 
 class User(ContractBase):
@@ -127,6 +132,30 @@ class UserUpdate(ContractBase):
     preferences: dict[str, Any] | None = None
 
 
+class UserAccessUpdate(ContractBase):
+    """Role change and closing or reopening an account, by an admin."""
+
+    role: UserRole | None = None
+    active: bool | None = Field(default=None, description="false closes the account")
+
+    @model_validator(mode="after")
+    def require_a_change(self) -> UserAccessUpdate:
+        if self.role is None and self.active is None:
+            raise ValueError("role or active is required")
+        return self
+
+
+class PasswordResetRequest(ContractBase):
+    """New password set by an admin."""
+
+    new_password: str = Field(..., min_length=8, max_length=100)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, v: str) -> str:
+        return check_password_rules(v)
+
+
 # =============================================================================
 # Authentication Schemas
 # =============================================================================
@@ -174,10 +203,4 @@ class PasswordChangeRequest(ContractBase):
     @field_validator("new_password")
     @classmethod
     def validate_new_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
-        if not any(c.isupper() for c in v):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("Password must contain at least one digit")
-        return v
+        return check_password_rules(v)

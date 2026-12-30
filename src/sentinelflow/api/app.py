@@ -15,8 +15,11 @@ from __future__ import annotations
 
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from loguru import logger
 
 from sentinelflow.api.lifecycle import lifespan
@@ -31,6 +34,7 @@ from sentinelflow.api.routes.ml import router as ml_router
 from sentinelflow.api.routes.system import router as system_router
 from sentinelflow.api.routes.transactions import require_ingest_auth
 from sentinelflow.api.routes.transactions import router as transactions_router
+from sentinelflow.api.routes.users import router as users_router
 from sentinelflow.api.state import AppState, state
 from sentinelflow.api.websocket import router as websocket_router
 
@@ -54,6 +58,7 @@ gerçek zamanlı dolandırıcılık tespit platformu.
 - `/api/v1/alerts` - Alarm listesi ve detayları
 - `/api/v1/cases` - Vaka yönetimi
 - `/api/v1/transactions` - İşlem analizi
+- `/api/v1/users` - Kullanıcı yönetimi (yalnız admin)
 - `/api/v1/system` - Sistem sağlık ve istatistikler
 - `/ws/alerts` - WebSocket canlı alert akışı
     """
@@ -73,6 +78,12 @@ def _cors_settings() -> tuple[list[str], bool]:
     return origins or ["http://localhost:3000"], True
 
 
+async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """FastAPI's 422 without ``input``, which repeats what was sent: passwords too."""
+    errors = [{k: v for k, v in error.items() if k != "input"} for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
+
+
 def create_app() -> FastAPI:
     """Build the FastAPI application (routers are registered in a fixed order)."""
     application = FastAPI(
@@ -84,6 +95,8 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json",
         lifespan=lifespan,
     )
+
+    application.exception_handler(RequestValidationError)(_validation_error)
 
     cors_origins, cors_allow_credentials = _cors_settings()
     application.add_middleware(
@@ -97,6 +110,7 @@ def create_app() -> FastAPI:
 
     for router in (
         auth_router,
+        users_router,
         alerts_router,
         cases_router,
         ml_router,
