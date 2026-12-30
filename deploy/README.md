@@ -127,7 +127,7 @@ dc ps
 
 Varsayılan olarak yalnız P0 servisler başlar: `postgres`, `redis`, `api`, `frontend`,
 `caddy`. Kafka/ZooKeeper (`--profile streaming`) ve Neo4j (`--profile graph`) SF-511 kararıyla
-açılır; açılırsa sonraki her `dc` komutuna aynı `--profile` bayrakları eklenir.
+açılır. Kafka detector'ı (`--profile detector`) bu iki profili de ister. Açılırsa sonraki her `dc` komutuna aynı `--profile` bayrakları eklenir.
 `kafka-ui`, `redis-commander`, `prometheus` canlıda hiç başlatılmaz (`dev-tools` profili).
 
 ### 2.5 Hesaplar (SF-506)

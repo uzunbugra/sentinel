@@ -84,9 +84,15 @@ gibi paketler **yoktur**; çalışan işlevler yukarıdaki `processor/`, `contra
   │       └─ ml/serving    → fraud model skoru (ml_model alarmı)
   └─ POST /api/v1/transactions (doğrudan, senkron skor döner)
 
-Toplam risk skoru → alert_writer → PostgreSQL(alert) + Kafka(alerts)
-                 → WebSocket /ws/alerts üzerinden canlı yayın
+Detector alarmı → alert_writer → PostgreSQL(alert) → Kafka(alerts)
+                → API (api/alert_stream.py) → WebSocket /ws/alerts
+API alarmı      → PostgreSQL(alert) → WebSocket /ws/alerts
 ```
+
+API, `alerts` konusundan yalnız alarm kimliğini alır ve veritabanındaki alarmı yayınlar; iki
+yoldan gelen alarmların canlı içeriği bu yüzden aynıdır. Aynı `alert_id` ikinci kez
+yayınlanmaz. Kafka yoksa API yine açılır ve arka planda bağlanmayı dener;
+`KAFKA_BOOTSTRAP_SERVERS` boşsa hiç denemez.
 
 ## 4. ML Pipeline
 
@@ -140,6 +146,7 @@ Zengin izleme paketi (Prometheus collector, OpenTelemetry tracer, JSON logger)
 Docker Compose servisleri (bkz. `docker-compose.yml`):
 `postgres`, `zookeeper`, `kafka`, `kafka-ui`, `neo4j`, `redis`,
 `redis-commander`, `prometheus` (profil: `monitoring`), `api`,
+`detector` ve konuları açan `kafka-init` (profil: `detector`),
 `frontend` (profil: `frontend`).
 
 Streamlit paneli compose dışındadır: `streamlit run src/sentinelflow/dashboard/app.py`.

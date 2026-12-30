@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Starts the Docker Compose stack with deploy/funnel/compose.funnel.yml (all
-    ports on 127.0.0.1, one proxy on 127.0.0.1:8088), waits until the API is
+    ports on 127.0.0.1, one proxy on 127.0.0.1:8088, Kafka detector included), waits until the API is
     healthy through the proxy, then turns on Tailscale Funnel for port 8088 and
     prints the public https://<machine>.<tailnet>.ts.net address.
 

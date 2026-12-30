@@ -1,7 +1,7 @@
 # =============================================================================
 # SentinelFlow API - Lifecycle
 # =============================================================================
-"""Startup/shutdown: fail-fast secret check, database and fraud model load."""
+"""Startup/shutdown: fail-fast secret check, database, fraud model, detector alerts."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from loguru import logger
 
+from sentinelflow.api.alert_stream import create_alert_stream
 from sentinelflow.api.state import state
 
 
@@ -30,6 +31,13 @@ async def lifespan(app: FastAPI):
     # Load the fraud model; without it the API runs degraded (ADR 0003 §9)
     state.load_fraud_model()
 
+    # Detector alerts for /ws/alerts; keeps retrying in the background without Kafka
+    alert_stream = create_alert_stream()
+    if alert_stream is not None:
+        alert_stream.start()
+
     yield
 
+    if alert_stream is not None:
+        await alert_stream.stop()
     logger.info("SentinelFlow API shutting down...")

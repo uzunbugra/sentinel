@@ -6,6 +6,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **SF-602 — detector as a compose service, its alerts on the live stream.** `docker compose --profile detector up -d` starts the Kafka detector (and `kafka-init`, which creates the `transactions` and `alerts` topics); the Tailscale demo stack always runs it. The API reads the `alerts` topic and broadcasts the stored alert on `/ws/alerts`, each `alert_id` once. The API still starts without Kafka and connects when it appears; an empty `KAFKA_BOOTSTRAP_SERVERS` turns this off.
+
 ### Fixed
 - **Different rings could share an id (#110 review).** `ring_id_for` mapped every ring to one of 100,000 ids; it now keeps 12 hex digits of the SHA-1 (`RING-` + 12 characters). Ids stay the same across restarts, but differ from the ones shown by 2.4.0.
 
