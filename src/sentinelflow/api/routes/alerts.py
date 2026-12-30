@@ -30,7 +30,7 @@ router = APIRouter(prefix="/alerts", tags=["Alerts"])
     summary="List fraud alerts",
     description="Returns a paginated list of fraud alerts from the database.",
 )
-async def list_alerts(
+def list_alerts(
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     fraud_type: str | None = Query(None, description="Filter by fraud type"),
@@ -78,7 +78,7 @@ async def list_alerts(
     summary="Get alert statistics",
     description="Returns aggregate statistics for alerts.",
 )
-async def get_alert_stats(
+def get_alert_stats(
     start_date: datetime | None = Query(None),
     end_date: datetime | None = Query(None),
     session=Depends(get_db_session),
@@ -99,7 +99,7 @@ async def get_alert_stats(
     summary="Get alert details",
     description="Returns details for a specific alert.",
 )
-async def get_alert(
+def get_alert(
     alert_id: str,
     session=Depends(get_db_session),
     _user: User = Depends(require_viewer),
@@ -122,7 +122,7 @@ async def get_alert(
     summary="Dismiss an alert",
     description="Mark an alert as dismissed (false positive).",
 )
-async def dismiss_alert(
+def dismiss_alert(
     alert_id: str,
     reason: str = Query(None, description="Dismissal reason"),
     session=Depends(get_db_session),
@@ -157,7 +157,7 @@ async def dismiss_alert(
         409: {"model": ApiErrorResponse, "description": "Conflicts with the current case state"},
     },
 )
-async def link_alert_to_case(
+def link_alert_to_case(
     alert_id: str,
     case_id: str,
     session=Depends(get_db_session),

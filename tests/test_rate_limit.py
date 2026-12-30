@@ -204,3 +204,27 @@ class TestClientAddress:
     def test_an_untrusted_peer_cannot_choose_its_address(self, auth_client, limits):  # noqa: F811
         codes = [self._fail("203.0.113.7", f"192.0.2.{n}") for n in range(4)]
         assert codes == [401, 401, 401, 429]
+
+
+def test_parallel_guesses_cannot_pass_the_login_limit(
+    limits,
+    monkeypatch,
+    auth_client,  # noqa: F811
+):
+    """The slot is taken before the password check, which is where requests overlap."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from sentinelflow.auth.service import AuthService
+
+    together = threading.Barrier(3, timeout=5)
+
+    def slow_wrong_password(self, **_):
+        together.wait()
+        raise ValueError("Invalid username or password")
+
+    monkeypatch.setattr(AuthService, "login", slow_wrong_password)
+    client, _, _ = auth_client
+    with ThreadPoolExecutor(6) as pool:
+        codes = list(pool.map(lambda _: client.post(LOGIN, json=GOOD).status_code, range(6)))
+    assert sorted(codes) == [401, 401, 401, 429, 429, 429]

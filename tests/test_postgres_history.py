@@ -144,9 +144,10 @@ def test_database_outage_does_not_change_the_vectors_after_a_restart(
     )
 
 
-def test_row_that_never_fits_is_skipped(factory) -> None:
+@pytest.mark.parametrize("change", [{"sender_iban": "X" * 40}, {"sender_name": "a\x00b"}])
+def test_row_that_never_fits_is_skipped(factory, change: dict) -> None:
     store = TransactionRepository(factory)
-    store.save({**_tx(1, T0), "sender_iban": "X" * 40}, None)
+    store.save({**_tx(1, T0), **change}, None)
     store.save(_tx(2, T0), None)
     with factory() as session:
         assert session.scalars(select(TransactionSummaryModel.transaction_id)).all() == ["T2"]

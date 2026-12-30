@@ -195,9 +195,14 @@ class AuthService:
         """
         # Find token in database
         token_hash = self._hash_token(refresh_token)
-        stmt = select(RefreshTokenModel).where(
-            RefreshTokenModel.token_hash == token_hash,
-            RefreshTokenModel.is_revoked.is_(False),
+        # Locked, so that two requests at once cannot both use the token.
+        stmt = (
+            select(RefreshTokenModel)
+            .where(
+                RefreshTokenModel.token_hash == token_hash,
+                RefreshTokenModel.is_revoked.is_(False),
+            )
+            .with_for_update()
         )
         result = self._session.execute(stmt)
         token_model = result.scalar_one_or_none()

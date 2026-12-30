@@ -51,7 +51,7 @@ def _http_error(exc: CaseServiceError) -> HTTPException:
     summary="List cases",
     description="Returns a paginated list of investigation cases.",
 )
-async def list_cases(
+def list_cases(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     status: str | None = Query(None, description="Filter by status"),
@@ -88,7 +88,7 @@ async def list_cases(
     "/stats",
     summary="Get case statistics",
 )
-async def get_case_stats(
+def get_case_stats(
     session=Depends(get_db_session),
     _user: User = Depends(require_viewer),
 ):
@@ -110,7 +110,7 @@ async def get_case_stats(
     ),
     responses={**_NOT_FOUND, **_CONFLICT, **_RULE},
 )
-async def create_case(
+def create_case(
     case_data: CaseCreate,
     session=Depends(get_db_session),
     user: User = Depends(require_analyst),
@@ -127,7 +127,7 @@ async def create_case(
     response_model=Case,
     summary="Get case details",
 )
-async def get_case(
+def get_case(
     case_id: str,
     session=Depends(get_db_session),
     _user: User = Depends(require_viewer),
@@ -151,7 +151,7 @@ async def get_case(
     description="Change status, priority, assignment and/or add a note; one event per change.",
     responses={**_NOT_FOUND, **_CONFLICT, **_RULE},
 )
-async def update_case(
+def update_case(
     case_id: str,
     update_data: CaseUpdate,
     session=Depends(get_db_session),
@@ -170,7 +170,7 @@ async def update_case(
     summary="Assign case",
     responses={**_NOT_FOUND},
 )
-async def assign_case(
+def assign_case(
     case_id: str,
     assigned_to: str = Query(..., min_length=1, description="Username to assign to"),
     assigned_team: str | None = Query(None, description="Team name"),
@@ -191,7 +191,7 @@ async def assign_case(
     description="Idempotent: linking an alert that is already in this case returns 200.",
     responses={**_NOT_FOUND, **_CONFLICT},
 )
-async def link_alert(
+def link_alert(
     case_id: str,
     link: CaseAlertLink = Body(...),
     session=Depends(get_db_session),
@@ -212,7 +212,7 @@ async def link_alert(
     deprecated=True,
     responses={**_NOT_FOUND, **_CONFLICT},
 )
-async def add_alert_to_case(
+def add_alert_to_case(
     case_id: str,
     alert_id: str,
     session=Depends(get_db_session),
@@ -232,7 +232,7 @@ async def add_alert_to_case(
     description="Audit timeline, newest first. Timestamps are UTC.",
     responses={**_NOT_FOUND},
 )
-async def get_case_events(
+def get_case_events(
     case_id: str,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=100),

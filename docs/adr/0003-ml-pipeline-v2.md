@@ -108,8 +108,14 @@ Bu ADR, ML-02…ML-09'un dayandığı kararları test seti açılmadan sabitler.
   - İşlem, yanıt veya alarmdan önce eşzamanlı yazılır. Yazma başarısız olursa skorlama
     sürer, hata loglanır ve işlem bellekte bekler (en çok 10.000); aynı işlem yeniden
     gönderilince veya sonraki işlemlerle birlikte (her birinde 20 bekleyen) tekrar denenir.
+    Tabloya hiç
+    sığmayan satır loglanır ve atlanır. NUL karakteri API'de `422` alır, Kafka yolunda temizlenir.
     Bekleyenler yazılmadan süreç kapanırsa o işlemler sonraki açılışta geçmişte bulunmaz. Açılışta
     veritabanı yoksa geçmiş boş başlar ve o çalışmada saklanmaz.
+  - API'de skorlama ve yazma, olay döngüsünün dışında tek bir thread'de sırayla yapılır:
+    veritabanı yanıt vermezse yeni işlemler bekler, `/system/health` yanıt vermeye devam eder. Veritabanı kullanan
+    uçlar da `async def` değil `def`'tir; FastAPI bunları thread'de çalıştırır.
+    Bağlanma 5 sn, bir sorgu 10 sn ile sınırlıdır (`database/postgres.py`).
   - Tablo ortaktır: API ve detector birlikte çalışıyorsa (demo düzeni) çalışırken yalnız
     kendi beslediklerini, yeniden başlayınca ikisinin işlemlerini de görürler. Bire bir
     aynı vektör garantisi, tek besleme yolu kuralına uyan dağıtım içindir.

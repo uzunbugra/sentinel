@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ipaddress
 import math
+import threading
 import time
 from collections import deque
 from collections.abc import Callable
@@ -54,6 +55,7 @@ class RateLimit:
         self._clock = clock
         self._events: dict[str, deque[float]] = {}
         self._next_sweep = 0.0
+        self._lock = threading.RLock()  # routes run in threads
 
     def check(self, key: str) -> None:
         """Raise 429 when ``key`` has used up its window; counts nothing."""
@@ -86,9 +88,16 @@ class RateLimit:
         self._events.setdefault(key, deque()).append(now)
 
     def take(self, key: str) -> None:
-        """``check`` and ``add``: for requests that count whatever their result."""
-        self.check(key)
-        self.add(key)
+        """``check`` and ``add`` in one step, so parallel requests cannot pass together."""
+        with self._lock:
+            self.check(key)
+            self.add(key)
+
+    def give_back(self, key: str) -> None:
+        """Undo the latest ``take`` of a request that turned out not to count."""
+        with self._lock:
+            if events := self._events.get(key):
+                events.pop()
 
     def reset(self) -> None:
         self._events.clear()

@@ -67,7 +67,7 @@ async def health_check() -> HealthResponse:
     tags=["System"],
     summary="System statistics",
 )
-async def system_stats() -> StatsResponse:
+def system_stats() -> StatsResponse:
     """Get system-wide statistics."""
     from sentinelflow.api.deps import get_db_session
     from sentinelflow.repository import AlertRepository, CaseRepository

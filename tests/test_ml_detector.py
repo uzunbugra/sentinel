@@ -162,3 +162,14 @@ def test_model_failure_is_counted_not_raised(tmp_path, monkeypatch):
     monkeypatch.setattr(detector._scorer, "score", _boom)
     assert detector._check_ml_model(KAFKA_TX) is None
     assert detector.stats.errors == 1
+
+
+def test_nul_characters_are_removed_before_the_engines_run(tmp_path, monkeypatch):
+    """PostgreSQL cannot store them, so the alert and the history would be lost."""
+    detector = _detector(_model_dir(tmp_path))
+    seen: list[dict] = []
+    for engine in ("circular_ring", "impossible_travel", "blacklist_keywords", "ml_model"):
+        monkeypatch.setattr(detector, f"_check_{engine}", seen.append)
+    detector._process_transaction({**KAFKA_TX, "sender_name": "a\x00b"})
+    assert [tx["sender_name"] for tx in seen] == ["ab"] * 4
+    assert seen[0]["amount"] == KAFKA_TX["amount"]
