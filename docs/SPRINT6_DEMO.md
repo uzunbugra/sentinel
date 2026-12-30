@@ -60,15 +60,20 @@ kimse yaklaşık bir dakika giriş yapamaz**, doğru parolayla da. Betiği demod
 
 ## 4. Hesap geçmişi yeniden başlatmaya dayanır
 
+Önce yeniden başlatıp yüklenen işlem sayısını not edin, 20 işlem gönderin, sonra bir daha
+yeniden başlatın:
+
 ```powershell
-docker compose @composeFiles exec -T postgres psql -U sentinelflow -d sentinelflow -tAc 'select count(*) from transactions_summary where timestamp >= now() - interval ''7 days'''
 docker compose @composeFiles restart api detector
 docker compose @composeFiles logs --since 2m api detector | Select-String 'Account history loaded'
+docker compose @composeFiles run --rm --no-deps detector python -m sentinelflow.generator.main --no-dashboard -b 20 -m 1 -f 0.3 -k kafka:29092 -t transactions
+docker compose @composeFiles restart api detector
+docker compose @composeFiles logs --since 1m api detector | Select-String 'Account history loaded'
 ```
 
-API ve detector satırlarındaki işlem sayısı, ilk komutun yazdığı sayıyla aynı olmalıdır (arada
-yeni işlem gönderilmediyse). `.env` içinde `POSTGRES_USER` veya `POSTGRES_DB` farklıysa
-komutta onları yazın.
+API ve detector aynı sayıyı yazar ve ikinci sayı birinciden 20 fazladır. Uzun süredir sessiz bir
+hesap yeniden işlem yaparsa eski işlemleri pencereden çıkar, o zaman fark 20'den az olabilir.
+Tablodaki satır sayısı daha büyük olabilir: her hesabın kendi son işleminden önceki 7 gün yüklenir.
 
 ## 5. Performans
 
