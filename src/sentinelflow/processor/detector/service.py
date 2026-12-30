@@ -26,6 +26,7 @@ from sentinelflow.processor.redis_geo import RedisGeoClient
 from sentinelflow.repository.transaction_repository import persist_history
 
 from .checks import DetectionChecksMixin
+from .metrics import DetectorMetrics
 from .publishing import AlertPublishingMixin
 from .runtime import RuntimeMixin
 from .types import DetectorStats
@@ -98,6 +99,8 @@ class FraudDetectorService(RuntimeMixin, AlertPublishingMixin, DetectionChecksMi
         # Alert writer for PostgreSQL persistence
         self._alert_writer = None
         self._enable_postgres = True
+
+        self.metrics = DetectorMetrics(self)
 
         logger.info("FraudDetectorService initialized")
 

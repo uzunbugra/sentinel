@@ -223,6 +223,7 @@ services:
       - '--web.enable-lifecycle'
     volumes:
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/prometheus_alerts.yml:/etc/prometheus/prometheus_alerts.yml:ro
       - prometheus_data:/prometheus
     networks:
       - sentinelflow-network
@@ -311,7 +312,7 @@ services:
       dockerfile: Dockerfile
     container_name: sentinelflow-detector
     hostname: detector
-    command: ["python", "-m", "sentinelflow.processor.detector", "--no-dashboard"]
+    command: ["python", "-m", "sentinelflow.processor.detector", "--no-dashboard", "--metrics-port", "9100"]
     depends_on:
       kafka-init:
         condition: service_completed_successfully

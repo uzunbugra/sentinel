@@ -22,9 +22,45 @@ groups:
           summary: "SentinelFlow API is down"
 
       - alert: HighErrorRate
-        expr: rate(sentinelflow_errors_total[5m]) > 10
+        expr: rate(sentinelflow_errors_total[5m]) * 60 > 10
         for: 2m
         labels:
           severity: warning
         annotations:
           summary: "High error rate in API ({{ $value | humanize }} errors/min)"
+
+  - name: sentinelflow_detector_alerts
+    interval: 30s
+    rules:
+      # Also fires when Prometheus runs without `--profile detector`.
+      - alert: DetectorDown
+        expr: up{job="sentinelflow-detector"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The Kafka detector is down: transactions on Kafka are not checked"
+
+      - alert: DetectorErrors
+        expr: increase(sentinelflow_detector_errors_total[5m]) > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The detector had {{ $value | humanize }} errors in 5 minutes; see its log"
+
+      - alert: DetectorComponentMissing
+        expr: sentinelflow_detector_component_up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The detector runs without '{{ $labels.component }}'; fix it and restart the detector"
+
+      - alert: DetectorSlow
+        expr: histogram_quantile(0.95, rate(sentinelflow_detector_processing_seconds_bucket[5m])) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The detector needs {{ $value | humanizeDuration }} per transaction (p95)"
