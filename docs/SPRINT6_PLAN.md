@@ -61,19 +61,44 @@ okunarak doğrulandı:
 
 | İş | Öncelik | Gün | Teslim / kabul özeti |
 |---|---|---:|---|
-| SF-600 v2.4.1 sürümü | P0 | 0.5 | `develop`'taki düzeltmeler `main`'e çıkar. Kabul: `main`'de `.env` ve `demo-accounts.txt` yok, etiket ve Release var. Yerelde `main`'e geçmeden önce `.env` yedeklenir. |
+| SF-600 v2.4.1 sürümü | P0 | 0.5 | **Sürümden önce:** aşağıdaki kimlik bilgisi yenileme listesi tamamlanır. Sonra `develop`'taki düzeltmeler `main`'e çıkar. Kabul: liste işaretli, `main`'de `.env` ve `demo-accounts.txt` yok, etiket ve Release var. Yerelde `main`'e geçmeden önce `.env` yedeklenir. |
 | SF-601 Canlı akışta kimlik doğrulama | P0 | 1.5 | Geçerli token gelmeden alarm gönderilmez; süre aşımında veya geçersiz token'da bağlantı kapanır; token süresi dolunca web yenileyip tekrar bağlanır. Test: tokensız, geçersiz, süresi dolmuş, kapatılmış hesap, geçerli viewer. Funnel adresinde tokensız bağlantı alarm almaz. |
 | SF-602 Detector compose servisi ve canlı alarmları | P0 | 2 | Detector ayrı bir compose profiliyle başlar. API `alerts` konusunu okuyup WebSocket'e yayınlar; aynı `alert_id` iki kez yayınlanmaz. Kafka yokken API açılmaya devam eder. `DEMO_TAILSCALE.md` §5 ve `funnel.ps1` güncellenir. Kabul: üreticinin gönderdiği şüpheli işlem, sayfa yenilenmeden panoda görünür. |
 | SF-603 Performans ölçümü | P0 | 2 | Betik iki yolu ölçer: `POST /transactions` ve Kafka → detector → alarm. Çıktı: p50/p95/p99 gecikme, işlem/sn, hata sayısı, donanım ve commit. ADR 0003 hedefi (servis skoru p95 ≤ 30 ms) ile karşılaştırılır. Sonuç `reports/` altında; hedef tutmazsa sayı olduğu gibi yazılır. |
-| SF-604 Kullanıcı yönetimi | P1 | 2.5 | Yalnız admin: `GET/POST /users`, rol değiştirme, kapatma/açma, parola sıfırlama ve web'de `/users` sayfası. Son admin kapatılamaz veya düşürülemez; kapatılan hesabın oturumları düşer. Parola yanıtta veya logda görünmez. Birim testleri ve bir Playwright senaryosu. |
-| SF-605 Kalıcı hesap geçmişi | P1 | 2.5 | İşlemler kaydedilir, açılışta son 7 gün geçmişe yüklenir. ADR 0003 §4 güncellenir. Kabul: aynı işlem dizisi, araya yeniden başlatma girince de aynı özellik vektörlerini verir; `risk/score` hâlâ yazmaz. Etkisi SF-603 betiğiyle önce/sonra ölçülür. |
+| SF-604 Kullanıcı yönetimi | P1 | 2.5 | Yalnız admin: `GET/POST /users`, rol değiştirme, kapatma/açma, parola sıfırlama ve web'de `/users` sayfası. Son admin kapatılamaz veya düşürülemez; kapatılan hesabın oturumları düşer. Parola yanıtta veya logda görünmez. Birim testleri ve bir Playwright senaryosu. **Bağımlılık:** şema değişikliği gerekirse önce SF-607. |
+| SF-605 Kalıcı hesap geçmişi | P1 | 2.5 | İşlemler kaydedilir, açılışta son 7 gün geçmişe yüklenir. ADR 0003 §4 güncellenir. Kabul: aynı işlem dizisi, araya yeniden başlatma girince de aynı özellik vektörlerini verir; `risk/score` hâlâ yazmaz. Etkisi SF-603 betiğiyle önce/sonra ölçülür. **Bağımlılık:** şema değişikliği gerekirse önce SF-607. |
 | SF-606 İstek hızı sınırı | P1 | 1 | Giriş, token yenileme ve skorlama uçlarında sınır; aşınca `429` ve `Retry-After`. Ters vekil arkasında gerçek istemci adresi yalnız güvenilen vekilden okunur. |
-| SF-607 Şema güncelleme yolu | P2 | 1 | Alembic açılıştan önce çalışır; `create_all` ile kurulmuş mevcut veritabanı için geçiş adımı yazılır ve bir yedek üzerinde denenir. Bu sprintte tablo değişikliği çıkarsa P0 olur. |
+| SF-607 Şema güncelleme yolu | P2; SF-604 veya SF-605 şema değiştirirse **P0** | 1 | Alembic açılıştan önce çalışır; `create_all` ile kurulmuş mevcut veritabanı için geçiş adımı yazılır. **Yükseltme testi:** mevcut veritabanının yedeği ayrı bir veritabanına yüklenir ve yükseltilir; tablo satır sayıları korunur, API yeni şemayla açılır, giriş ile alarm ve vaka listesi çalışır. Yedek dosyası repoya konmaz. |
 | SF-608 Detector metrikleri | P2 | 1 | İşlenen işlem, alarm, hata ve gecikme Prometheus'tan okunur; uyarı kuralı eklenir. |
 | SF-609 Kullanılmayan kod | P2 | 0.5 | `mlops/` (~4.000 satır) uygulamada kullanılmıyor, yalnız testleri içe aktarıyor. §4 kararına göre işlem yapılır. |
 | SF-610 Kabul testi ve v2.5.0 | P0 | 1 | §7 kapıları Funnel adresinde denenir, `docs/SPRINT6_DEMO.md` yazılır, sürüm çıkar. |
 
 P0: 7 gün, P1: 6 gün, P2: 2.5 gün.
+
+### SF-600: kimlik bilgisi yenileme (v2.4.1 öncesi)
+
+`.env` ve `demo-accounts.txt` git geçmişinde herkese açık kalır; dosyaları `main`'den silmek
+eski değerleri geçersiz kılmaz. Bu yüzden aşağıdakiler sürümden **önce** tamamlanır. Değerler
+buraya, PR'a veya issue'ya yazılmaz; yalnız kimin, ne zaman yaptığı yazılır.
+
+- [ ] Demo bilgisayarında `POSTGRES_PASSWORD`, `NEO4J_PASSWORD` ve `JWT_SECRET_KEY`: 24 Aralık
+  2026'da değiştirildi. Eski veritabanı parolalarının ve eski anahtarla imzalanmış bir token'ın
+  reddedildiği denenir.
+- [ ] Demo hesapları (`demo-accounts.txt`): parolalar 24 Aralık 2026'da değiştirildi. Eski
+  parolalarla girişin reddedildiği denenir.
+- [ ] Repodaki `.env` ile kurulum yapmış diğer ekip bilgisayarları: her üye kendi kurulumunda
+  bu üç değeri yeniler veya o değerleri kullanmadığını yazar.
+- [ ] Bu değerler başka bir yerde (başka servis, kişisel hesap) kullanıldıysa orada da değiştirilir.
+
+### Şema değişikliği ve SF-607
+
+SF-604 ve SF-605'in ilk adımı şema kontrolüdür ve sonucu ilgili PR'da yazılır. Bugünkü koda
+göre ikisi de şema değişikliği gerektirmiyor: `users` tablosunda rol ve durum alanları,
+`transactions_summary` tablosunda geçmiş için gereken alanlar (işlem kimliği, zaman, gönderen,
+alıcı, tutar) var. Tasarım yeni bir sütun, indeks veya kısıt isterse:
+
+- SF-607 P0 olur ve o işten **önce** birleşir; 1 günü tampondan alınır (tampon 2 → 1).
+- Değişiklik Alembic migration'ı olarak gelir ve yukarıdaki yükseltme testi o PR için de geçer.
 
 ## 6. Sıra ve bağımlılıklar
 
@@ -82,10 +107,14 @@ P0: 7 gün, P1: 6 gün, P2: 2.5 gün.
 2. **2. hafta:** SF-603 (ilk ölçüm) → SF-605 (sonrasında tekrar ölçüm) → SF-606.
 3. **3. hafta:** SF-604 → SF-610. Tampon kalırsa SF-607, SF-608, SF-609.
 
+SF-604 veya SF-605 şema değişikliği gerektirirse SF-607 bu sırada o işin önüne geçer (§5).
+
 Gecikirsek ilk çıkarılacak iş SF-604, ikinci SF-605'tir. P0 işler çıkarılmaz.
 
 ## 7. Sprint bitiş kapıları
 
+- v2.4.1'den önce kimlik bilgisi yenileme listesi (§5) tamamlandı; eski değerler reddediliyor.
+- Şema değiştiyse mevcut veritabanının yedeğinden yükseltme testi geçti ve sonucu PR'da yazılı.
 - Tokensız WebSocket bağlantısı Funnel adresinde hiçbir alarm almıyor.
 - Kafka'ya gönderilen şüpheli işlemin alarmı analist ve viewer panosunda canlı görünüyor.
 - Performans raporu repoda ve betik ikinci bir kişinin bilgisayarında çalışıyor.
