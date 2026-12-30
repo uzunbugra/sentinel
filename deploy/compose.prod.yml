@@ -58,6 +58,9 @@ services:
       # SF-507: no self-registration in production (API answers 403; the
       # proxy blocks it too). Accounts come from scripts/seed_admin.py.
       SENTINELFLOW_REGISTRATION_ENABLED: "false"
+      # The proxy is on the compose network: take the client address from it, so
+      # that the rate limits count people and not Caddy (SF-606).
+      FORWARDED_ALLOW_IPS: 127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       # SF-505: the browser only talks to the public HTTPS origin.
       CORS_ORIGINS: https://${SENTINELFLOW_DOMAIN:?Set SENTINELFLOW_DOMAIN in .env (see deploy/README.md)}
 

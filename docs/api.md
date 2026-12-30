@@ -26,6 +26,18 @@
 
 Aşağıdaki tabloda **Auth** sütunu gereken asgari rolü gösterir.
 
+## Hız sınırları
+
+| İstek | Sayılan | Dakikada | Ayar |
+| --- | --- | --- | --- |
+| `POST /api/v1/auth/login` | istemci adresinden **hatalı** girişler | 10 | `SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES` |
+| `POST /api/v1/auth/refresh` | istemci adresinden istekler | 60 | `SENTINELFLOW_RATE_LIMIT_REFRESH` |
+| `POST /api/v1/risk/score` ve `POST /api/v1/transactions` | kullanıcının istekleri, iki uç birlikte | 120 | `SENTINELFLOW_RATE_LIMIT_SCORING` |
+
+Sınır aşılınca `429` döner; `Retry-After` başlığı ve gövdedeki `detail.retry_after` beklenecek
+saniyeyi verir (`detail.code` = `rate_limited`). `0` o sınırı kapatır. `X-API-Key` ile besleme
+sınırlanmaz. Hesap başına 5 hatalı girişten sonraki 15 dakikalık kilit ayrıca geçerlidir.
+
 ## Uç Noktalar
 
 ### System & Monitoring — herkese açık

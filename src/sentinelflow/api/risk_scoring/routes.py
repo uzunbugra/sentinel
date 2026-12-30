@@ -7,9 +7,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from sentinelflow.api.rate_limit import RATE_LIMITED, scoring_user
 from sentinelflow.api.schemas import TopFeature, TransactionCreate
 from sentinelflow.api.state import state
-from sentinelflow.auth.dependencies import require_analyst, require_viewer
+from sentinelflow.auth.dependencies import require_viewer
 from sentinelflow.contracts import User
 from sentinelflow.ml.features import FeatureInputError
 
@@ -55,10 +56,10 @@ def model_not_loaded() -> HTTPException:
         "Scores the transaction against the current account history without recording it. "
         "503 `model_not_loaded` when no valid model is loaded."
     ),
-    responses={503: {"description": "No valid fraud model is loaded"}},
+    responses={503: {"description": "No valid fraud model is loaded"}, **RATE_LIMITED},
 )
 async def score_transaction(
-    tx: TransactionCreate, _user: User = Depends(require_analyst)
+    tx: TransactionCreate, _user: User = Depends(scoring_user)
 ) -> RiskScoreResponse:
     tx_data = tx.with_defaults().model_dump()
     try:

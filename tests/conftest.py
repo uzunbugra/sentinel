@@ -26,6 +26,16 @@ def _is_db_available():
         return False
 
 
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """The counters are process-wide; tests must not use up each other's limits."""
+    if _is_db_available():
+        from sentinelflow.api import rate_limit
+
+        for limit in (rate_limit.login_failures, rate_limit.refreshes, rate_limit.scorings):
+            limit.reset()
+
+
 @pytest.fixture
 def mock_db_session():
     """

@@ -10,6 +10,12 @@
 {
 	auto_https off
 	admin localhost:2019
+	servers {
+		# Tailscale runs on this computer and puts the visitor's address in
+		# X-Forwarded-For (it overwrites what the visitor sent). Port 8088 is
+		# bound to 127.0.0.1, so nobody else can reach this proxy.
+		trusted_proxies static private_ranges
+	}
 }
 
 :8088 {

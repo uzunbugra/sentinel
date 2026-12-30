@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from loguru import logger
 
+from sentinelflow.api.rate_limit import RATE_LIMITED, scorings
 from sentinelflow.api.schemas import FraudType, TransactionCreate, TransactionResponse
 from sentinelflow.api.state import state
 from sentinelflow.auth.dependencies import get_current_user
@@ -44,6 +45,7 @@ async def require_ingest_auth(
     - A legacy ``X-API-Key`` header matching SENTINELFLOW_API_KEY (when set).
 
     A viewer only reads; submitting a transaction creates alerts, so it gets 403.
+    The scoring limit applies to users, not to the API key.
     """
     if user is not None:
         if user.role not in _INGEST_ROLES:
@@ -51,6 +53,7 @@ async def require_ingest_auth(
                 status_code=403,
                 detail=f"Access denied. Required roles: {sorted(_INGEST_ROLES)}",
             )
+        scorings.take(user.user_id)
         return
 
     api_key = request.headers.get("x-api-key")
@@ -69,6 +72,7 @@ async def require_ingest_auth(
     response_model=TransactionResponse,
     tags=["Transactions"],
     summary="Submit a transaction for fraud analysis",
+    responses=RATE_LIMITED,
 )
 async def submit_transaction(
     tx: TransactionCreate,

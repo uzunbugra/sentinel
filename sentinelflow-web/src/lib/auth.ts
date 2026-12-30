@@ -88,6 +88,7 @@ export type ApiErrorKind =
   | "not_found"
   | "conflict"
   | "validation"
+  | "rate_limited"
   | "server"
   | "network"
 
@@ -112,12 +113,22 @@ function errorKind(status: number): ApiErrorKind {
   if (status === 404) return "not_found"
   if (status === 409) return "conflict"
   if (status === 400 || status === 422) return "validation"
+  if (status === 429) return "rate_limited"
   return "server"
+}
+
+/** User-facing text of a 429; the backend sends `{ code, message, retry_after }`. */
+function rateLimitMessage(detail: unknown): string {
+  const seconds =
+    detail && typeof detail === "object" && "retry_after" in detail ? detail.retry_after : null
+  const when = typeof seconds === "number" ? `${seconds} saniye` : "Bir dakika"
+  return `Çok fazla deneme yapıldı. ${when} sonra tekrar deneyin.`
 }
 
 async function errorFromResponse(res: Response): Promise<ApiError> {
   const body = await res.json().catch(() => null)
   const detail = body && typeof body === "object" && "detail" in body ? body.detail : body
+  if (res.status === 429) return new ApiError(429, rateLimitMessage(detail), detail)
   const message = typeof detail === "string" ? detail : `Request failed (${res.status})`
   return new ApiError(res.status, message, detail)
 }
@@ -158,6 +169,7 @@ export async function login(username: string, password: string): Promise<User> {
     }),
   })
 
+  if (res.status === 429) throw await errorFromResponse(res)
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: "Login failed" }))
     throw new Error(error.detail || "Login failed")
@@ -212,8 +224,8 @@ let refreshInFlight: Promise<AuthTokens | null> | null = null
 /**
  * Exchange the refresh token for a new token pair.
  * Resolves to null (and clears tokens) when the backend rejects the refresh
- * token; throws ApiError("network") when the backend cannot be reached, so a
- * network blip does not log the user out.
+ * token; throws ApiError("network") when the backend cannot be reached and
+ * ApiError("rate_limited") on 429, so neither logs the user out.
  */
 export function refreshTokens(): Promise<AuthTokens | null> {
   if (!refreshInFlight) {
@@ -241,6 +253,8 @@ async function doRefresh(): Promise<AuthTokens | null> {
     throw new ApiError(0, "Network error")
   }
 
+  // The token was not looked at and is still valid.
+  if (res.status === 429) throw await errorFromResponse(res)
   if (!res.ok) {
     clearTokens()
     return null

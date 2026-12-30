@@ -13,6 +13,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBearer
 
 from sentinelflow.api.deps import get_db_session
+from sentinelflow.api.rate_limit import (
+    RATE_LIMITED,
+    client_key,
+    limit_refresh,
+    login_failures,
+)
 from sentinelflow.auth.dependencies import get_current_active_user
 from sentinelflow.auth.service import AuthService
 from sentinelflow.contracts import (
@@ -34,6 +40,7 @@ security = HTTPBearer(auto_error=False)
     response_model=TokenResponse,
     summary="User login",
     description="Authenticate with username/email and password to receive JWT tokens.",
+    responses=RATE_LIMITED,
 )
 async def login(
     login_data: LoginRequest,
@@ -41,6 +48,8 @@ async def login(
     session=Depends(get_db_session),
 ):
     """Authenticate user and return tokens."""
+    client = client_key(request)
+    login_failures.check(client)
     auth_service = AuthService(session)
 
     try:
@@ -60,6 +69,7 @@ async def login(
 
     except ValueError as e:
         session.rollback()
+        login_failures.add(client)
         raise HTTPException(status_code=401, detail=str(e))
 
 
@@ -142,6 +152,8 @@ async def register(
     response_model=TokenResponse,
     summary="Refresh access token",
     description="Get new access token using refresh token.",
+    dependencies=[Depends(limit_refresh)],
+    responses=RATE_LIMITED,
 )
 async def refresh_tokens(
     refresh_data: RefreshRequest,

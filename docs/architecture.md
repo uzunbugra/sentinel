@@ -139,7 +139,12 @@ Zengin izleme paketi (Prometheus collector, OpenTelemetry tracer, JSON logger)
 - **Secrets**: yalnızca `.env`/ortam değişkeni (bkz. `.env.example`);
   compose `:?` ile zorunlu tutar.
 - **CORS**: `CORS_ORIGINS` beyaz listesi; `*` seçilirse credentials kapanır.
-- Şimdilik **rate limiting yoktur** (backlog maddesi).
+- **Hız sınırı** (`api/rate_limit.py`): hatalı giriş ve token yenileme istemci adresine, skorlama
+  kullanıcıya göre dakikada sınırlıdır; aşınca `429` ve `Retry-After` döner. Sayaçlar API
+  sürecinin belleğindedir: yeniden başlatınca sıfırlanır, birden çok API kopyasında paylaşılmaz.
+- **İstemci adresi**: `X-Forwarded-For` yalnız `FORWARDED_ALLOW_IPS`'teki vekillerden okunur
+  (varsayılan `127.0.0.1`; demo ve sunucu compose dosyaları özel ağları ekler). Bu ayarı,
+  API portu dışarıya açıkken kullanmayın: Docker'dan geçen dış istek de özel ağdan görünür.
 
 ## 8. Dağıtım
 
