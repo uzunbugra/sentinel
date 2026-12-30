@@ -19,6 +19,7 @@ from typing import Any
 from loguru import logger
 from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
 from sentinelflow.database.models import TransactionSummaryModel
@@ -46,7 +47,9 @@ class TransactionRepository:
         """Store one ingested transaction; an id that is already stored is left as it is.
 
         ``detector_versions`` is empty when no model scored the transaction; the
-        ``fraud_score`` column cannot be null.
+        ``fraud_score`` column cannot be null. A row the table can never hold (an
+        account longer than its column) is logged and skipped: trying it again
+        would not help. Any other error is raised.
         """
         tid, ts_ns, sender, receiver, amount, *_ = canonicalize(canonical_transaction(tx))
         row = {
@@ -68,7 +71,13 @@ class TransactionRepository:
             row["fraud_score"] = result.score
             row["detector_versions"] = {"ml_model": result.model_version}
         with self._session_factory() as session:
-            session.execute(insert(TransactionSummaryModel).values(**row).on_conflict_do_nothing())
+            try:
+                session.execute(
+                    insert(TransactionSummaryModel).values(**row).on_conflict_do_nothing()
+                )
+            except DataError as e:
+                logger.error(f"Transaction {tid} does not fit the history table: {e.orig}")
+                return
             session.commit()
 
     def restore(self, history: AccountHistory) -> None:

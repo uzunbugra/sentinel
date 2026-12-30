@@ -11,7 +11,8 @@ computed against the history *before* the transaction, then it is recorded
 model loaded later sees the same history it would have seen from the start.
 
 With a store attached, every recorded transaction is also saved, and the history
-is rebuilt from the store at startup.
+is rebuilt from the store at startup. A transaction whose save failed waits in
+memory: it is tried again when it is resent and with the next ingested ones.
 
 A duplicate ``transaction_id`` on the ingestion path gets the vector of the
 original (contract §2) while it is in a bounded cache; past the cache it is
@@ -40,6 +41,11 @@ from sentinelflow.ml.features import AccountHistory
 from .service import FraudModelService, ModelNotLoadedError, ScoreResult
 
 DEFAULT_DUPLICATE_CACHE_SIZE = 10_000
+
+# Transactions kept while the store fails, and how many of them one ingestion
+# saves afterwards, so that no single request pays for the whole backlog.
+MAX_UNSAVED = 10_000
+UNSAVED_PER_INGESTION = 20
 
 # Seconds fraction of 1-6 digits, before an offset or at the end of the string.
 _ISO_FRACTION = re.compile(r"\.(\d{1,6})(?=[+-]|$)")
@@ -120,6 +126,7 @@ class TransactionScorer:
         self._vectors: OrderedDict[str, tuple[np.ndarray, bool]] = OrderedDict()
         self._cache_size = duplicate_cache_size
         self._store: HistoryStore | None = None
+        self._unsaved: OrderedDict[str, tuple[dict[str, Any], ScoreResult | None]] = OrderedDict()
 
     def attach_store(self, store: HistoryStore) -> None:
         """Save what is ingested from now on and replace the history by the stored one.
@@ -170,7 +177,9 @@ class TransactionScorer:
             latency_ms = (time.perf_counter() - start) * 1000
             # Whatever the model did, the stored history must match the live one.
             if recorded:
-                self._save(tx, result)
+                self._save(tid, dict(tx), result)
+            elif duplicate:
+                self._save_again(tid)
         return ScoredTransaction(
             transaction_id=tid,
             result=result,
@@ -179,14 +188,46 @@ class TransactionScorer:
             duplicate=duplicate,
         )
 
-    def _save(self, tx: Mapping[str, Any], result: ScoreResult | None) -> None:
-        if self._store is None:
+    def _save(self, tid: str, tx: dict[str, Any], result: ScoreResult | None) -> None:
+        """Store one transaction, then some of those whose save failed before."""
+        if self._store is None or not self._try_save(self._store, tid, tx, result):
             return
+        for _ in range(UNSAVED_PER_INGESTION):
+            with self._lock:
+                if not self._unsaved:
+                    return
+                tid, (tx, result) = self._unsaved.popitem(last=False)
+            if not self._try_save(self._store, tid, tx, result):
+                return
+
+    def _save_again(self, tid: str) -> None:
+        """A resent transaction is saved now if its first save failed."""
+        with self._lock:
+            unsaved = self._unsaved.pop(tid, None)
+        if unsaved is not None:
+            self._save(tid, *unsaved)
+
+    def _try_save(
+        self, store: HistoryStore, tid: str, tx: dict[str, Any], result: ScoreResult | None
+    ) -> bool:
+        """False when the save failed; scoring goes on and the transaction is kept.
+
+        It joins the end of the queue, so one that keeps failing does not block
+        the others.
+        """
         try:
-            self._store.save(tx, result)
+            store.save(tx, result)
+            return True
         except Exception as e:
-            # Scoring goes on; this transaction is missing after the next restart.
-            logger.error(f"Transaction {tx.get('transaction_id')} not stored for the history: {e}")
+            logger.error(f"Transaction {tid} not stored for the history, will retry: {e}")
+        with self._lock:
+            self._unsaved[tid] = (tx, result)
+            dropped = None
+            if len(self._unsaved) > MAX_UNSAVED:
+                dropped, _ = self._unsaved.popitem(last=False)
+        if dropped is not None:
+            logger.error(f"Transaction {dropped} will be missing from the history after a restart")
+        return False
 
     def _remember(self, tid: str, vector: np.ndarray, cold_start: bool) -> None:
         self._vectors[tid] = (vector, cold_start)

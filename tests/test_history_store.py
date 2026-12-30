@@ -25,10 +25,11 @@ class FakeStore:
     def __init__(self, stored: list[dict] | None = None, broken: bool = False) -> None:
         self.stored = stored or []
         self.broken = broken
+        self.rejected: set[str] = set()
         self.saved: list[tuple[str, str | None]] = []
 
     def save(self, tx, result) -> None:
-        if self.broken:
+        if self.broken or tx["transaction_id"] in self.rejected:
             raise RuntimeError("database is down")
         self.saved.append((tx["transaction_id"], result.model_version if result else None))
 
@@ -79,6 +80,67 @@ def test_failing_save_does_not_stop_scoring(scorer: TransactionScorer) -> None:
     store.broken = True
     assert scorer.score(TX, record=True) is not None
     assert scorer.history.recorded == 1
+
+
+def _ids(store: FakeStore) -> list[str]:
+    return [tid for tid, _ in store.saved]
+
+
+def _ingest(scorer: TransactionScorer, *numbers: int) -> None:
+    for n in numbers:
+        scorer.score({**TX, "transaction_id": f"TXN-{n}"}, record=True)
+
+
+def test_failed_save_is_repeated_when_the_transaction_is_resent(scorer: TransactionScorer) -> None:
+    store = FakeStore()
+    scorer.attach_store(store)
+    store.broken = True
+    _ingest(scorer, 1, 1)
+    store.broken = False
+    assert scorer.score(TX, record=True).duplicate
+    assert scorer.score(TX, record=True).duplicate
+    assert store.saved == [("TXN-1", MODEL_VERSION)]
+
+
+def test_failed_saves_are_repeated_with_the_next_transactions(
+    scorer: TransactionScorer, monkeypatch
+) -> None:
+    """The Kafka path never resends; the backlog is spread over the next ones."""
+    monkeypatch.setattr("sentinelflow.ml.serving.scorer.UNSAVED_PER_INGESTION", 2)
+    store = FakeStore()
+    scorer.attach_store(store)
+    store.broken = True
+    _ingest(scorer, 1, 2, 3, 4, 5)
+    store.broken = False
+    _ingest(scorer, 6)
+    assert _ids(store) == ["TXN-6", "TXN-1", "TXN-2"]
+    _ingest(scorer, 7, 8, 9)
+    assert sorted(_ids(store)) == [f"TXN-{n}" for n in range(1, 10)]
+
+
+def test_a_transaction_that_keeps_failing_does_not_block_the_others(
+    scorer: TransactionScorer,
+) -> None:
+    store = FakeStore()
+    scorer.attach_store(store)
+    store.broken = True
+    _ingest(scorer, 1, 2, 3)
+    store.broken, store.rejected = False, {"TXN-1"}
+    _ingest(scorer, 4, 5)
+    assert sorted(_ids(store)) == ["TXN-2", "TXN-3", "TXN-4", "TXN-5"]
+
+
+def test_the_oldest_unsaved_transaction_is_dropped_first(
+    scorer: TransactionScorer, monkeypatch
+) -> None:
+    monkeypatch.setattr("sentinelflow.ml.serving.scorer.MAX_UNSAVED", 2)
+    store = FakeStore()
+    scorer.attach_store(store)
+    store.broken = True
+    _ingest(scorer, 1, 2, 3)
+    store.broken = False
+    _ingest(scorer, 4)
+    assert _ids(store) == ["TXN-4", "TXN-2", "TXN-3"]
 
 
 def test_stored_transaction_is_a_duplicate_after_a_restart(scorer: TransactionScorer) -> None:

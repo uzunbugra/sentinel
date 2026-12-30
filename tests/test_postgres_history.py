@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 from test_postgres_cases import POSTGRES_URL, _reset_schema, pytestmark  # noqa: F401
 
@@ -107,6 +108,48 @@ def test_restarts_do_not_change_the_feature_vectors(factory, tmp_path, seed: int
         assert scorer.history.is_cold_start(canonical) == plain.history.is_cold_start(canonical)
         plain.score(tx, record=True)
         scorer.score(tx, record=True)
+
+
+@pytest.mark.parametrize("resend", [True, False])
+def test_database_outage_does_not_change_the_vectors_after_a_restart(
+    factory, tmp_path, resend: bool
+) -> None:
+    """Outage, then a resent or simply the next transaction, then a restart (#120 review)."""
+    down = False
+
+    def flaky() -> Session:
+        if down:
+            raise OperationalError("INSERT", {}, Exception("server closed the connection"))
+        return factory()
+
+    rows = _stream(4, 60)
+    plain = build_scorer(tmp_path)
+    scorer = build_scorer(tmp_path)
+    scorer.attach_store(TransactionRepository(flaky))
+    for i, tx in enumerate(rows):
+        down = 20 <= i < 35
+        plain.score(tx, record=True)
+        scorer.score(tx, record=True)
+        if i == 34 and resend:
+            down = False
+            for lost in rows[20:35]:
+                scorer.score(lost, record=True)
+            break
+
+    restarted = _restarted(factory, tmp_path)
+    assert _state(restarted.history) == _state(plain.history)
+    probe = canonical_transaction(_tx(9999, T0 + timedelta(days=60), 3, 4))
+    np.testing.assert_array_equal(
+        restarted.history.features_for(probe), plain.history.features_for(probe)
+    )
+
+
+def test_row_that_never_fits_is_skipped(factory) -> None:
+    store = TransactionRepository(factory)
+    store.save({**_tx(1, T0), "sender_iban": "X" * 40}, None)
+    store.save(_tx(2, T0), None)
+    with factory() as session:
+        assert session.scalars(select(TransactionSummaryModel.transaction_id)).all() == ["T2"]
 
 
 def test_last_event_before_a_long_pause_is_loaded(factory, tmp_path) -> None:

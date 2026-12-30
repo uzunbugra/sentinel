@@ -106,7 +106,9 @@ Bu ADR, ML-02…ML-09'un dayandığı kararları test seti açılmadan sabitler.
     (bellekteki budamanın kuralı). Böylece uzun aradan önceki son işlem de
     `sender_seconds_since_prev` için korunur.
   - İşlem, yanıt veya alarmdan önce eşzamanlı yazılır. Yazma başarısız olursa skorlama
-    sürer, hata loglanır ve o işlem bir sonraki açılışta geçmişte bulunmaz. Açılışta
+    sürer, hata loglanır ve işlem bellekte bekler (en çok 10.000); aynı işlem yeniden
+    gönderilince veya sonraki işlemlerle birlikte (her birinde 20 bekleyen) tekrar denenir.
+    Bekleyenler yazılmadan süreç kapanırsa o işlemler sonraki açılışta geçmişte bulunmaz. Açılışta
     veritabanı yoksa geçmiş boş başlar ve o çalışmada saklanmaz.
   - Tablo ortaktır: API ve detector birlikte çalışıyorsa (demo düzeni) çalışırken yalnız
     kendi beslediklerini, yeniden başlayınca ikisinin işlemlerini de görürler. Bire bir
