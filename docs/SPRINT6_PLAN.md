@@ -71,7 +71,7 @@ okunarak doğrulandı:
 | SF-607 Şema güncelleme yolu | P2; SF-604 veya SF-605 şema değiştirirse **P0** | 1 | Alembic açılıştan önce çalışır; `create_all` ile kurulmuş mevcut veritabanı için geçiş adımı yazılır. **Yükseltme testi:** mevcut veritabanının yedeği ayrı bir veritabanına yüklenir ve yükseltilir; tablo satır sayıları korunur, API yeni şemayla açılır, giriş ile alarm ve vaka listesi çalışır. Yedek dosyası repoya konmaz. |
 | SF-608 Detector metrikleri | P2 | 1 | İşlenen işlem, alarm, hata ve gecikme Prometheus'tan okunur; uyarı kuralı eklenir. |
 | SF-609 Kullanılmayan kod | P2 | 0.5 | `mlops/` (~4.000 satır) uygulamada kullanılmıyor, yalnız testleri içe aktarıyor. §4 kararına göre işlem yapılır. |
-| SF-610 Kabul testi ve v2.5.0 | P0 | 1 | §7 kapıları Funnel adresinde denenir (hız sınırı provası dahil: hatalı girişler `429` alır, aynı ağdan normal giriş sürer), `docs/SPRINT6_DEMO.md` yazılır, sürüm çıkar. |
+| SF-610 Kabul testi ve v2.5.0 | P0 | 1 | §7 kapıları Funnel adresinde denenir (hız sınırı provası dahil: hatalı girişler `429` alır, aynı ağdan normal giriş sürer; aynı ağdan 10'dan fazla kişi aynı anda doğru parolayla girer, `429` alan olursa demo için `SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES` yükseltilir), `docs/SPRINT6_DEMO.md` yazılır, sürüm çıkar. |
 
 P0: 7 gün, P1: 6 gün, P2: 2.5 gün.
 

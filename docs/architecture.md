@@ -133,6 +133,8 @@ Zengin izleme paketi (Prometheus collector, OpenTelemetry tracer, JSON logger)
   `JWT_SECRET_KEY` tanımlı değilse uygulama **başlamayı reddeder** (sessiz varsayılan yok).
 - **Roller**: `viewer` < `analyst` < `admin`; her korumalı rotada
   `auth/dependencies.py` üzerinden zorlanır.
+- **Kullanıcı yönetimi**: hesapları yalnız `admin` açar, kapatır ve rolünü değiştirir
+  (`services/user_service.py`); en az bir etkin admin her zaman kalır.
 - **Canlı akış**: `/ws/alerts` alarmları yalnız ilk mesajında geçerli erişim token'ı gönderen
   bağlantılara yollar; token'ın süresi dolunca bağlantı kapanır (`api/websocket.py`).
 - **Besleme**: `POST /api/v1/transactions` JWT veya `X-API-Key` kabul eder.

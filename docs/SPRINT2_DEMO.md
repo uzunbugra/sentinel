@@ -221,7 +221,7 @@ npm run dev
 - **Access Token Expiry**: 30 dakika
 - **Refresh Token Expiry**: 7 gün
 - **Password Hash**: bcrypt
-- **Account Lock**: 5 başarısız deneme → 15 dakika kilit
+- **Account Lock**: 5 başarısız deneme → 15 dakika kilit (Sprint 6'da kaldırıldı; yerine istemci adresi başına giriş sınırı var)
 
 ---
 

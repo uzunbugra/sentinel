@@ -5,15 +5,15 @@
 Prepares and removes the data the Playwright tests use, straight in the database.
 
 Usage:
-    python scripts/e2e_seed.py users            # e2e_analyst and e2e_viewer
+    python scripts/e2e_seed.py users            # e2e_admin, e2e_analyst and e2e_viewer
     python scripts/e2e_seed.py alert --tag T    # one rule alert, prints {"alert_id": ...}
-    python scripts/e2e_seed.py cleanup --tag T  # removes T's alerts, cases and events
+    python scripts/e2e_seed.py cleanup --tag T  # removes T's alerts, cases, events and account
 
 The database name must contain ``e2e`` (e.g. ``sentinelflow_e2e``), so a ``.env`` that
 points at the development database is refused instead of filled with test accounts.
 
 The users' password is read from ``E2E_PASSWORD`` (required). Running ``users`` again
-resets the password, role and lockout, so a test run never depends on an earlier one.
+resets the password, role and status, so a test run never depends on an earlier one.
 
 Every alert carries its tag in the transaction id (``TX-E2E-<tag>``) and the sender
 name, so a test finds only its own alert and ``cleanup`` removes only its own data.
@@ -42,12 +42,16 @@ from sqlalchemy.engine import make_url
 from sentinelflow.auth.password import hash_password
 from sentinelflow.auth.service import AuthService
 from sentinelflow.contracts import UserCreate, UserRole
-from sentinelflow.database.models import AlertModel, CaseEventModel, CaseModel
+from sentinelflow.database.models import AlertModel, CaseEventModel, CaseModel, UserModel
 from sentinelflow.database.postgres import DatabaseSession, get_database_url, init_db
 from sentinelflow.processor.alert_writer import create_alert_from_detection
 from sentinelflow.repository import AlertRepository
 
-USERS = {"e2e_analyst": UserRole.ANALYST, "e2e_viewer": UserRole.VIEWER}
+USERS = {
+    "e2e_admin": UserRole.ADMIN,
+    "e2e_analyst": UserRole.ANALYST,
+    "e2e_viewer": UserRole.VIEWER,
+}
 TAG_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,40}$")
 
 
@@ -88,8 +92,6 @@ def ensure_users() -> None:
                 user.password_hash = hash_password(password)
                 user.role = role.value
                 user.status = "active"
-                user.failed_login_attempts = 0
-                user.locked_until = None
         session.commit()
     print(json.dumps({"users": sorted(USERS)}))
 
@@ -127,6 +129,8 @@ def cleanup(tag: str) -> None:
             session.execute(delete(AlertModel).where(AlertModel.alert_id.in_(alert_ids)))
         if case_ids:
             session.execute(delete(CaseModel).where(CaseModel.case_id.in_(case_ids)))
+        # The account that users.spec.ts creates; its refresh tokens go with it.
+        session.execute(delete(UserModel).where(UserModel.username == f"e2e_{tag}"))
         session.commit()
     print(json.dumps({"alerts": len(alert_ids), "cases": len(case_ids)}))
 

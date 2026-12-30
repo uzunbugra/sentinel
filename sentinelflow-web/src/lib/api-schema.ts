@@ -8,7 +8,7 @@ export const apiSchema = {
   "openapi": "3.1.0",
   "info": {
     "title": "SentinelFlow - Fraud Detection API",
-    "description": "\n## SentinelFlow Real-Time Fraud Detection Platform\n\nBitirme projesi olarak geliştirilmiş, yapay zeka destekli\ngerçek zamanlı dolandırıcılık tespit platformu.\n\n### Özellikler\n- **Dolandırıcılık modeli**: SAML-D ile offline eğitilmiş tek LightGBM modeli (`/api/v1/ml`, `/api/v1/risk`)\n- **PostgreSQL**: Kalıcı alert ve case yönetimi\n- **Case Management**: Alert korelasyonu, triage, audit log\n- **WebSocket**: Canlı alert akışı\n- **Explainability**: ML alarmında model sürümü ve ilk 5 özellik katkısı\n\n### API Grupları\n- `/api/v1/alerts` - Alarm listesi ve detayları\n- `/api/v1/cases` - Vaka yönetimi\n- `/api/v1/transactions` - İşlem analizi\n- `/api/v1/system` - Sistem sağlık ve istatistikler\n- `/ws/alerts` - WebSocket canlı alert akışı\n    ",
+    "description": "\n## SentinelFlow Real-Time Fraud Detection Platform\n\nBitirme projesi olarak geliştirilmiş, yapay zeka destekli\ngerçek zamanlı dolandırıcılık tespit platformu.\n\n### Özellikler\n- **Dolandırıcılık modeli**: SAML-D ile offline eğitilmiş tek LightGBM modeli (`/api/v1/ml`, `/api/v1/risk`)\n- **PostgreSQL**: Kalıcı alert ve case yönetimi\n- **Case Management**: Alert korelasyonu, triage, audit log\n- **WebSocket**: Canlı alert akışı\n- **Explainability**: ML alarmında model sürümü ve ilk 5 özellik katkısı\n\n### API Grupları\n- `/api/v1/alerts` - Alarm listesi ve detayları\n- `/api/v1/cases` - Vaka yönetimi\n- `/api/v1/transactions` - İşlem analizi\n- `/api/v1/users` - Kullanıcı yönetimi (yalnız admin)\n- `/api/v1/system` - Sistem sağlık ve istatistikler\n- `/ws/alerts` - WebSocket canlı alert akışı\n    ",
     "version": "2.4.1"
   },
   "paths": {
@@ -281,6 +281,231 @@ export const apiSchema = {
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "List users",
+        "description": "Every account, ordered by username.",
+        "operationId": "list_users_api_v1_users_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/User"
+                  },
+                  "type": "array",
+                  "title": "Response List Users Api V1 Users Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Create a user",
+        "description": "Create an account with the given role. Works while self-registration is closed. The password is not returned.",
+        "operationId": "create_user_api_v1_users_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`username_taken` or `email_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/{user_id}": {
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Change role, close or reopen an account",
+        "description": "Closing an account ends its sessions: its access tokens are refused at once, its refresh tokens are revoked. The last active admin cannot be closed or demoted.",
+        "operationId": "update_user_access_api_v1_users__user_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserAccessUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`user_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`last_admin`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/reset-password": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Reset a user's password",
+        "description": "Set a new password and revoke the user's refresh tokens. An access token that was already issued stays valid until it expires.",
+        "operationId": "reset_password_api_v1_users__user_id__reset_password_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "`user_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/alerts": {
@@ -3895,6 +4120,22 @@ export const apiSchema = {
         "title": "PasswordChangeRequest",
         "description": "Password change request."
       },
+      "PasswordResetRequest": {
+        "properties": {
+          "new_password": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 8,
+            "title": "New Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "new_password"
+        ],
+        "title": "PasswordResetRequest",
+        "description": "New password set by an admin."
+      },
       "RefreshRequest": {
         "properties": {
           "refresh_token": {
@@ -4580,6 +4821,35 @@ export const apiSchema = {
         ],
         "title": "User",
         "description": "Full user record."
+      },
+      "UserAccessUpdate": {
+        "properties": {
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active",
+            "description": "false closes the account"
+          }
+        },
+        "type": "object",
+        "title": "UserAccessUpdate",
+        "description": "Role change and closing or reopening an account, by an admin."
       },
       "UserCreate": {
         "properties": {

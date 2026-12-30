@@ -180,12 +180,12 @@ class TestLogin:
         with pytest.raises(ValueError, match="Invalid username or password"):
             auth_service.login("analyst1", "wrong-password")
 
-    def test_account_locks_after_max_attempts(self, auth_service):
-        for _ in range(auth_config.MAX_LOGIN_ATTEMPTS):
-            with pytest.raises(ValueError):
+    def test_wrong_passwords_do_not_lock_the_owner_out(self, auth_service):
+        """Guesses are limited per client address; a lock would let anyone shut an account."""
+        for _ in range(20):
+            with pytest.raises(ValueError, match="Invalid username or password"):
                 auth_service.login("analyst1", "wrong-password")
-        with pytest.raises(ValueError, match="Account locked"):
-            auth_service.login("analyst1", "Analyst123")
+        assert auth_service.login("analyst1", "Analyst123").access_token
 
 
 class TestAuthConfig:
