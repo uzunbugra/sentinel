@@ -1,0 +1,106 @@
+# Sprint 6 kabul testi (SF-610)
+
+`docs/SPRINT6_PLAN.md` §7'deki kapıları demo adresinde sırayla dener. Yığını başlatma, hesaplar
+ve kapatma [`DEMO_TAILSCALE.md`](DEMO_TAILSCALE.md) belgesindedir. Sprint 5'in kapıları
+[`SPRINT5_DEMO.md`](SPRINT5_DEMO.md) ile aynen geçerlidir.
+
+Komutlar PowerShell içindir ve repo kökünde çalıştırılır. `<adres>`, `funnel.ps1` komutunun
+yazdığı adrestir. Funnel açmadan prova için `.\scripts\funnel.ps1 -LocalOnly` kullanın ve §2'de
+adres yerine `http://caddy:8088` yazın.
+
+```powershell
+$composeFiles = @('-f', 'docker-compose.yml', '-f', 'deploy/funnel/compose.funnel.yml')
+```
+
+## 1. Hazırlık
+
+1. Model paketi `models/fraud/current/` altında; admin, analist ve viewer hesapları açık.
+2. **Aynı ağdan 10'dan fazla kişi girecekse** `.env` içinde sınırı kişi sayısının üstüne
+   çıkarın, sonra yığını yeniden başlatın:
+
+   ```
+   SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES=40
+   ```
+
+   Doğru parolayla giriş de kontrol bitene kadar (bir saniyeden az) bir hak tutar. Varsayılan
+   10'da, tam aynı anda giren 15 kişiden 5'i `429` alır.
+
+## 2. Betikle denenen kapılar
+
+```powershell
+$cred = Get-Credential -UserName viewer -Message 'Viewer demo hesabı'
+$env:CHECK_PASSWORD = $cred.GetNetworkCredential().Password
+docker compose @composeFiles exec -T -e CHECK_PASSWORD api python scripts/acceptance_check.py --base https://<adres> --people 15
+Remove-Item Env:CHECK_PASSWORD
+```
+
+| Satır | Ne denenir |
+|---|---|
+| `closed endpoints` | `/metrics`, `/docs`, `/openapi.json` `404`, kayıt `403` |
+| `live stream needs a login` | Tokensız ve geçersiz token'lı bağlantı hiçbir alarm almadan kapanır |
+| `15 people sign in together` | Aynı adresten aynı anda 15 doğru giriş |
+| `wrong passwords are limited` | Hatalı girişler sonunda `429` ve `Retry-After` |
+
+Dört satır da `[ OK ]` olmalıdır. Son satır bu adresin giriş hakkını bitirir: **aynı ağdan
+kimse yaklaşık bir dakika giriş yapamaz**, doğru parolayla da. Betiği demodan önce çalıştırın.
+
+## 3. Tarayıcıda denenen kapılar
+
+1. **Canlı detector alarmı.** İki tarayıcıda analist ve viewer hesabıyla panoyu açın, sonra
+   Kafka'ya işlem gönderin. Alarmlar iki panoya da sayfa yenilenmeden düşer.
+
+   ```powershell
+   docker compose @composeFiles run --rm --no-deps detector python -m sentinelflow.generator.main --no-dashboard -b 20 -m 4 -d 0.5 -f 0.3 -k kafka:29092 -t transactions
+   ```
+
+2. **Kullanıcı yönetimi.** Admin, **Kullanıcılar** sayfasından yeni bir analist açar; hesap
+   giriş yapar. Admin hesabı kapatır; açık oturum düşer ve hesap bir daha giriş yapamaz.
+3. **Hatalı giriş.** Birkaç yanlış paroladan sonra aynı ağdaki başka bir cihaz normal giriş
+   yapabilir. Sınıra ulaşılırsa sayfa ne kadar bekleneceğini yazar.
+
+## 4. Hesap geçmişi yeniden başlatmaya dayanır
+
+```powershell
+docker compose @composeFiles exec -T postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -tAc "select count(*) from transactions_summary where timestamp >= now() - interval ''7 days''"'
+docker compose @composeFiles restart api detector
+docker compose @composeFiles logs --since 2m api detector | Select-String 'Account history loaded'
+```
+
+API ve detector satırlarındaki işlem sayısı, ilk komutun yazdığı sayıyla aynı olmalıdır (arada
+yeni işlem gönderilmediyse).
+
+## 5. Performans
+
+[`PERFORMANCE.md`](PERFORMANCE.md) §Çalıştırma, betiği yazan kişiden **başka birinin**
+bilgisayarında ve demo bilgisayarında. Oluşan rapor `reports/performance/` altına eklenir.
+
+## 6. Kabul kaydı
+
+"Yerel prova" sütunu 30 Aralık 2026'da bulutta, Funnel'ın arkasındaki Caddy (8088) üzerinden,
+Funnel açılmadan denendi. İmaj, `Dockerfile` ile değil aynı kod ve Python 3.11 ile hazırlandı.
+Son sütunu testi demo adresinde yapan kişi doldurur.
+
+| Kapı | Yerel prova | Demo adresi |
+|---|---|---|
+| Eski kimlik bilgileri reddediliyor (plan §5 listesi) | Denenmedi | |
+| Şema değiştiyse yedekten yükseltme testi | SF-607 PR'ında | |
+| `/metrics`, `/docs` `404`; kayıt `403` | Geçti | |
+| Tokensız ve geçersiz token'lı akış alarm almıyor | Geçti | |
+| Detector alarmı analist ve viewer'a canlı geliyor | Geçti (WebSocket istemcisiyle, tarayıcısız) | |
+| Yeni analist giriş yapıyor, kapatılınca yapamıyor | API'de geçti (web tarafı: Playwright, `users.spec.ts`) | |
+| Geçmiş yeniden başlatmadan sonra yerinde | Geçti (80 işlem) | |
+| Hatalı girişler `429` alıyor | Geçti | |
+| Aynı anda 15 doğru giriş | Sınır 10: 5'i `429`. Sınır 40: 30 kişi de girdi | |
+| Birkaç hatalı girişten sonra aynı ağdan normal giriş | Sınır 40: 12 hatadan sonra geçti. Sınır 10: 10 hatadan sonra yaklaşık 1 dakika kapalı | |
+| Performans betiği ikinci bir bilgisayarda | Denenmedi | |
+| CI yeşil | | |
+| `lightgbm` ve `pillow` istisnaları | 30 Aralık 2026: düzeltilmiş sürüm yok, istisnalar duruyor | |
+
+## 7. Sürüm (v2.5.0)
+
+Kapılar geçtikten sonra, depo sahibinin onayıyla:
+
+1. `lightgbm` ve `pillow` için düzeltilmiş sürüm var mı yeniden bakılır (`.github/workflows/ci.yml`).
+2. Sürüm numarası yükseltilir, `CHANGELOG.md`'de `Unreleased` bölümü `2.5.0` olur.
+3. `develop` → `main` PR'ı, `v2.5.0` etiketi ve GitHub Release.
+4. Demo parolaları değiştirilir, Funnel kapatılır.
