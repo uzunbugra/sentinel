@@ -19,6 +19,7 @@
 #     (SF-511) are opt-in through profiles so the machine fits in 12 GB:
 #       --profile streaming   zookeeper + kafka
 #       --profile graph       neo4j + neo4j-init
+#       --profile detector    Kafka detector; needs the two profiles above
 #   * Every container has a memory limit and rotated json-file logs.
 #
 # Check before deploying (acceptance of SF-503):
@@ -133,6 +134,15 @@ services:
   neo4j-init:
     profiles: !override ["graph"]
     mem_limit: 512m
+    logging: *logging
+
+  # Needs the streaming and graph profiles as well.
+  kafka-init:
+    mem_limit: 512m
+    logging: *logging
+
+  detector:
+    mem_limit: 1g            # LightGBM model, like the API
     logging: *logging
 
   # ---------------------------------------------------------------------------

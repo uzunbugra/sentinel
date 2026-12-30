@@ -214,6 +214,8 @@ sentinelflow-generate --batch-size 50 --delay 0.5 --fraud-ratio 0.1
 #### B. Real-Time Fraud Detector Service
 ```bash
 python -m sentinelflow.processor.detector
+# or as a container, together with Kafka, Neo4j and Redis:
+docker compose --profile detector up -d
 ```
 
 #### C. FastAPI REST & WebSocket Server

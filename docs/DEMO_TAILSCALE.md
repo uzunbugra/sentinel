@@ -100,29 +100,24 @@ demodan sonra parolaları uygulamadaki **Parola değiştir** menüsünden deği�
 [Sprint 5 demosu §3–4](SPRINT5_DEMO.md#3-analist-senaryosu-tarayıcıda) aynen geçerlidir;
 `<alan>` yerine Funnel adresini kullanın.
 
-### Ağ grafiği için detector
+### Detector ve sentetik işlemler
 
-Kafka ve Neo4j bu kurulumda çalışır, ama Neo4j'ye işlemleri yazan **detector** (Kafka
-tüketicisi) kendiliğinden başlamaz. Detector yokken ağ grafiği sayfasındaki ana grafik ve
-halka listesi boş kalır. API'ye gönderilen demo işlemler (`POST /transactions`) Neo4j'ye
-yazılmaz. Ana grafik son 24 saatin işlemlerini gösterir, bu yüzden demodan kısa süre önce
-şunları repo kökünde çalıştırın:
+**Detector** (Kafka tüketicisi) bu kurulumda diğer servislerle birlikte başlar. İşlemleri
+Neo4j'ye yazar, kural ve model alarmlarını üretir; alarmlar sayfa yenilenmeden canlı akışta
+görünür. API'ye gönderilen demo işlemler (`POST /transactions`) Neo4j'ye yazılmaz. Ağ
+grafiği son 24 saatin işlemlerini gösterir, bu yüzden demodan kısa süre önce repo kökünde
+işlem gönderin:
 
 ```powershell
 $composeFiles = @('-f', 'docker-compose.yml', '-f', 'deploy/funnel/compose.funnel.yml')
-docker compose @composeFiles exec -T kafka kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic transactions --partitions 1 --replication-factor 1
-docker compose @composeFiles run -d --no-deps --name demo-detector api python -m sentinelflow.processor.detector --no-dashboard
-docker compose @composeFiles run --rm --no-deps api python -m sentinelflow.generator.main --no-dashboard -b 20 -m 10 -d 0.5 -f 0.3 -k kafka:29092 -t transactions
+docker compose @composeFiles logs --tail 20 detector     # "Fraud Detector Service started!" görünmeli
+docker compose @composeFiles run --rm --no-deps detector python -m sentinelflow.generator.main --no-dashboard -b 20 -m 10 -d 0.5 -f 0.3 -k kafka:29092 -t transactions
 ```
 
-Son komut Kafka'ya 200 sentetik işlem gönderir (yaklaşık %30'u dolandırıcılık
-desenli). Birkaç saniye sonra ağ grafiği sayfası düğümleri ve halkaları gösterir.
-Detector bu işlemlerden kural ve model alarmları da üretir; alarmlar listede görünür.
-Demo bitince detector'ı silin:
-
-```powershell
-docker rm -f demo-detector
-```
+Son komut Kafka'ya 200 sentetik işlem gönderir (yaklaşık %30'u dolandırıcılık desenli).
+Birkaç saniye içinde alarmlar panoya düşer, ağ grafiği sayfası da düğümleri ve halkaları
+gösterir. Eski yöntemle açılmış bir detector varsa önce silin (`docker rm -f demo-detector`);
+ikisi aynı işlemleri paylaşır.
 
 ## 6. Kapatma
 
@@ -154,4 +149,5 @@ docker rm -f demo-detector
 | API 3 dakikada hazır olmadı | `docker compose -f docker-compose.yml -f deploy/funnel/compose.funnel.yml logs api caddy` |
 | Sayfa açılıyor, giriş başarısız | Hesap seed edildi mi (§4); `logs api` |
 | Canlı alarm akışı bağlanmıyor | Tarayıcı konsolunda `wss://<adres>/ws/alerts`; `logs caddy` |
+| Kafka işlemlerinin alarmları gelmiyor | `logs detector`; `logs api` içinde `Live detector alerts: reading Kafka topic` satırı |
 | `port is already allocated` | 3000, 8000, 8088 vb. portu kullanan başka bir uygulama veya eski konteyner |

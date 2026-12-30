@@ -6,6 +6,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **SF-602 — detector as a compose service, its alerts on the live stream.** `docker compose --profile detector up -d` starts the Kafka detector (and `kafka-init`, which creates the `transactions` and `alerts` topics); the Tailscale demo stack always runs it. The API reads the `alerts` topic and broadcasts the stored alert on `/ws/alerts`, each `alert_id` once. The API still starts without Kafka and connects when it appears; an empty `KAFKA_BOOTSTRAP_SERVERS` turns this off.
+
 ### Security
 - **SF-601 — the live alert stream requires a login.** `/ws/alerts` accepted anonymous connections and sent them every alert. A client must now send `{"type": "auth", "token": "<access token>"}` as its first message within 10 seconds; the server closes the connection with `4401` when the token is missing, invalid or expired, or when the account is disabled (checked every minute while connected). The web client renews the token and reconnects. **Other WebSocket clients must send this message too.**
 

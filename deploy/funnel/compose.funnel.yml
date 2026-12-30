@@ -17,6 +17,7 @@
 #   * The web is built in same-origin mode: the browser calls /api and /ws on
 #     the address it was opened from, so the same image works on localhost and
 #     on the Funnel address without a rebuild and without CORS.
+#   * The Kafka detector (profile `detector` in the base file) always runs.
 #   * Self-registration is off: the address is public while Funnel is on.
 #     Accounts come from scripts/seed_admin.py.
 # =============================================================================
@@ -50,6 +51,13 @@ services:
     ports: !override ["127.0.0.1:8000:8000"]
     environment:
       SENTINELFLOW_REGISTRATION_ENABLED: "false"
+
+  # The network graph and the live detector alerts need these; always on here.
+  kafka-init:
+    profiles: !reset []
+
+  detector:
+    profiles: !reset []
 
   frontend:
     profiles: !reset []      # base file hides it behind `frontend`; always on here

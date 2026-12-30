@@ -10,11 +10,15 @@ from __future__ import annotations
 
 import json
 import time
+from collections import OrderedDict
 
 from fastapi import WebSocket
 from loguru import logger
 
 from sentinelflow.ml.serving import TransactionScorer, build_scorer
+
+# Alert ids remembered to keep an alert from being broadcast twice.
+MAX_BROADCAST_IDS = 10_000
 
 
 class AppState:
@@ -28,6 +32,8 @@ class AppState:
 
         # WebSocket connections for real-time alerts
         self.ws_clients: list[WebSocket] = []
+
+        self._broadcast_ids: OrderedDict[str, None] = OrderedDict()
 
         # Database initialized flag
         self.db_initialized = False
@@ -54,7 +60,19 @@ class AppState:
         return self.scorer.service.is_loaded
 
     async def broadcast_alert(self, alert_data: dict) -> None:
-        """Broadcast alert to all WebSocket clients."""
+        """Broadcast alert to all WebSocket clients, once per ``alert_id``.
+
+        The same alert can arrive again: Kafka redelivers, and a transaction sent
+        to both the API and the detector gets one stored alert.
+        """
+        alert_id = alert_data.get("alert_id")
+        if alert_id:
+            if alert_id in self._broadcast_ids:
+                return
+            self._broadcast_ids[alert_id] = None
+            if len(self._broadcast_ids) > MAX_BROADCAST_IDS:
+                self._broadcast_ids.popitem(last=False)
+
         disconnected: list[WebSocket] = []
         message = json.dumps(alert_data, ensure_ascii=False, default=str)
 

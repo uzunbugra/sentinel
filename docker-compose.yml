@@ -279,6 +279,71 @@ services:
     restart: unless-stopped
 
   # =============================================================================
+  # SENTINELFLOW DETECTOR - Kafka transactions -> alerts (profile: detector)
+  # =============================================================================
+  # Create the topics first: both readers start at the end of a topic, so
+  # messages sent before a topic exists for them would be missed.
+  kafka-init:
+    image: confluentinc/cp-kafka:7.5.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for topic in transactions alerts; do
+          kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists \
+            --topic "$$topic" --partitions 1 --replication-factor 1
+        done
+    networks:
+      - sentinelflow-network
+    restart: "no"
+    profiles:
+      - detector
+
+  detector:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sentinelflow-detector
+    hostname: detector
+    command: ["python", "-m", "sentinelflow.processor.detector", "--no-dashboard"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      # The detector connects to these once, at startup.
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-sentinelflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
+      POSTGRES_DB: ${POSTGRES_DB:-sentinelflow}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?Set NEO4J_PASSWORD in .env (see .env.example)}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # Same model artifact as the API.
+      SENTINELFLOW_MODEL_DIR: ${SENTINELFLOW_MODEL_DIR:-models/fraud/current}
+    volumes:
+      - ./models:/app/models:ro
+    networks:
+      - sentinelflow-network
+    # The image's health check calls the API, which does not run here.
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+    profiles:
+      - detector
+
+  # =============================================================================
   # SENTINELFLOW FRONTEND - Next.js Web Application
   # =============================================================================
   frontend:
