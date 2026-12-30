@@ -66,6 +66,18 @@ def get_database_url(async_driver: bool = False) -> str:
 _engine = None
 _session_factory = None
 
+# A database that does not answer must not hold a request for ever: connecting,
+# one statement, and unacknowledged network data each have a limit. (libpq cannot
+# limit the wait for a server that is frozen in the middle of a statement.)
+_PSYCOPG2_TIMEOUTS = {
+    "connect_timeout": 5,  # seconds
+    "options": "-c statement_timeout=10000",  # milliseconds
+    "tcp_user_timeout": 10_000,  # milliseconds
+    "keepalives_idle": 10,
+    "keepalives_interval": 5,
+    "keepalives_count": 3,
+}
+
 
 def get_engine():
     """Get or create SQLAlchemy engine (singleton)."""
@@ -79,6 +91,7 @@ def get_engine():
             max_overflow=10,
             pool_timeout=30,
             pool_pre_ping=True,
+            connect_args=_PSYCOPG2_TIMEOUTS if url.startswith("postgresql") else {},
             echo=os.getenv("SQL_ECHO", "false").lower() == "true",
         )
         logger.info(

@@ -18,7 +18,8 @@ def get_db_session() -> Generator[Session, None, None]:
     """
     Dependency that provides a database session.
 
-    Yields a session and ensures it's closed after the request.
+    Yields a session and ensures it's closed after the request. Queries block:
+    a route that uses it must be a plain ``def``, which FastAPI runs in a thread.
     """
     session = get_session()
     try:

@@ -45,8 +45,9 @@ ml/serving  build_scorer() ─┬─► API: GET /ml/models, POST /risk/score, P
   (`tests/test_ml_detector.py::test_detector_and_api_serve_the_same_model`).
 - **Açıklama:** her alarm LightGBM katkılarından (log-odds) ilk 5 özelliği taşır
   (sözleşme §4.5). SHAP kullanılmaz.
-- **Durum süreç içindedir:** hesap geçmişi bellekte tutulur, yeniden başlatınca
-  boştur (cold-start). Çok replikalı dağıtımda hesap bazlı tutarlılık yoktur (ADR 0003).
+- **Durum süreç içindedir, kopyası PostgreSQL'dedir:** hesap geçmişi bellekte tutulur,
+  `transactions_summary` tablosuna da yazılır ve açılışta yüklenir (ADR 0003 §4).
+  Çok replikalı dağıtımda hesap bazlı tutarlılık yoktur.
 
 | Modül | Görev |
 |---|---|
@@ -201,5 +202,8 @@ dökümü ve karışıklık matrisi raporda, sınırlar model kartında.
 - **Ölçüldü:** yukarıdaki tablo. Ayrıca CI runner'ında sentetik veriyle
   özellik + skor + kayıt gecikmesi (*Training Pipeline* özetinde; ilk koşuda predict +
   katkı p95 0,074 ms).
-- **Ölçülmedi:** gerçek trafikte API içinden uçtan uca servis skoru (ADR hedefi p95 ≤
-  30 ms), Kafka verimi ve uçtan uca alarm gecikmesi. Bu değerler için sayı verilmez.
+- **Ölçüldü (sentetik yük, SF-603):** API içinde servis skoru (ADR hedefi p95 ≤ 30 ms),
+  Kafka verimi ve Kafka → alarm gecikmesi; bkz. [`docs/PERFORMANCE.md`](../PERFORMANCE.md) ve
+  [`reports/performance/`](../../reports/performance/).
+- **Ölçülmedi:** gerçek müşteri trafiği ve alarmın tarayıcıya ulaşma süresi. Bu değerler
+  için sayı verilmez.

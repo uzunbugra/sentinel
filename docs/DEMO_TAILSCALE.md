@@ -135,6 +135,10 @@ ikisi aynı işlemleri paylaşır.
   arayüzleri yalnız `127.0.0.1`'de dinler; aynı Wi-Fi'deki cihazlar da erişemez.
 - `/metrics`, `/docs`, `/redoc`, `/openapi.json` ve kayıt (`POST /auth/register`) dışarıya
   kapalıdır. Bu bilgisayarda API belgeleri <http://localhost:8000/docs> adresinde açık kalır.
+- Bir adresten dakikada 10 hatalı girişten sonra API `429` döner (SF-606). Aynı ağdaki herkes
+  tek adresten görünür, ama başarılı girişler sayılmaz. Sınır gerekirse `.env` içinde
+  `SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES` ile yükseltilir (`0` kapatır); `-Down` sonrası yeniden
+  başlatın.
 - Yalnız sentetik demo verisi kullanılır; gerçek kişisel veri girilmez (KVKK).
 - Bilgisayar uykuya geçerse veya ağ değişirse adres geçici olarak açılmaz. Demo sırasında
   uyku modunu kapatın.
@@ -148,6 +152,7 @@ ikisi aynı işlemleri paylaşır.
 | Funnel komutu bir bağlantı yazıp duruyor | Bağlantıyı açıp tailnet'te HTTPS ve Funnel'ı etkinleştirin, komutu tekrar çalıştırın |
 | API 3 dakikada hazır olmadı | `docker compose -f docker-compose.yml -f deploy/funnel/compose.funnel.yml logs api caddy` |
 | Sayfa açılıyor, giriş başarısız | Hesap seed edildi mi (§4); `logs api` |
+| Girişte "Çok fazla deneme yapıldı" | Yazan süre kadar bekleyin; ortak ağda sık oluyorsa sınırı yükseltin (§7) |
 | Canlı alarm akışı bağlanmıyor | Tarayıcı konsolunda `wss://<adres>/ws/alerts`; `logs caddy` |
 | Kafka işlemlerinin alarmları gelmiyor | `logs detector`; `logs api` içinde `Live detector alerts: reading Kafka topic` satırı |
 | `port is already allocated` | 3000, 8000, 8088 vb. portu kullanan başka bir uygulama veya eski konteyner |

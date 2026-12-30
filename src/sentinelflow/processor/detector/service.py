@@ -23,6 +23,7 @@ from sentinelflow.config import get_settings
 from sentinelflow.ml.serving import TransactionScorer, build_scorer
 from sentinelflow.processor.graph_engine import GraphEngine
 from sentinelflow.processor.redis_geo import RedisGeoClient
+from sentinelflow.repository.transaction_repository import persist_history
 
 from .checks import DetectionChecksMixin
 from .publishing import AlertPublishingMixin
@@ -145,6 +146,13 @@ class FraudDetectorService(RuntimeMixin, AlertPublishingMixin, DetectionChecksMi
                 f"Fraud model not loaded ({service.status.value}): {service.error}. "
                 "ML detection is disabled; no score is produced without a valid model."
             )
+
+    def _init_history(self) -> None:
+        """Load the stored account history; needs PostgreSQL (``_init_alert_writer``)."""
+        if self._alert_writer is None:
+            logger.warning("No PostgreSQL: the account history starts empty and is not stored")
+            return
+        persist_history(self._scorer)
 
     def _init_graph_engine(self) -> None:
         """Initialize Neo4j graph engine."""

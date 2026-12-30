@@ -26,6 +26,18 @@
 
 Aşağıdaki tabloda **Auth** sütunu gereken asgari rolü gösterir.
 
+## Hız sınırları
+
+| İstek | Sayılan | Dakikada | Ayar |
+| --- | --- | --- | --- |
+| `POST /api/v1/auth/login` | istemci adresinden **hatalı** girişler | 10 | `SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES` |
+| `POST /api/v1/auth/refresh` | istemci adresinden istekler | 60 | `SENTINELFLOW_RATE_LIMIT_REFRESH` |
+| `POST /api/v1/risk/score` ve `POST /api/v1/transactions` | kullanıcının istekleri, iki uç birlikte | 120 | `SENTINELFLOW_RATE_LIMIT_SCORING` |
+
+Sınır aşılınca `429` döner; `Retry-After` başlığı ve gövdedeki `detail.retry_after` beklenecek
+saniyeyi verir (`detail.code` = `rate_limited`). `0` o sınırı kapatır. `X-API-Key` ile besleme
+sınırlanmaz. Hesap başına 5 hatalı girişten sonraki 15 dakikalık kilit ayrıca geçerlidir.
+
 ## Uç Noktalar
 
 ### System & Monitoring — herkese açık
@@ -120,8 +132,9 @@ altındaki artifact'i açılışta yükler. Model yoksa API çalışır, `ml_mod
 `POST /api/v1/transactions` geçmişi kaydeden tek yoldur: `fraud_score` ve
 `model_version` model yoksa `null` döner; skor eşiği geçerse `ml_model` alarmı
 evidence içinde model sürümü, eşik ve ilk 5 katkıyla oluşturulur. Aynı işlem tekrar
-gelirse mevcut alarm döner, yeniden yayınlanmaz. Geçmiş süreç içindedir: yeniden
-başlatmadan sonra `risk/stats` → `history.recorded` 0'dır.
+gelirse mevcut alarm döner, yeniden yayınlanmaz. Geçmiş PostgreSQL'e
+de yazılır ve açılışta yüklenir: yeniden başlatmadan sonra `risk/stats` →
+`history.recorded` yüklenen işlem sayısından başlar.
 
 ### KYC & Compliance
 

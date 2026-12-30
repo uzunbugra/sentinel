@@ -37,6 +37,10 @@ class RuntimeMixin:
             tx_data: Transaction data dictionary
         """
         self.stats.transactions_processed += 1
+        # PostgreSQL cannot store NUL; without it the alert and the history can be saved.
+        tx_data = {
+            k: v.replace("\x00", "") if isinstance(v, str) else v for k, v in tx_data.items()
+        }
         alerts: list[FraudAlert] = []
 
         # =====================================================================
@@ -150,6 +154,7 @@ class RuntimeMixin:
         self._init_graph_engine()
         self._init_redis_client()
         self._init_alert_writer()
+        self._init_history()
         self._init_fraud_model()
 
         logger.info("Fraud Detector Service started!")

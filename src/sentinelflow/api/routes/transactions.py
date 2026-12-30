@@ -5,13 +5,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from loguru import logger
 
+from sentinelflow.api.rate_limit import RATE_LIMITED, scorings
 from sentinelflow.api.schemas import FraudType, TransactionCreate, TransactionResponse
 from sentinelflow.api.state import state
 from sentinelflow.auth.dependencies import get_current_user
@@ -44,6 +47,7 @@ async def require_ingest_auth(
     - A legacy ``X-API-Key`` header matching SENTINELFLOW_API_KEY (when set).
 
     A viewer only reads; submitting a transaction creates alerts, so it gets 403.
+    The scoring limit applies to users, not to the API key.
     """
     if user is not None:
         if user.role not in _INGEST_ROLES:
@@ -51,6 +55,7 @@ async def require_ingest_auth(
                 status_code=403,
                 detail=f"Access denied. Required roles: {sorted(_INGEST_ROLES)}",
             )
+        scorings.take(user.user_id)
         return
 
     api_key = request.headers.get("x-api-key")
@@ -64,11 +69,28 @@ async def require_ingest_auth(
     )
 
 
+# Scoring and saving run outside the event loop, so a database that does not
+# answer holds up ingestion but not the other requests. One worker: transactions
+# stay in order, and a resent one finds the alert of the first.
+_ingestion = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ingestion")
+
+
+def _ingest(tx_data: dict[str, Any]) -> tuple[ScoredTransaction | None, Any]:
+    """Score and record one transaction; returns the score and the stored alert."""
+    # Ingestion is the only path that records the account history.
+    scored = state.scorer.score(tx_data, record=True)
+    alert = None
+    if scored is not None and scored.result.is_fraud:
+        alert = _persist_model_alert(scored, tx_data)
+    return scored, alert
+
+
 @router.post(
     "/api/v1/transactions",
     response_model=TransactionResponse,
     tags=["Transactions"],
     summary="Submit a transaction for fraud analysis",
+    responses=RATE_LIMITED,
 )
 async def submit_transaction(
     tx: TransactionCreate,
@@ -80,8 +102,9 @@ async def submit_transaction(
     tx_id = tx_data["transaction_id"]
 
     try:
-        # Ingestion is the only path that records the account history.
-        scored = state.scorer.score(tx_data, record=True)
+        scored, alert = await asyncio.get_running_loop().run_in_executor(
+            _ingestion, _ingest, tx_data
+        )
     except FeatureInputError as exc:
         state.errors += 1
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -96,7 +119,6 @@ async def submit_transaction(
             # A duplicate gets its existing alert back, but is not counted or broadcast again.
             if not scored.duplicate:
                 state.fraud_detected += 1
-            alert = _persist_model_alert(scored, tx_data)
             if alert is not None:
                 alerts_list.append(alert)
                 if not scored.duplicate:

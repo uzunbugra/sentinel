@@ -7,6 +7,7 @@ import {
   fetchWithAuth,
   getRefreshToken,
   getToken,
+  login,
   setSessionExpiredHandler,
   setTokens,
   type User,
@@ -135,6 +136,23 @@ describe("fetchWithAuth", () => {
     expect(getToken()).toBe("access-1")
   })
 
+  it("keeps the session when the refresh is rate limited", async () => {
+    mockFetch((url) =>
+      url === "/api/v1/auth/refresh"
+        ? json(429, { detail: { code: "rate_limited", retry_after: 7 } })
+        : json(401, {})
+    )
+
+    await expect(fetchWithAuth("/api/v1/alerts")).rejects.toMatchObject({
+      kind: "rate_limited",
+      message: "Çok fazla deneme yapıldı. 7 saniye sonra tekrar deneyin.",
+    })
+
+    expect(expired).not.toHaveBeenCalled()
+    expect(getToken()).toBe("access-1")
+    expect(getRefreshToken()).toBe("refresh-1")
+  })
+
   it("passes 403 through without refreshing", async () => {
     const calls = mockFetch(() => json(403, { detail: "Access denied" }))
 
@@ -143,6 +161,14 @@ describe("fetchWithAuth", () => {
     expect(res.status).toBe(403)
     expect(calls).toHaveLength(1)
     expect(expired).not.toHaveBeenCalled()
+  })
+})
+
+describe("login", () => {
+  it("tells how long to wait after too many failed attempts", async () => {
+    mockFetch(() => json(429, { detail: { code: "rate_limited", retry_after: 42 } }))
+
+    await expect(login("analyst", "wrong")).rejects.toThrow("42 saniye sonra")
   })
 })
 

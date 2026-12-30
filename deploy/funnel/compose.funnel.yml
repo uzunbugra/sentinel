@@ -51,6 +51,9 @@ services:
     ports: !override ["127.0.0.1:8000:8000"]
     environment:
       SENTINELFLOW_REGISTRATION_ENABLED: "false"
+      # The proxy is on the compose network: take the client address from it, so
+      # that the rate limits count people and not Caddy (SF-606).
+      FORWARDED_ALLOW_IPS: 127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 
   # The network graph and the live detector alerts need these; always on here.
   kafka-init:

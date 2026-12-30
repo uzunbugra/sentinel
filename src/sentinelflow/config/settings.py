@@ -141,6 +141,16 @@ class ModelServingSettings(BaseSettings):
     )
 
 
+class RateLimitSettings(BaseSettings):
+    """API limits per minute (SF-606); 0 turns a limit off."""
+
+    model_config = SettingsConfigDict(env_prefix="SENTINELFLOW_RATE_LIMIT_", **_ENV_FILE_CONFIG)
+
+    login_failures: int = Field(default=10, ge=0, description="Failed logins per client address")
+    refresh: int = Field(default=60, ge=0, description="Token refreshes per client address")
+    scoring: int = Field(default=120, ge=0, description="Scored transactions per user")
+
+
 class Settings(BaseSettings):
     """
     Master settings aggregating all configuration sections.
@@ -165,6 +175,7 @@ class Settings(BaseSettings):
     fraud: FraudDetectionSettings = Field(default_factory=FraudDetectionSettings)
     generator: GeneratorSettings = Field(default_factory=GeneratorSettings)
     serving: ModelServingSettings = Field(default_factory=ModelServingSettings)
+    rate_limit: RateLimitSettings = Field(default_factory=RateLimitSettings)
 
 
 @lru_cache

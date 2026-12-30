@@ -3,6 +3,9 @@
 # =============================================================================
 """
 FastAPI dependencies for authentication and authorization.
+
+The two that query the database are plain functions: FastAPI runs those in a
+thread, so a slow database does not block the event loop.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from sentinelflow.contracts import User, UserRole
 security = HTTPBearer(auto_error=False)
 
 
-async def get_current_user(
+def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
     session: Session = Depends(get_db_session),
 ) -> User | None:
@@ -39,7 +42,7 @@ async def get_current_user(
     return user
 
 
-async def get_current_active_user(
+def get_current_active_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
     session: Session = Depends(get_db_session),
 ) -> User:

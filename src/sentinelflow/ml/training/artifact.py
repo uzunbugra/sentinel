@@ -140,7 +140,7 @@ def render_model_card(
         "olasılık olarak **yorumlanmamalıdır** — yalnız eşikle karşılaştırılır.",
         "- Veri sentetiktir; tipolojiler simülatörün kurallarını yansıtır, gerçek trafiğe "
         "genelleme doğrulanmamıştır. Para birimi/ülke dönüşümleri etiketlidir (veri kartı §2).",
-        "- Servis yeniden başlayınca hesap geçmişi boştur (cold-start); ilk işlemlerde geçmiş "
+        "- Yeni kurulumda hesap geçmişi boştur (cold-start); ilk işlemlerde geçmiş "
         "özellikleri 0 olur ve skor eğitimdeki dağılımdan sapabilir.",
         "- Model insan incelemesine alarm üretir; tek başına işlem engelleme kararı için "
         "kullanılmaz. Kural motorlarının yerine geçmez.",

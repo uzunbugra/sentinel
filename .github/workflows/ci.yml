@@ -424,6 +424,42 @@ jobs:
           retention-days: 14
 
   # ===========================================================================
+  # Docker image on pull requests: build the Dockerfile and start the API (no push)
+  # ===========================================================================
+  image:
+    name: Docker Image (build & start)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build
+        run: docker build --tag sentinelflow-ci .
+
+      - name: Start and wait for health
+        run: |
+          # No database on purpose: the API starts without one and reports "degraded".
+          docker run --detach --name api --publish 127.0.0.1:8000:8000 \
+            --env JWT_SECRET_KEY="$(openssl rand -hex 32)" \
+            --env POSTGRES_HOST=127.0.0.1 --env POSTGRES_PASSWORD=unused \
+            --env FORWARDED_ALLOW_IPS=127.0.0.1,172.16.0.0/12 \
+            sentinelflow-ci
+          for _ in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8000/api/v1/system/health; then
+              echo
+              docker exec api python -c "import uvicorn; print('uvicorn', uvicorn.__version__)"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The API did not start"; docker logs api; exit 1
+
+  # ===========================================================================
   # Build Docker Image
   # ===========================================================================
   build:

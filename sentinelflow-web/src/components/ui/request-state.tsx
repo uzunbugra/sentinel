@@ -39,6 +39,8 @@ export function describeError(err: unknown): string {
         return backendMessage(err) ?? "Kayıt başka bir işlemle çakıştı."
       case "validation":
         return backendMessage(err) ?? "Gönderilen bilgiler geçersiz."
+      case "rate_limited":
+        return err.message
       case "network":
         return "Sunucuya ulaşılamıyor. Bağlantınızı kontrol edin."
       case "server":

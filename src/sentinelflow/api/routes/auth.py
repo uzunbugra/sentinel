@@ -13,6 +13,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBearer
 
 from sentinelflow.api.deps import get_db_session
+from sentinelflow.api.rate_limit import (
+    RATE_LIMITED,
+    client_key,
+    limit_refresh,
+    login_failures,
+)
 from sentinelflow.auth.dependencies import get_current_active_user
 from sentinelflow.auth.service import AuthService
 from sentinelflow.contracts import (
@@ -34,13 +40,18 @@ security = HTTPBearer(auto_error=False)
     response_model=TokenResponse,
     summary="User login",
     description="Authenticate with username/email and password to receive JWT tokens.",
+    responses=RATE_LIMITED,
 )
-async def login(
+def login(
     login_data: LoginRequest,
     request: Request,
     session=Depends(get_db_session),
 ):
     """Authenticate user and return tokens."""
+    client = client_key(request)
+    # Taken before the password is checked: parallel guesses count against each other.
+    login_failures.take(client)
+    failed = False
     auth_service = AuthService(session)
 
     try:
@@ -59,8 +70,13 @@ async def login(
         return tokens
 
     except ValueError as e:
+        failed = True
         session.rollback()
         raise HTTPException(status_code=401, detail=str(e))
+
+    finally:
+        if not failed:
+            login_failures.give_back(client)
 
 
 @router.post(
@@ -68,7 +84,7 @@ async def login(
     summary="User logout",
     description="Revoke refresh tokens to logout user.",
 )
-async def logout(
+def logout(
     user: User = Depends(get_current_active_user),
     refresh_token: str | None = None,
     session=Depends(get_db_session),
@@ -105,7 +121,7 @@ def registration_enabled() -> bool:
         "SENTINELFLOW_REGISTRATION_ENABLED is false."
     ),
 )
-async def register(
+def register(
     user_data: UserCreate,
     session=Depends(get_db_session),
 ):
@@ -142,8 +158,10 @@ async def register(
     response_model=TokenResponse,
     summary="Refresh access token",
     description="Get new access token using refresh token.",
+    dependencies=[Depends(limit_refresh)],
+    responses=RATE_LIMITED,
 )
-async def refresh_tokens(
+def refresh_tokens(
     refresh_data: RefreshRequest,
     request: Request,
     session=Depends(get_db_session),
@@ -187,7 +205,7 @@ async def get_me(
     summary="Change password",
     description="Change the current user's password.",
 )
-async def change_password(
+def change_password(
     password_data: PasswordChangeRequest,
     user: User = Depends(get_current_active_user),
     session=Depends(get_db_session),

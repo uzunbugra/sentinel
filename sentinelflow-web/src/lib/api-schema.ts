@@ -41,6 +41,16 @@ export const apiSchema = {
               }
             }
           },
+          "429": {
+            "description": "Too many requests; `Retry-After` has the seconds to wait",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -174,6 +184,16 @@ export const apiSchema = {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `Retry-After` has the seconds to wait",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
                 }
               }
             }
@@ -1859,6 +1879,16 @@ export const apiSchema = {
           "503": {
             "description": "No valid fraud model is loaded"
           },
+          "429": {
+            "description": "Too many requests; `Retry-After` has the seconds to wait",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1883,7 +1913,7 @@ export const apiSchema = {
           "Risk Scoring"
         ],
         "summary": "Risk scoring statistics",
-        "description": "Scoring latency and the account history counters. The history lives in the process: after a restart `history.recorded` is 0 and history features start cold.",
+        "description": "Scoring latency and the account history counters. After a restart `history.recorded` starts at the number of transactions loaded from the database.",
         "operationId": "get_stats_api_v1_risk_stats_get",
         "responses": {
           "200": {
@@ -1929,6 +1959,16 @@ export const apiSchema = {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TransactionResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `Retry-After` has the seconds to wait",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
                 }
               }
             }

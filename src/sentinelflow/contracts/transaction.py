@@ -8,6 +8,7 @@ Transaction schema definitions.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import Field, field_validator
 
@@ -141,6 +142,14 @@ class TransactionCreate(ContractBase):
         if not data.get("timestamp"):
             data["timestamp"] = utc_now()
         return TransactionCreate(**data)
+
+    @field_validator("*")
+    @classmethod
+    def reject_nul(cls, v: Any) -> Any:
+        """PostgreSQL cannot store NUL, so such a transaction could never be saved."""
+        if isinstance(v, str) and "\x00" in v:
+            raise ValueError("NUL characters are not allowed")
+        return v
 
     @field_validator("sender_iban", "receiver_iban")
     @classmethod
