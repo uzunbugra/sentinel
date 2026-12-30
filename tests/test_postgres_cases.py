@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
@@ -34,7 +35,6 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from alembic import command
 from sentinelflow.contracts import CaseCreate, EventType
 from sentinelflow.database.models import AlertModel, Base, CaseEventModel, CaseModel
 from sentinelflow.services import CaseConflictError, CaseService
@@ -57,9 +57,7 @@ LOCK_WAIT_TIMEOUT_S = 10.0
 
 
 def _alembic_config() -> Config:
-    config = Config(str(REPO_ROOT / "alembic.ini"))
-    config.set_main_option("script_location", str(REPO_ROOT / "alembic"))
-    return config
+    return Config(str(REPO_ROOT / "alembic.ini"))
 
 
 def _reset_schema(engine: Engine) -> None:
@@ -70,7 +68,7 @@ def _reset_schema(engine: Engine) -> None:
 
 @pytest.fixture(scope="module")
 def engine() -> Iterator[Engine]:
-    # alembic/env.py reads DATABASE_URL; scope it to this module.
+    # migrations/env.py reads DATABASE_URL; scope it to this module.
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DATABASE_URL", POSTGRES_URL)
         eng = create_engine(POSTGRES_URL, pool_size=5)

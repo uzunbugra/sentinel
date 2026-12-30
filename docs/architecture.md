@@ -56,7 +56,7 @@ src/sentinelflow/
 ├── auth/           # JWT (PyJWT), parola (passlib), rol bağımlılıkları
 ├── config/         # Pydantic-settings (.env) — Settings grupları
 ├── contracts/      # Domain Pydantic modelleri (Transaction, Alert, Case, User…)
-├── database/       # SQLAlchemy async modeller + PostgreSQL oturumu, Alembic
+├── database/       # SQLAlchemy async modeller + PostgreSQL oturumu, Alembic (migrate.py)
 ├── detectors/      # İnce CLI kabuğu (python -m sentinelflow.detectors)
 ├── generator/      # Sentetik işlem üretici (CLI: sentinelflow-generate)
 ├── ingestor/       # Kafka → API köprüsü (X-API-Key ile besler)

@@ -89,11 +89,11 @@ class AlertWriter:
         if not self._enable_postgres:
             return True
 
-        try:
-            from sentinelflow.database.postgres import get_session_factory, init_db
+        from sentinelflow.database.migrate import SchemaError
+        from sentinelflow.database.postgres import get_session_factory, init_db
 
-            # Initialize tables if needed
-            init_db(drop_all=False)
+        try:
+            init_db()
 
             # Get session factory
             self._db_session_factory = get_session_factory()
@@ -101,6 +101,8 @@ class AlertWriter:
             logger.info("AlertWriter: PostgreSQL initialized")
             return True
 
+        except SchemaError:
+            raise  # stop, instead of running on without storing alerts
         except Exception as e:
             logger.error(f"AlertWriter: PostgreSQL init failed: {e}")
             self._enable_postgres = False
