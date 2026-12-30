@@ -22,7 +22,7 @@
 | --- | --- |
 | `viewer` | Salt okunur: listeler, detay, istatistik |
 | `analyst` | Soruşturma: alert dismiss, case yönetimi, KYC tarama, risk skorlama |
-| `admin` | Tam yönetim (kullanıcı yönetimi gelecek sürümlerde) |
+| `admin` | Analistin yetkileri ve kullanıcı yönetimi (`/users`) |
 
 Aşağıdaki tabloda **Auth** sütunu gereken asgari rolü gösterir.
 
@@ -36,9 +36,27 @@ Aşağıdaki tabloda **Auth** sütunu gereken asgari rolü gösterir.
 
 Sınır aşılınca `429` döner; `Retry-After` başlığı ve gövdedeki `detail.retry_after` beklenecek
 saniyeyi verir (`detail.code` = `rate_limited`). `0` o sınırı kapatır. `X-API-Key` ile besleme
-sınırlanmaz. Hesap başına 5 hatalı girişten sonraki 15 dakikalık kilit ayrıca geçerlidir.
+sınırlanmaz. Hatalı girişler hesabı kilitlemez; kilit, adresi bilen herkesin bir hesabı
+kapatabilmesi demek olurdu.
 
 ## Uç Noktalar
+
+### Users — kullanıcı yönetimi
+
+| Method | Path | Açıklama | Auth |
+| --- | --- | --- | --- |
+| GET | `/api/v1/users` | Bütün hesaplar | admin |
+| POST | `/api/v1/users` | Hesap açar (`201`); kayıt kapalıyken de çalışır. Ad veya e-posta doluysa `409` (`username_taken`, `email_taken`) | admin |
+| PATCH | `/api/v1/users/{user_id}` | `role` ve/veya `active`: rol değiştirir, hesabı kapatır veya açar | admin |
+| POST | `/api/v1/users/{user_id}/reset-password` | Yeni parola verir (`204`) | admin |
+
+- Son etkin admin kapatılamaz ve rolü düşürülemez: `409` `last_admin`.
+- Hesap kapatılınca erişim token'ları hemen reddedilir, refresh token'lar iptal edilir, canlı
+  alarm bağlantısı en geç bir dakika içinde kapanır.
+- Parola sıfırlanınca refresh token'lar iptal edilir; verilmiş erişim token'ı süresi dolana
+  kadar (en çok 30 dk) geçerli kalır. Hemen kesmek için hesabı kapatın.
+- Parola hiçbir yanıtta ve logda bulunmaz. `422` yanıtları gönderilen değeri (`input`)
+  tekrarlamaz; bu bütün uçlar için geçerlidir.
 
 ### System & Monitoring — herkese açık
 

@@ -10,6 +10,7 @@ from sentinelflow.services.case_service import (
     CaseService,
     CaseServiceError,
 )
+from sentinelflow.services.user_service import UserService, UserServiceError
 
 __all__ = [
     "CaseConflictError",
@@ -17,4 +18,6 @@ __all__ = [
     "CaseRuleError",
     "CaseService",
     "CaseServiceError",
+    "UserService",
+    "UserServiceError",
 ]

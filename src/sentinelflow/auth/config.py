@@ -58,10 +58,6 @@ class AuthSettings(BaseSettings):
         """Fail fast at startup when required secrets are missing."""
         _ = self.SECRET_KEY
 
-    # Security settings
-    MAX_LOGIN_ATTEMPTS: int = 5
-    LOCKOUT_DURATION_MINUTES: int = 15
-
 
 @lru_cache
 def _get_auth_config() -> AuthSettings:

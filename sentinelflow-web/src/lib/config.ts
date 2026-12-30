@@ -55,6 +55,11 @@ export const config = {
     me: "/api/v1/auth/me",
     refresh: "/api/v1/auth/refresh",
 
+    // User administration (admins)
+    users: "/api/v1/users",
+    userDetail: (id: string) => `/api/v1/users/${id}`,
+    userResetPassword: (id: string) => `/api/v1/users/${id}/reset-password`,
+
     // ML (docs/contracts/sprint4-ml-api.md §4)
     predict: "/api/v1/risk/score",
     modelInfo: "/api/v1/ml/models",

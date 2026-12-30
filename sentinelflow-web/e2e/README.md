@@ -12,15 +12,16 @@ Playwright testleri gerçek API'ye ve web'in production build'ine karşı koşar
 | `change-password.spec.ts` | Viewer başlıktaki menüden parolasını değiştirir. Yanlış mevcut parola "Mevcut parola yanlış." der. Değişiklikten sonra eski parola 401 alır, yenisiyle giriş yapılır. Test sonunda seed parolası API ile geri yüklenir (SF-524) |
 | `kyc.spec.ts` | Analist başlıktan Müşteri taraması'na gider; örnek listeler uyarısı görünür. Gerçek API'de "Banned Person" OFAC SDN (örnek) listesinde takma ad eşleşmesi verir, "Ayşe Temiz" temiz döner. Viewer bağlantıyı ve formu görmez, API de 403 döner (SF-522) |
 | `graph.spec.ts` | Viewer başlıktan Ağ grafiği'ne gider. Neo4j'siz API örnek veri döndüğü için sayfa grafiği çizmez, "Neo4j bu ortamda çalışmıyor" der; hesap araması da 503'ü açıklar. Route ile verilen grafikte halka listelenir, halkadaki hesaba tıklayınca komşuluğu açılır (SF-520) |
+| `users.spec.ts` | Yönetici Kullanıcılar sayfasında analist hesabı açar ve parolasını sıfırlar; hesap giriş yapar. Hesap kapatılınca açık oturumu düşer, yeniden giriş reddedilir. Analist sayfayı kullanamaz, API de 403 döner (SF-604) |
 | `chat.spec.ts` | Viewer dashboard'daki yardım asistanında "kural tabanlı, LLM kullanmaz" notunu görür. Önerilen soruya tıklayınca ve elle yazınca gerçek API'nin kural tabanlı yanıtı sohbette görünür (SF-525) |
 
 ## Test verisi
 
 `scripts/e2e_seed.py` veriyi doğrudan veritabanına yazar:
 
-- `users`: `e2e_analyst` ve `e2e_viewer` hesaplarını `E2E_PASSWORD` ile oluşturur. Hesaplar zaten varsa şifre, rol ve kilit durumu sıfırlanır. Bu adım her koşunun başında çalışır (`global-setup.ts`).
+- `users`: `e2e_admin`, `e2e_analyst` ve `e2e_viewer` hesaplarını `E2E_PASSWORD` ile oluşturur. Hesaplar zaten varsa şifre, rol ve kilit durumu sıfırlanır. Bu adım her koşunun başında çalışır (`global-setup.ts`).
 - `alert --tag`: Her test kendi kural alarmını benzersiz bir etiketle oluşturur.
-- `cleanup --tag`: Test bitince, başarısız olsa bile, o etiketin alarmını, vakasını ve olaylarını siler.
+- `cleanup --tag`: Test bitince, başarısız olsa bile, o etiketin alarmını, vakasını, olaylarını ve hesabını (`e2e_<etiket>`) siler.
 
 Testler başka testlerin verisine güvenmez. Seed betiği yalnız adında `e2e` geçen bir veritabanına yazar (ör. `sentinelflow_e2e`). Böylece `.env` geliştirme veritabanını gösteriyorsa `e2e_` hesapları oraya yazılmaz, koşu baştan durur.
 
