@@ -1,7 +1,7 @@
 # =============================================================================
 # SentinelFlow API - Lifecycle
 # =============================================================================
-"""Startup/shutdown: fail-fast secret check, database, fraud model, detector alerts."""
+"""Startup/shutdown: fail-fast secret check, database, account history, fraud model, detector alerts."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from loguru import logger
 
 from sentinelflow.api.alert_stream import create_alert_stream
 from sentinelflow.api.state import state
+from sentinelflow.repository.transaction_repository import persist_history
 
 
 @asynccontextmanager
@@ -26,7 +27,8 @@ async def lifespan(app: FastAPI):
     auth_config.ensure_ready()
 
     # Initialize database
-    state.init_database()
+    if state.init_database():
+        persist_history(state.scorer)
 
     # Load the fraud model; without it the API runs degraded (ADR 0003 §9)
     state.load_fraud_model()

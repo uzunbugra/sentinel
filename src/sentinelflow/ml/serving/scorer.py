@@ -10,6 +10,9 @@ computed against the history *before* the transaction, then it is recorded
 (ADR 0003 §4). The history is recorded even when no model is loaded, so that a
 model loaded later sees the same history it would have seen from the start.
 
+With a store attached, every recorded transaction is also saved, and the history
+is rebuilt from the store at startup.
+
 A duplicate ``transaction_id`` on the ingestion path gets the vector of the
 original (contract §2) while it is in a bounded cache; past the cache it is
 scored against the current history. Whether a transaction is a duplicate is
@@ -27,9 +30,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
+from loguru import logger
 
 from sentinelflow.ml.features import AccountHistory
 
@@ -92,6 +96,14 @@ class ScoredTransaction:
     duplicate: bool = False
 
 
+class HistoryStore(Protocol):
+    """Durable copy of the account history (``repository.TransactionRepository``)."""
+
+    def save(self, tx: Mapping[str, Any], result: ScoreResult | None) -> None: ...
+
+    def restore(self, history: AccountHistory) -> None: ...
+
+
 class TransactionScorer:
     """Thread-safe history + model pair shared by the API routes."""
 
@@ -107,6 +119,18 @@ class TransactionScorer:
         self._lock = threading.Lock()
         self._vectors: OrderedDict[str, tuple[np.ndarray, bool]] = OrderedDict()
         self._cache_size = duplicate_cache_size
+        self._store: HistoryStore | None = None
+
+    def attach_store(self, store: HistoryStore) -> None:
+        """Save what is ingested from now on and replace the history by the stored one.
+
+        If loading fails the error is raised and the history stays as it was.
+        """
+        self._store = store
+        history = AccountHistory()
+        store.restore(history)
+        with self._lock:
+            self.history = history
 
     def score(self, tx: Mapping[str, Any], *, record: bool) -> ScoredTransaction | None:
         """Score ``tx`` (a ``TransactionCreate`` dump with defaults applied).
@@ -123,11 +147,13 @@ class TransactionScorer:
         tid = str(canonical["transaction_id"])
 
         duplicate = False
+        recorded = False
         with self._lock:
             vector = self.history.features_for(canonical)
             cold_start = self.history.is_cold_start(canonical)
             if record:
-                if self.history.record(canonical):
+                recorded = self.history.record(canonical)
+                if recorded:
                     self._remember(tid, vector, cold_start)
                 else:
                     duplicate = True
@@ -135,11 +161,16 @@ class TransactionScorer:
                     if cached is not None:
                         vector, cold_start = cached
 
+        result: ScoreResult | None = None
         try:
             result = self.service.score(vector)
         except ModelNotLoadedError:
             return None
-        latency_ms = (time.perf_counter() - start) * 1000
+        finally:
+            latency_ms = (time.perf_counter() - start) * 1000
+            # Whatever the model did, the stored history must match the live one.
+            if recorded:
+                self._save(tx, result)
         return ScoredTransaction(
             transaction_id=tid,
             result=result,
@@ -147,6 +178,15 @@ class TransactionScorer:
             latency_ms=latency_ms,
             duplicate=duplicate,
         )
+
+    def _save(self, tx: Mapping[str, Any], result: ScoreResult | None) -> None:
+        if self._store is None:
+            return
+        try:
+            self._store.save(tx, result)
+        except Exception as e:
+            # Scoring goes on; this transaction is missing after the next restart.
+            logger.error(f"Transaction {tx.get('transaction_id')} not stored for the history: {e}")
 
     def _remember(self, tid: str, vector: np.ndarray, cold_start: bool) -> None:
         self._vectors[tid] = (vector, cold_start)

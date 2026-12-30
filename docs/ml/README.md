@@ -45,8 +45,9 @@ ml/serving  build_scorer() ─┬─► API: GET /ml/models, POST /risk/score, P
   (`tests/test_ml_detector.py::test_detector_and_api_serve_the_same_model`).
 - **Açıklama:** her alarm LightGBM katkılarından (log-odds) ilk 5 özelliği taşır
   (sözleşme §4.5). SHAP kullanılmaz.
-- **Durum süreç içindedir:** hesap geçmişi bellekte tutulur, yeniden başlatınca
-  boştur (cold-start). Çok replikalı dağıtımda hesap bazlı tutarlılık yoktur (ADR 0003).
+- **Durum süreç içindedir, kopyası PostgreSQL'dedir:** hesap geçmişi bellekte tutulur,
+  `transactions_summary` tablosuna da yazılır ve açılışta yüklenir (ADR 0003 §4).
+  Çok replikalı dağıtımda hesap bazlı tutarlılık yoktur.
 
 | Modül | Görev |
 |---|---|

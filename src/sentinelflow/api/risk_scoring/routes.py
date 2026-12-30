@@ -93,8 +93,8 @@ async def score_transaction(
     response_model=RiskStatsResponse,
     summary="Risk scoring statistics",
     description=(
-        "Scoring latency and the account history counters. The history lives in the "
-        "process: after a restart `history.recorded` is 0 and history features start cold."
+        "Scoring latency and the account history counters. After a restart "
+        "`history.recorded` starts at the number of transactions loaded from the database."
     ),
 )
 async def get_stats(_user: User = Depends(require_viewer)) -> RiskStatsResponse:

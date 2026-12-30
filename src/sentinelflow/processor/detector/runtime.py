@@ -150,6 +150,7 @@ class RuntimeMixin:
         self._init_graph_engine()
         self._init_redis_client()
         self._init_alert_writer()
+        self._init_history()
         self._init_fraud_model()
 
         logger.info("Fraud Detector Service started!")

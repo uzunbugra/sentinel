@@ -3,6 +3,7 @@
 - Durum: kabul edildi (accepted) — #26, Alper onayıyla, 2026-10-29
 - Tarih: 2026-10-29
 - Sahip: Kişi A (@uzunbugra) · Ortak karar: Alper (@alper-tekin)
+- Güncelleme: §4 kalıcı hesap geçmişi (SF-605, Sprint 6)
 - İlgili: issue #16 (ML-01), `docs/SPRINT4_PLAN.md` §3, §10,
   sözleşme [`docs/contracts/sprint4-ml-api.md`](../contracts/sprint4-ml-api.md)
 
@@ -96,9 +97,21 @@ Bu ADR, ML-02…ML-09'un dayandığı kararları test seti açılmadan sabitler.
   ingestion yapar; aynı işlem iki kez yazılmaz. `POST /api/v1/risk/score` geçmişi
   **okur, yazmaz** (what-if skoru).
 - **Cold-start:** geçmişi olmayan hesapta sayaçlar 0, "önceki işlemden beri süre"
-  sözleşmedeki varsayılan değeri alır. Servis yeniden başladığında state boştur; bu
-  bilinen bir sınırlamadır ve health'te raporlanır. Kalıcı state (Redis vb.) bu
-  sprintin dışındadır.
+  sözleşmedeki varsayılan değeri alır.
+- **Yeniden başlatma (SF-605 ile değişti; önceden state boş başlardı):** ingestion yolu
+  geçmişe yazdığı her işlemi PostgreSQL `transactions_summary` tablosuna da yazar. API ve
+  detector açılışta geçmişi bu tablodan yükler. Aynı akış, araya yeniden başlatma girse de
+  aynı feature vektörlerini verir.
+  - Yüklenen pencere takvime göre değil, her hesabın kendi son işlemine göre 7 gündür
+    (bellekteki budamanın kuralı). Böylece uzun aradan önceki son işlem de
+    `sender_seconds_since_prev` için korunur.
+  - İşlem, yanıt veya alarmdan önce eşzamanlı yazılır. Yazma başarısız olursa skorlama
+    sürer, hata loglanır ve o işlem bir sonraki açılışta geçmişte bulunmaz. Açılışta
+    veritabanı yoksa geçmiş boş başlar ve o çalışmada saklanmaz.
+  - Tablo ortaktır: API ve detector birlikte çalışıyorsa (demo düzeni) çalışırken yalnız
+    kendi beslediklerini, yeniden başlayınca ikisinin işlemlerini de görürler. Bire bir
+    aynı vektör garantisi, tek besleme yolu kuralına uyan dağıtım içindir.
+  - Zaman mikrosaniye çözünürlüğünde saklanır. Eski satırlar silinmez; tablo büyür.
 - **Duplicate:** `transaction_id` daha önce görülmüşse işlem skorlanır ama geçmişe
   ikinci kez yazılmaz.
 - **Sırası bozuk olay:** hesabın son olayından eski bir işlem gelirse mevcut state ile
@@ -192,7 +205,7 @@ yeni bir ADR revizyonu ve gerekçe ister.
   yansıtılır, frontend SF-405'te uyum sağlar.
 - Yeni `fraud_type`/`detector_type` değeri `ml_model` eklenir; eski alarmlardaki
   `ml_ensemble` okunabilir kalır.
-- Süreç içi state yüzünden yeniden başlatma sonrası geçmiş özellikleri soğuk başlar;
+- State süreç içindedir ve açılışta PostgreSQL'den yüklenir (§4, SF-605);
   çok replikalı dağıtımda hesap bazlı tutarlılık bu sprintte garanti edilmez.
 - Çekirdek kurulum PyTorch/CatBoost/SHAP gerektirmez (ML-08); imaj küçülür.
 

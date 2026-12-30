@@ -1883,7 +1883,7 @@ export const apiSchema = {
           "Risk Scoring"
         ],
         "summary": "Risk scoring statistics",
-        "description": "Scoring latency and the account history counters. The history lives in the process: after a restart `history.recorded` is 0 and history features start cold.",
+        "description": "Scoring latency and the account history counters. After a restart `history.recorded` starts at the number of transactions loaded from the database.",
         "operationId": "get_stats_api_v1_risk_stats_get",
         "responses": {
           "200": {
