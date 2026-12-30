@@ -62,7 +62,6 @@ src/sentinelflow/
 ├── ingestor/       # Kafka → API köprüsü (X-API-Key ile besler)
 ├── kyc/            # PEP/yaptırım listesi taraması, CDD, risk skoru
 ├── ml/             # SAML-D verisi, fs-1 özellikleri, eğitim, artifact, servis (ADR 0003)
-├── mlops/          # Deney takibi, model registry, drift, A/B, feature store
 ├── processor/      # Ana motor: detector, graph_engine, redis_geo, alert_writer
 ├── repository/     # Alert/Case/Event kalıcı katman soyutlamaları
 └── dashboard/      # Streamlit operasyon paneli (app.py + i18n)
@@ -71,7 +70,9 @@ src/sentinelflow/
 Not: `patterns/`, `core/`, `middleware/`, `security/`, `compliance/`, `monitoring/`
 gibi paketler **yoktur**; çalışan işlevler yukarıdaki `processor/`, `contracts/`,
 `auth/` ve `kyc/` altında toplanmıştır. Kapsam dışı bırakılan modüller
-`archive/unwired-features-20261005` etiketinde saklanır.
+`archive/unwired-features-20261005` etiketinde saklanır. Kullanılmayan `mlops/` paketi
+(deney takibi, model registry, drift, A/B, feature store) SF-609'da kaldırıldı; son hâli
+`v2.4.0` etiketindedir.
 
 ## 3. İşlem Akışı
 

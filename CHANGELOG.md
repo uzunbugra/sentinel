@@ -13,6 +13,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **SF-603 — performance benchmark.** `scripts/benchmark.py` measures `POST /transactions` and the Kafka → detector → alert path (p50/p95/p99, throughput, failed requests and lost alerts) and writes a report with hardware and commit to `reports/performance/`. `deploy/bench/compose.bench.yml` runs the stack on separate volumes so development and demo data are not touched. Commands and first results: `docs/PERFORMANCE.md`.
 
 ### Removed
+- **SF-609 — the unused `mlops/` package.** Nothing in the application imported it (about 4,000 lines); only its own tests did. Its last version is in the `v2.4.0` tag. The model in use is described by its artifact and `docs/ml/README.md`.
 - **Account lock after 5 failed logins.** It never took effect: the login route rolled its counter back. A working lock would let anyone who knows a username shut that account, so failed logins are limited per client address instead (SF-606). The columns `failed_login_attempts` and `locked_until` stay, unused; no migration is needed.
 
 ### Security
