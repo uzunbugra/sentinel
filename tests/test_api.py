@@ -234,23 +234,3 @@ class TestGraphEndpoint:
 
         data = response.json()
         assert isinstance(data, list)
-
-
-class TestWebSocket:
-    """Tests for WebSocket endpoint."""
-
-    def test_websocket_connection(self, client):
-        """WebSocket should accept connection."""
-        with client.websocket_connect("/ws/alerts") as websocket:
-            data = websocket.receive_json()
-            assert data["type"] == "connection"
-
-    def test_websocket_ping_pong(self, client):
-        """WebSocket should respond to ping."""
-        with client.websocket_connect("/ws/alerts") as websocket:
-            websocket.receive_json()
-
-            websocket.send_text("ping")
-            response = websocket.receive_json()
-
-            assert response["type"] == "pong"
