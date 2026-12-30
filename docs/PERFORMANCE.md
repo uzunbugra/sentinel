@@ -60,6 +60,23 @@ Bu sayılar demo bilgisayarını temsil etmez; final raporu için orada da ölç
 Debian paket sunucusuna erişim olmadığından `Dockerfile` yerine aynı kodu ve Python 3.11'i
 taşıyan geçici bir imaj, Neo4j'de de yalnız APOC eklentisi (GDS olmadan) kullanıldı.
 
+## Kalıcı hesap geçmişinin etkisi (SF-605)
+
+Aynı makinede arka arkaya, aynı yükle; üç tekrarın medyanı, hata 0:
+
+| Ölçüm | [Önce](../reports/performance/2026-12-30-sf605-once.md) (`58566ad`) | [Sonra](../reports/performance/2026-12-30-sf605-sonra.md) (`2273f9e`) |
+|---|---:|---:|
+| Servis skoru p50 / p95, tek istemci | 0,9 / 4,8 ms | 2,2 / 6,5 ms |
+| Servis skoru p95, en kötü tekrar (hedef ≤ 30 ms) | 5,5 ms | 12,6 ms |
+| `POST /transactions` verimi, 10 istemci | 407 işlem/sn | 282 işlem/sn |
+| Kafka → alarm p50 / p95, 20 işlem/sn | 23,1 / 37,2 ms | 24,6 / 32,3 ms |
+| Detector verimi, 500 işlem birden | 136 işlem/sn | 87 işlem/sn |
+
+Her işlem artık yanıttan önce PostgreSQL'e yazılır; bedeli işlem başına yaklaşık 1,3 ms ve
+yaklaşık üçte bir verimdir. Hedef yine tutar. Alarm sayıları iki ölçümde aynıdır. Verim aynı
+makinede bile ölçümden ölçüme değişir ("önce" sürümü ilk ölçümde 319 ve 104 işlem/sn vermişti),
+bu yüzden farkı yaklaşık kabul edin. İşlem başına disk kullanımı yaklaşık 0,7 KB'tır.
+
 ## Sonuçlar nasıl okunur
 
 - **ADR 0003 hedefi** (servis skoru p95 ≤ 30 ms) API'nin kendi ölçtüğü süreyle, tek istemcide
