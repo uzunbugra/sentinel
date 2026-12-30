@@ -79,7 +79,7 @@ flowchart TB
 ## ✨ Key Features
 
 ### 🚀 Performance & Scalability
-- **Fast model inference**: single-transaction LightGBM predict + contributions p95 1.1 ms (locked-test report, training machine). End-to-end latency and Kafka throughput have not been benchmarked yet.
+- **Fast model inference**: single-transaction LightGBM predict + contributions p95 1.1 ms (locked-test report, training machine). End-to-end latency and Kafka throughput are measured with `scripts/benchmark.py`; see [docs/PERFORMANCE.md](docs/PERFORMANCE.md) and the results in [reports/performance/](reports/performance/).
 - **Streaming ingestion**: Apache Kafka topic consumed by the detector; API ingestion for direct clients.
 - **Asynchronous Architecture**: Fully async Python stack utilizing FastAPI, asyncpg, and Redis asyncio.
 

@@ -201,5 +201,8 @@ dökümü ve karışıklık matrisi raporda, sınırlar model kartında.
 - **Ölçüldü:** yukarıdaki tablo. Ayrıca CI runner'ında sentetik veriyle
   özellik + skor + kayıt gecikmesi (*Training Pipeline* özetinde; ilk koşuda predict +
   katkı p95 0,074 ms).
-- **Ölçülmedi:** gerçek trafikte API içinden uçtan uca servis skoru (ADR hedefi p95 ≤
-  30 ms), Kafka verimi ve uçtan uca alarm gecikmesi. Bu değerler için sayı verilmez.
+- **Ölçüldü (sentetik yük, SF-603):** API içinde servis skoru (ADR hedefi p95 ≤ 30 ms),
+  Kafka verimi ve Kafka → alarm gecikmesi; bkz. [`docs/PERFORMANCE.md`](../PERFORMANCE.md) ve
+  [`reports/performance/`](../../reports/performance/).
+- **Ölçülmedi:** gerçek müşteri trafiği ve alarmın tarayıcıya ulaşma süresi. Bu değerler
+  için sayı verilmez.

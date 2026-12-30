@@ -158,6 +158,7 @@ böyle bir dağıtım için hazırlandı.
 
 ML ölçümleri (model metrikleri, artifact boyutu, çıkarım gecikmesi) için bkz.
 [`docs/ml/README.md`](ml/README.md) §6 ve `reports/ml04/report.md`. Uçtan uca gecikme ve
-Kafka verimi henüz ölçülmedi.
+Kafka verimi `scripts/benchmark.py` ile ölçülür: [`docs/PERFORMANCE.md`](PERFORMANCE.md),
+sonuçlar `reports/performance/`.
 Bu belgeye sabit sayı kopyalamaktan kaçınılır; ölçümler tekrar üretilebilir
 script'lerle belgelenir.

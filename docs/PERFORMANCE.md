@@ -44,6 +44,22 @@ docker volume rm $(docker volume ls -q -f name=sentinelflow-bench-)
 `--help` bütün ayarları listeler (`--path`, `--runs`, `--rate`, `--burst-count` …).
 Önce/sonra karşılaştırmasında aynı bilgisayarı ve aynı ayarları kullanın.
 
+## İlk sonuçlar (30 Aralık 2026)
+
+Bulutta 4 çekirdekli bir sanal makinede, commit `58566ad`; üç tekrarın medyanı, hata 0:
+
+| Ölçüm | [Normal yük](../reports/performance/2026-12-30-bulut.md) | [Yoğun alarm](../reports/performance/2026-12-30-bulut-yogun-alarm.md) |
+|---|---:|---:|
+| Servis skoru p95, tek istemci (en kötü tekrar; hedef ≤ 30 ms) | 6,0 ms | 11,5 ms |
+| `POST /transactions` p95, tek istemci | 7,9 ms | 11,4 ms |
+| `POST /transactions` verimi, 10 istemci | 319 işlem/sn | 219 işlem/sn |
+| Kafka → alarm p50 / p95, 20 işlem/sn | 25,5 / 33,5 ms | 25,6 / 31,9 ms |
+| Detector verimi, 500 işlem birden | 104 işlem/sn | 74 işlem/sn |
+
+Bu sayılar demo bilgisayarını temsil etmez; final raporu için orada da ölçülmelidir. Burada
+Debian paket sunucusuna erişim olmadığından `Dockerfile` yerine aynı kodu ve Python 3.11'i
+taşıyan geçici bir imaj, Neo4j'de de yalnız APOC eklentisi (GDS olmadan) kullanıldı.
+
 ## Sonuçlar nasıl okunur
 
 - **ADR 0003 hedefi** (servis skoru p95 ≤ 30 ms) API'nin kendi ölçtüğü süreyle, tek istemcide
@@ -54,6 +70,7 @@ docker volume rm $(docker volume ls -q -f name=sentinelflow-bench-)
 - **Toplu gönderimde gecikme** kuyrukta bekleme süresidir ve gönderilen miktarla büyür. Bu
   satırda anlamlı sayı işlem/sn'dir. Detector tek süreçtir ve sırayla işler.
 - **Sabit hız** detector'ın veriminin altında kalmalıdır, yoksa bu satır da kuyruğu ölçer.
+- İlk tekrar daha yavaştır (Neo4j ve Kafka yeni açılmıştır); bu yüzden medyana bakın.
 - Yük üreticisi servislerle aynı bilgisayarda çalışır ve işlemciyi paylaşır.
 - **Alarm sayısı sonucu etkiler:** her alarm veritabanına yazılır, alarmlı işlem daha yavaştır.
   Tekrarları karşılaştırırken bu sütunun da benzer olduğuna bakın.
