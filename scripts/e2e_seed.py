@@ -13,7 +13,7 @@ The database name must contain ``e2e`` (e.g. ``sentinelflow_e2e``), so a ``.env`
 points at the development database is refused instead of filled with test accounts.
 
 The users' password is read from ``E2E_PASSWORD`` (required). Running ``users`` again
-resets the password, role and lockout, so a test run never depends on an earlier one.
+resets the password, role and status, so a test run never depends on an earlier one.
 
 Every alert carries its tag in the transaction id (``TX-E2E-<tag>``) and the sender
 name, so a test finds only its own alert and ``cleanup`` removes only its own data.
@@ -92,8 +92,6 @@ def ensure_users() -> None:
                 user.password_hash = hash_password(password)
                 user.role = role.value
                 user.status = "active"
-                user.failed_login_attempts = 0
-                user.locked_until = None
         session.commit()
     print(json.dumps({"users": sorted(USERS)}))
 

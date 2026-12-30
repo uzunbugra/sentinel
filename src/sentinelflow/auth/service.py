@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import jwt
 from loguru import logger
@@ -108,7 +108,7 @@ class AuthService:
             TokenResponse with access and refresh tokens
 
         Raises:
-            ValueError: Invalid credentials or account locked
+            ValueError: Invalid credentials or inactive account
         """
         # Find user by username or email
         user = self._get_user_by_username(username)
@@ -118,22 +118,13 @@ class AuthService:
         if not user:
             raise ValueError("Invalid username or password")
 
-        # Check if account is locked
-        if user.locked_until and _as_utc(user.locked_until) > datetime.now(timezone.utc):
-            remaining = (_as_utc(user.locked_until) - datetime.now(timezone.utc)).seconds // 60
-            raise ValueError(f"Account locked. Try again in {remaining} minutes")
-
         # Check if account is active
         if user.status != "active":
             raise ValueError(f"Account is {user.status}")
 
         # Verify password
         if not verify_password(password, user.password_hash):
-            self._handle_failed_login(user)
             raise ValueError("Invalid username or password")
-
-        # Reset failed attempts on successful login
-        self._reset_failed_attempts(user)
 
         # Update last login
         self._update_last_login(user)
@@ -365,24 +356,6 @@ class AuthService:
     def _hash_token(self, token: str) -> str:
         """Hash refresh token for storage."""
         return hashlib.sha256(token.encode()).hexdigest()
-
-    def _handle_failed_login(self, user: UserModel) -> None:
-        """Handle failed login attempt."""
-        user.failed_login_attempts += 1
-
-        if user.failed_login_attempts >= auth_config.MAX_LOGIN_ATTEMPTS:
-            user.locked_until = datetime.now(timezone.utc) + timedelta(
-                minutes=auth_config.LOCKOUT_DURATION_MINUTES
-            )
-            logger.warning(f"Account locked due to failed attempts: {user.username}")
-
-        self._session.flush()
-
-    def _reset_failed_attempts(self, user: UserModel) -> None:
-        """Reset failed login counter."""
-        user.failed_login_attempts = 0
-        user.locked_until = None
-        self._session.flush()
 
     def _update_last_login(self, user: UserModel) -> None:
         """Update last login timestamp."""

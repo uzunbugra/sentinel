@@ -101,7 +101,6 @@ class TestLogin:
     def test_repeated_failures_get_429(self, auth_client, limits):  # noqa: F811
         client, _, _ = auth_client
         for n in range(3):
-            # Different names: the account lock does not see these attempts.
             bad = {"username": f"nobody{n}", "password": "wrong"}
             assert client.post(LOGIN, json=bad).status_code == 401
 

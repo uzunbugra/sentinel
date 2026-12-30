@@ -36,7 +36,8 @@ Aşağıdaki tabloda **Auth** sütunu gereken asgari rolü gösterir.
 
 Sınır aşılınca `429` döner; `Retry-After` başlığı ve gövdedeki `detail.retry_after` beklenecek
 saniyeyi verir (`detail.code` = `rate_limited`). `0` o sınırı kapatır. `X-API-Key` ile besleme
-sınırlanmaz.
+sınırlanmaz. Hatalı girişler hesabı kilitlemez; kilit, adresi bilen herkesin bir hesabı
+kapatabilmesi demek olurdu.
 
 ## Uç Noktalar
 

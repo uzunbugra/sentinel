@@ -517,7 +517,8 @@ class UserModel(Base):
     # Settings
     preferences: Mapped[dict[str, Any]] = mapped_column(JSONDocument, default=dict)
 
-    # Security
+    # Unused since the account lock was removed (login attempts are limited per
+    # client address); kept so that existing databases need no migration.
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

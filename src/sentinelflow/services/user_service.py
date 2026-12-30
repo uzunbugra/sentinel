@@ -105,8 +105,6 @@ class UserService:
     def reset_password(self, user_id: str, new_password: str, *, actor: str) -> None:
         user = self._locked_user(user_id)
         user.password_hash = hash_password(new_password)
-        user.failed_login_attempts = 0
-        user.locked_until = None
         self._auth.logout(user_id)
         self._session.commit()
         logger.info(f"Password of user {user.username} reset by {actor}")
