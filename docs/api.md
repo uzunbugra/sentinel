@@ -131,9 +131,28 @@ başlatmadan sonra `risk/stats` → `history.recorded` 0'dır.
 
 ### WebSocket
 
-| Path | Açıklama |
-| --- | --- |
-| `ws://<host>:8000/ws/alerts` | Canlı alert yayını |
+| Path | Açıklama | Auth |
+| --- | --- | --- |
+| `ws://<host>:8000/ws/alerts` | Canlı alert yayını | JWT (`viewer`+), ilk mesajda |
+
+Bağlantı açılınca istemci 10 saniye içinde ilk mesaj olarak erişim token'ını gönderir.
+Token URL'ye yazılmaz, çünkü URL'ler vekil loglarına düşer:
+
+```json
+{"type": "auth", "token": "<access_token>"}
+```
+
+Sunucu token'ı kabul edince `{"type": "connection", ...}` yanıtını verir; alarmlar ancak
+bundan sonra gelir. `ping` metnine `{"type": "pong"}` döner.
+
+| Kapanış kodu | Anlam | İstemci ne yapar |
+| --- | --- | --- |
+| `4401` | Token yok, geçersiz veya süresi doldu; ya da hesap kapatıldı | Token'ı yeniler, yeniden bağlanır |
+| `4408` | 10 saniyede token gelmedi | Yeniden bağlanır |
+| `1011` | Sunucu hatası | Bekleyip yeniden bağlanır |
+
+Açık bağlantı token'ın süresi dolduğu anda kapanır. Hesabın hâlâ açık olduğu dakikada bir
+denetlenir.
 
 ## Durum Kodları
 

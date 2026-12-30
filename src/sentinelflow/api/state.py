@@ -58,7 +58,8 @@ class AppState:
         disconnected: list[WebSocket] = []
         message = json.dumps(alert_data, ensure_ascii=False, default=str)
 
-        for ws in self.ws_clients:
+        # A copy: clients come and go while a send is awaited.
+        for ws in list(self.ws_clients):
             try:
                 await ws.send_text(message)
             except Exception:

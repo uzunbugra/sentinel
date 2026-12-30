@@ -134,7 +134,8 @@ export function setSessionExpiredHandler(handler: SessionExpiredHandler | null):
   sessionExpiredHandler = handler
 }
 
-function expireSession(): void {
+/** Ends the session: clears the tokens and hands over to the registered handler. */
+export function expireSession(): void {
   clearTokens()
   if (sessionExpiredHandler) {
     sessionExpiredHandler()
@@ -275,6 +276,18 @@ async function send(endpoint: string, options: RequestInit, token: string | null
 }
 
 /**
+ * Access token to use after `rejected` was refused: the current one if another
+ * request already rotated it, otherwise a freshly refreshed one. Resolves to
+ * null when the session cannot be renewed; throws ApiError("network") when the
+ * backend is unreachable.
+ */
+export async function renewAccessToken(rejected: string | null): Promise<string | null> {
+  const current = getToken()
+  if (current && current !== rejected) return current
+  return (await refreshTokens())?.access_token ?? null
+}
+
+/**
  * Fetch a protected endpoint. On 401 the token pair is refreshed once and the
  * request retried; a second 401 (or a rejected refresh) ends the session.
  * Returns the raw Response for every other status. Throws ApiError("network")
@@ -289,11 +302,7 @@ export async function fetchWithAuth(
   const res = await send(endpoint, options, sentToken)
   if (res.status !== 401) return res
 
-  // Another request may already have rotated the tokens while this one was in
-  // flight; retry with the newer token before spending the refresh token.
-  const current = getToken()
-  const retryToken =
-    current && current !== sentToken ? current : (await refreshTokens())?.access_token
+  const retryToken = await renewAccessToken(sentToken)
 
   if (retryToken) {
     const retried = await send(endpoint, options, retryToken)

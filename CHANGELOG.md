@@ -6,6 +6,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- **SF-601 — the live alert stream requires a login.** `/ws/alerts` accepted anonymous connections and sent them every alert. A client must now send `{"type": "auth", "token": "<access token>"}` as its first message within 10 seconds; the server closes the connection with `4401` when the token is missing, invalid or expired, or when the account is disabled (checked every minute while connected). The web client renews the token and reconnects. **Other WebSocket clients must send this message too.**
+
 ## [2.4.1] - 2026-12-30
 
 ### Fixed
