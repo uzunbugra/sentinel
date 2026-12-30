@@ -1,0 +1,83 @@
+# =============================================================================
+# SentinelFlow — disposable stack for the performance benchmark (SF-603)
+# =============================================================================
+# The normal services with their own volumes, so scripts/benchmark.py never writes
+# to the development or demo data. Container names and ports are the same as
+# there: stop that stack first (its data stays). Commands: docs/PERFORMANCE.md.
+# =============================================================================
+
+services:
+  postgres:
+    ports: !override ["127.0.0.1:5432:5432"]
+
+  zookeeper:
+    ports: !override ["127.0.0.1:2181:2181"]
+
+  kafka:
+    ports: !override ["127.0.0.1:9092:9092", "127.0.0.1:29092:29092"]
+
+  neo4j:
+    ports: !override ["127.0.0.1:7474:7474", "127.0.0.1:7687:7687"]
+
+  redis:
+    ports: !override ["127.0.0.1:6379:6379"]
+
+  api:
+    ports: !override ["127.0.0.1:8000:8000"]
+    environment:
+      SENTINELFLOW_API_KEY: ${SENTINELFLOW_API_KEY:?Set SENTINELFLOW_API_KEY in .env (see .env.example)}
+
+  # The base file hides these behind the `detector` profile; always on here.
+  kafka-init:
+    profiles: !reset []
+
+  detector:
+    profiles: !reset []
+
+  # The load generator: same image, inside the same network.
+  bench:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "scripts/benchmark.py"]
+    depends_on:
+      api:
+        condition: service_healthy
+      detector:
+        condition: service_started
+    environment:
+      BENCH_API_URL: http://api:8000
+      BENCH_COMMIT: ${BENCH_COMMIT:-bilinmiyor}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SENTINELFLOW_API_KEY: ${SENTINELFLOW_API_KEY:?Set SENTINELFLOW_API_KEY in .env (see .env.example)}
+    volumes:
+      - ./scripts/benchmark.py:/app/scripts/benchmark.py:ro
+      - ./reports:/app/reports
+    networks:
+      - sentinelflow-network
+    healthcheck:
+      disable: true
+    profiles:
+      - bench
+
+# Every volume of the base file, so nothing here can touch the normal data
+# (checked by tests/test_benchmark.py).
+volumes:
+  postgres_data:
+    name: sentinelflow-bench-postgres-data
+  zookeeper_data:
+    name: sentinelflow-bench-zookeeper-data
+  zookeeper_logs:
+    name: sentinelflow-bench-zookeeper-logs
+  kafka_data:
+    name: sentinelflow-bench-kafka-data
+  neo4j_data:
+    name: sentinelflow-bench-neo4j-data
+  neo4j_logs:
+    name: sentinelflow-bench-neo4j-logs
+  redis_data:
+    name: sentinelflow-bench-redis-data
+  neo4j_plugins:
+    name: sentinelflow-bench-neo4j-plugins
+  prometheus_data:
+    name: sentinelflow-bench-prometheus-data
