@@ -61,13 +61,14 @@ kimse yaklaşık bir dakika giriş yapamaz**, doğru parolayla da. Betiği demod
 ## 4. Hesap geçmişi yeniden başlatmaya dayanır
 
 ```powershell
-docker compose @composeFiles exec -T postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -tAc "select count(*) from transactions_summary where timestamp >= now() - interval ''7 days''"'
+docker compose @composeFiles exec -T postgres psql -U sentinelflow -d sentinelflow -tAc 'select count(*) from transactions_summary where timestamp >= now() - interval ''7 days'''
 docker compose @composeFiles restart api detector
 docker compose @composeFiles logs --since 2m api detector | Select-String 'Account history loaded'
 ```
 
 API ve detector satırlarındaki işlem sayısı, ilk komutun yazdığı sayıyla aynı olmalıdır (arada
-yeni işlem gönderilmediyse).
+yeni işlem gönderilmediyse). `.env` içinde `POSTGRES_USER` veya `POSTGRES_DB` farklıysa
+komutta onları yazın.
 
 ## 5. Performans
 
