@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-31
+
 ### Added
 - **SF-608 — detector metrics.** The detector serves Prometheus metrics (`--metrics-port`, `9100` in compose, not published): transactions, alerts by type, errors, processing time and which components were ready at startup. New alert rules: `DetectorDown`, `DetectorErrors`, `DetectorComponentMissing`, `DetectorSlow`. New dependency: `prometheus-client`.
 - **SF-607 — schema upgrades.** The API, the detector and the seed scripts bring the database to the newest Alembic migration before they use it, in one transaction and one process at a time. A database that v2.4 or older created without a version is compared with migration `002` (columns, primary keys, unique, foreign key and `NOT NULL` rules), marked and upgraded with its rows kept. Migration `003` makes the 63 columns `NOT NULL` that the models require and the earlier migrations left nullable. If the schema cannot be upgraded, they stop with `SchemaError` instead of running on it. The migrations moved from `alembic/` into the package, so the Docker image contains them; `python -m sentinelflow.database.migrate` runs them by hand.
