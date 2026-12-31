@@ -125,6 +125,7 @@ class AuthService:
         # Verify password
         if not verify_password(password, user.password_hash):
             raise ValueError("Invalid username or password")
+        self._lock_if_unchanged(user)
 
         # Update last login
         self._update_last_login(user)
@@ -186,6 +187,17 @@ class AuthService:
         """
         # Find token in database
         token_hash = self._hash_token(refresh_token)
+        # Lock the account before the token, in the order of a password reset; the
+        # other way round the two could deadlock.
+        user_id = self._session.scalar(
+            select(RefreshTokenModel.user_id).where(RefreshTokenModel.token_hash == token_hash)
+        )
+        user = (
+            self._session.get(UserModel, user_id, with_for_update=True, populate_existing=True)
+            if user_id
+            else None
+        )
+
         # Locked, so that two requests at once cannot both use the token.
         stmt = (
             select(RefreshTokenModel)
@@ -204,8 +216,6 @@ class AuthService:
         if _as_utc(token_model.expires_at) < datetime.now(timezone.utc):
             raise ValueError("Refresh token expired")
 
-        # Get user
-        user = self._get_user_by_id(token_model.user_id)
         if not user or user.status != "active":
             raise ValueError("User not found or inactive")
 
@@ -285,6 +295,7 @@ class AuthService:
 
         if not verify_password(current_password, user.password_hash):
             raise ValueError("Invalid current password")
+        self._lock_if_unchanged(user)
 
         user.password_hash = hash_password(new_password)
         self._session.flush()
@@ -298,6 +309,17 @@ class AuthService:
     # =========================================================================
     # Helper Methods
     # =========================================================================
+
+    def _lock_if_unchanged(self, user: UserModel) -> None:
+        """Lock the account whose password was just checked.
+
+        The check is slow. An admin who resets the password or closes the account
+        meanwhile must win, or the old password would still open a session.
+        """
+        checked = user.password_hash
+        self._session.refresh(user, with_for_update=True)
+        if user.password_hash != checked or user.status != "active":
+            raise ValueError("Invalid username or password")
 
     def _get_user_by_id(self, user_id: str) -> UserModel | None:
         stmt = select(UserModel).where(UserModel.user_id == user_id)

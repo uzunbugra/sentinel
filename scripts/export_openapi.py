@@ -16,7 +16,6 @@ Requires: fastapi, pydantic (the app module must import without live services).
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -56,20 +55,10 @@ def write_typescript(schema: dict, check: bool) -> int:
         return 0
 
     OUT_TS.parent.mkdir(parents=True, exist_ok=True)
-    OUT_TS.write_text(content, encoding="utf-8")
+    # Keep the committed line endings, so that only real changes show up in the diff.
+    crlf = OUT_TS.exists() and b"\r\n" in OUT_TS.read_bytes()
+    OUT_TS.write_text(content, encoding="utf-8", newline="\r\n" if crlf else "\n")
     print(f"Wrote {OUT_TS} ({len(body)} bytes)")
-
-    # Best-effort prettier formatting (skipped if prettier is unavailable)
-    try:
-        subprocess.run(
-            ["npx", "--yes", "prettier", "--write", str(OUT_TS)],
-            cwd=ROOT / "sentinelflow-web",
-            check=False,
-            capture_output=True,
-            timeout=120,
-        )
-    except Exception:
-        pass
     return 0
 
 

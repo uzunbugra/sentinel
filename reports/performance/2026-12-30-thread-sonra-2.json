@@ -1,0 +1,276 @@
+{
+  "label": "2026-12-30-thread-sonra-2",
+  "started_at": "2026-12-30T22:34:28+00:00",
+  "commit": "4fbaef1",
+  "hardware": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cores": 4,
+    "memory_gib": 15.7,
+    "os": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.41",
+    "python": "3.11.18"
+  },
+  "stack": {
+    "api_version": "2.4.1",
+    "model": "fraud-lgbm-20261030-0e0c647"
+  },
+  "parameters": {
+    "accounts": 20000,
+    "marker_every": 10,
+    "seed": 7,
+    "api_count": 1000,
+    "concurrency": [
+      1,
+      10
+    ],
+    "rate": 20.0,
+    "steady_count": 200,
+    "burst_count": 500
+  },
+  "service_target": {
+    "worst_p95_ms": 2.97,
+    "goal_p95_ms": 30.0,
+    "passed": true
+  },
+  "runs": [
+    {
+      "api": [
+        {
+          "concurrency": 1,
+          "transactions": 1000,
+          "errors": 0,
+          "alerts": 3,
+          "tx_per_s": 235.4,
+          "latency": {
+            "n": 1000,
+            "p50_ms": 3.97,
+            "p95_ms": 4.46,
+            "p99_ms": 5.42,
+            "max_ms": 215.91
+          },
+          "service": {
+            "n": 1000,
+            "p50_ms": 2.33,
+            "p95_ms": 2.65,
+            "p99_ms": 3.27,
+            "max_ms": 213.68
+          }
+        },
+        {
+          "concurrency": 10,
+          "transactions": 1000,
+          "errors": 0,
+          "alerts": 2,
+          "tx_per_s": 339.8,
+          "latency": {
+            "n": 1000,
+            "p50_ms": 26.31,
+            "p95_ms": 41.62,
+            "p99_ms": 44.77,
+            "max_ms": 48.21
+          },
+          "service": {
+            "n": 1000,
+            "p50_ms": 23.95,
+            "p95_ms": 38.32,
+            "p99_ms": 41.87,
+            "max_ms": 44.75
+          }
+        }
+      ],
+      "kafka": [
+        {
+          "rate": 20.0,
+          "send_errors": 0,
+          "transactions": 200,
+          "alerted_transactions": 200,
+          "markers": 200,
+          "lost_alerts": 0,
+          "tx_per_s": 20.1,
+          "latency": {
+            "n": 200,
+            "p50_ms": 28.2,
+            "p95_ms": 85.69,
+            "p99_ms": 148.66,
+            "max_ms": 183.19
+          }
+        },
+        {
+          "rate": null,
+          "send_errors": 0,
+          "transactions": 500,
+          "alerted_transactions": 50,
+          "markers": 50,
+          "lost_alerts": 0,
+          "tx_per_s": 82.8,
+          "latency": {
+            "n": 50,
+            "p50_ms": 3297.79,
+            "p95_ms": 5808.0,
+            "p99_ms": 5990.54,
+            "max_ms": 6031.93
+          }
+        }
+      ]
+    },
+    {
+      "api": [
+        {
+          "concurrency": 1,
+          "transactions": 1000,
+          "errors": 0,
+          "alerts": 20,
+          "tx_per_s": 240.3,
+          "latency": {
+            "n": 1000,
+            "p50_ms": 4.03,
+            "p95_ms": 4.82,
+            "p99_ms": 6.72,
+            "max_ms": 8.32
+          },
+          "service": {
+            "n": 1000,
+            "p50_ms": 2.4,
+            "p95_ms": 2.89,
+            "p99_ms": 5.02,
+            "max_ms": 5.68
+          }
+        },
+        {
+          "concurrency": 10,
+          "transactions": 1000,
+          "errors": 0,
+          "alerts": 22,
+          "tx_per_s": 391.5,
+          "latency": {
+            "n": 1000,
+            "p50_ms": 25.18,
+            "p95_ms": 28.23,
+            "p99_ms": 30.31,
+            "max_ms": 39.82
+          },
+          "service": {
+            "n": 1000,
+            "p50_ms": 23.05,
+            "p95_ms": 26.07,
+            "p99_ms": 27.61,
+            "max_ms": 29.38
+          }
+        }
+      ],
+      "kafka": [
+        {
+          "rate": 20.0,
+          "send_errors": 0,
+          "transactions": 200,
+          "alerted_transactions": 200,
+          "markers": 200,
+          "lost_alerts": 0,
+          "tx_per_s": 20.1,
+          "latency": {
+            "n": 200,
+            "p50_ms": 21.33,
+            "p95_ms": 30.84,
+            "p99_ms": 76.71,
+            "max_ms": 150.73
+          }
+        },
+        {
+          "rate": null,
+          "send_errors": 0,
+          "transactions": 500,
+          "alerted_transactions": 50,
+          "markers": 50,
+          "lost_alerts": 0,
+          "tx_per_s": 100.4,
+          "latency": {
+            "n": 50,
+            "p50_ms": 2857.74,
+            "p95_ms": 4764.32,
+            "p99_ms": 4936.22,
+            "max_ms": 4976.47
+          }
+        }
+      ]
+    },
+    {
+      "api": [
+        {
+          "concurrency": 1,
+          "transactions": 1000,
+          "errors": 0,
+          "alerts": 39,
+          "tx_per_s": 243.7,
+          "latency": {
+            "n": 1000,
+            "p50_ms": 3.96,
+            "p95_ms": 4.93,
+            "p99_ms": 6.76,
+            "max_ms": 9.49
+          },
+          "service": {
+            "n": 1000,
+            "p50_ms": 2.34,
+            "p95_ms": 2.97,
+            "p99_ms": 4.99,
+            "max_ms": 5.93
+          }
+        },
+        {
+          "concurrency": 10,
+          "transactions": 1000,
+          "errors": 0,
+          "alerts": 46,
+          "tx_per_s": 370.3,
+          "latency": {
+            "n": 1000,
+            "p50_ms": 25.48,
+            "p95_ms": 29.65,
+            "p99_ms": 38.99,
+            "max_ms": 136.78
+          },
+          "service": {
+            "n": 1000,
+            "p50_ms": 23.33,
+            "p95_ms": 27.47,
+            "p99_ms": 30.84,
+            "max_ms": 134.5
+          }
+        }
+      ],
+      "kafka": [
+        {
+          "rate": 20.0,
+          "send_errors": 0,
+          "transactions": 200,
+          "alerted_transactions": 200,
+          "markers": 200,
+          "lost_alerts": 0,
+          "tx_per_s": 20.1,
+          "latency": {
+            "n": 200,
+            "p50_ms": 19.32,
+            "p95_ms": 24.04,
+            "p99_ms": 25.84,
+            "max_ms": 26.85
+          }
+        },
+        {
+          "rate": null,
+          "send_errors": 0,
+          "transactions": 500,
+          "alerted_transactions": 53,
+          "markers": 50,
+          "lost_alerts": 0,
+          "tx_per_s": 124.5,
+          "latency": {
+            "n": 53,
+            "p50_ms": 2229.89,
+            "p95_ms": 3886.27,
+            "p99_ms": 3981.5,
+            "max_ms": 4010.63
+          }
+        }
+      ]
+    }
+  ]
+}
