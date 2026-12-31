@@ -186,6 +186,8 @@ sudo systemctl enable --now sentinelflow-backup.timer sentinelflow-healthcheck.t
 systemctl list-timers 'sentinelflow-*'
 ```
 
+`sentinelflow-purge-history.timer` kopyalanır ama kendiliğinden açılmaz; §6.3'e bakın.
+
 ## 3. Bellek bütçesi
 
 Hedef: 12 GB'lık makinede tüm servisler (P0 + SF-511) sınırlar içinde kalsın. Sınırlar
@@ -294,6 +296,25 @@ dc up -d
 ```
 
 `--replace` API çalışırken reddeder ve veritabanı adının yazılmasını ister.
+
+### 6.3 İşlem geçmişinin temizliği (#121)
+
+Alınan her işlem `transactions_summary` tablosuna yazılır (satır başına yaklaşık 0,7 KB). Temizlik,
+yeniden başlatmanın artık okumadığı ve en az 90 gün önce kaydedilmiş satırları siler. Silinen satır
+yalnız yedekte kalır; önce sayıya bakın:
+
+```bash
+dc exec api python -m sentinelflow.repository.purge_history --dry-run
+dc exec api python -m sentinelflow.repository.purge_history                 # --keep-days 90
+```
+
+- Servisler çalışırken yapılabilir: satırlar 1000'erli kısa işlemlerle silinir. Yarıda kalırsa
+  yeniden çalıştırın.
+- Hangi satırların gerekli olduğunu ADR 0003 §4 anlatır. Uzun süre sessiz kalan bir hesabın son
+  işlemi hiç silinmez.
+- Süre uygunsa haftalık çalıştırın (pazar 04:15 UTC, yedekten sonra):
+  `sudo systemctl enable --now sentinelflow-purge-history.timer`
+- Dosya boyutu küçülmez; PostgreSQL boşalan yeri yeni satırlar için kullanır.
 
 ## 7. İzleme
 
