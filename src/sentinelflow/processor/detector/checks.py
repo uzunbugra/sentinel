@@ -12,6 +12,7 @@ access to the shared engines/stats via `self`.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any
 
 from loguru import logger
 
@@ -20,6 +21,25 @@ from sentinelflow.ml.serving import model_evidence, model_severity
 from sentinelflow.processor.redis_geo import get_city_coordinates
 
 from .types import BLACKLIST_KEYWORDS, FraudAlert, FraudType
+
+
+def _transaction_fields(tx_data: dict) -> dict[str, Any]:
+    """What an alert repeats from its transaction."""
+    try:
+        amount = float(tx_data.get("amount") or 0)
+    except (TypeError, ValueError):
+        amount = 0.0  # still worth an alert; the fraud model reports the bad amount
+    return {
+        "transaction_id": str(tx_data.get("transaction_id") or ""),
+        "sender_iban": tx_data.get("sender_iban") or "",
+        "sender_name": tx_data.get("sender_name") or "",
+        "sender_city": tx_data.get("sender_city") or "",
+        "receiver_iban": tx_data.get("receiver_iban") or "",
+        "receiver_name": tx_data.get("receiver_name") or "",
+        "receiver_city": tx_data.get("receiver_city") or "",
+        "amount": amount,
+        "currency": tx_data.get("currency") or "TRY",
+    }
 
 
 class DetectionChecksMixin:
@@ -61,12 +81,7 @@ class DetectionChecksMixin:
                     fraud_type=FraudType.CIRCULAR_RING,
                     severity="critical",
                     confidence=0.95,
-                    transaction_id=tx_data.get("transaction_id", ""),
-                    sender_iban=tx_data.get("sender_iban", ""),
-                    sender_name=tx_data.get("sender_name", ""),
-                    receiver_iban=tx_data.get("receiver_iban", ""),
-                    receiver_name=tx_data.get("receiver_name", ""),
-                    amount=tx_data.get("amount", 0),
+                    **_transaction_fields(tx_data),
                     description=(
                         f"Circular transaction ring detected: {' → '.join(ring['path'][:4])}..."
                     ),
@@ -156,12 +171,7 @@ class DetectionChecksMixin:
                     fraud_type=FraudType.IMPOSSIBLE_TRAVEL,
                     severity="high",
                     confidence=0.90,
-                    transaction_id=tx_data.get("transaction_id", ""),
-                    sender_iban=sender_iban,
-                    sender_name=tx_data.get("sender_name", ""),
-                    receiver_iban=tx_data.get("receiver_iban", ""),
-                    receiver_name=tx_data.get("receiver_name", ""),
-                    amount=tx_data.get("amount", 0),
+                    **_transaction_fields(tx_data),
                     description=(
                         f"Impossible travel detected: {details['from_city']} → {details['to_city']} "
                         f"({details['distance_km']} km in {details['time_elapsed_minutes']} min = "
@@ -210,12 +220,7 @@ class DetectionChecksMixin:
                 fraud_type=FraudType.BLACKLIST_KEYWORD,
                 severity="critical" if is_critical else "medium",
                 confidence=0.85,
-                transaction_id=tx_data.get("transaction_id", ""),
-                sender_iban=tx_data.get("sender_iban", ""),
-                sender_name=tx_data.get("sender_name", ""),
-                receiver_iban=tx_data.get("receiver_iban", ""),
-                receiver_name=tx_data.get("receiver_name", ""),
-                amount=tx_data.get("amount", 0),
+                **_transaction_fields(tx_data),
                 description=(
                     f"Suspicious keywords detected in description: {', '.join(found_keywords)}"
                 ),
@@ -263,12 +268,7 @@ class DetectionChecksMixin:
             fraud_type=FraudType.ML_MODEL,
             severity=model_severity(result.score).value,
             confidence=result.score,
-            transaction_id=scored.transaction_id,
-            sender_iban=tx_data.get("sender_iban", ""),
-            sender_name=tx_data.get("sender_name", ""),
-            receiver_iban=tx_data.get("receiver_iban", ""),
-            receiver_name=tx_data.get("receiver_name", ""),
-            amount=float(tx_data.get("amount", 0.0)),
+            **_transaction_fields(tx_data),
             description=f"Fraud model flagged the transaction (score: {result.score:.2f})",
             evidence=evidence.model_dump(mode="json"),
             related_transactions=[scored.transaction_id],

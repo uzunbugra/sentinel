@@ -71,9 +71,12 @@ class FraudAlert:
     transaction_id: str = ""
     sender_iban: str = ""
     sender_name: str = ""
+    sender_city: str = ""
     receiver_iban: str = ""
     receiver_name: str = ""
+    receiver_city: str = ""
     amount: float = 0.0
+    currency: str = "TRY"
 
     # Fraud details
     description: str = ""
@@ -98,9 +101,12 @@ class FraudAlert:
             "transaction_id": self.transaction_id,
             "sender_iban": self.sender_iban,
             "sender_name": self.sender_name,
+            "sender_city": self.sender_city,
             "receiver_iban": self.receiver_iban,
             "receiver_name": self.receiver_name,
+            "receiver_city": self.receiver_city,
             "amount": self.amount,
+            "currency": self.currency,
             "description": self.description,
             "evidence": self.evidence,
             "related_transactions": self.related_transactions,

@@ -11,7 +11,29 @@ from confluent_kafka import KafkaException
 from loguru import logger
 from rich.panel import Panel
 
-from .types import FraudAlert
+from sentinelflow.contracts import Evidence
+from sentinelflow.contracts.enums import DetectorType
+
+from .types import FraudAlert, FraudType
+
+_DETECTORS = {
+    FraudType.CIRCULAR_RING: DetectorType.GRAPH_ANALYSIS,
+    FraudType.IMPOSSIBLE_TRAVEL: DetectorType.GEO_ANALYSIS,
+    FraudType.BLACKLIST_KEYWORD: DetectorType.NLP_ANALYSIS,
+}
+
+
+def _rule_evidence(alert: FraudAlert) -> Evidence:
+    """What a rule engine found, in the form that is stored with the alert."""
+    return Evidence(
+        detector_type=_DETECTORS.get(alert.fraud_type, DetectorType.RULE_ENGINE),
+        detector_version=alert.detector_version,
+        confidence=alert.confidence,
+        contribution=1.0,
+        summary=alert.description,
+        details=alert.evidence,
+        related_transactions=[alert.transaction_id],
+    )
 
 
 class AlertPublishingMixin:
@@ -42,12 +64,16 @@ class AlertPublishingMixin:
                         "transaction_id": alert.transaction_id,
                         "sender_iban": alert.sender_iban,
                         "sender_name": alert.sender_name,
+                        # Kafka messages are not length-checked, the columns are.
+                        "sender_city": alert.sender_city[:100],
                         "receiver_iban": alert.receiver_iban,
                         "receiver_name": alert.receiver_name,
+                        "receiver_city": alert.receiver_city[:100],
                         "amount": alert.amount,
+                        "currency": alert.currency[:3],
                     },
                     description=alert.description,
-                    evidence=alert.evidence_records or None,
+                    evidence=alert.evidence_records or [_rule_evidence(alert)],
                     related_transactions=alert.related_transactions or None,
                 )
 
@@ -104,7 +130,7 @@ class AlertPublishingMixin:
 [bold]Transaction:[/bold] {alert.transaction_id[:12]}...
 [bold]Sender:[/bold] {alert.sender_name} ({alert.sender_iban[:12]}...)
 [bold]Receiver:[/bold] {alert.receiver_name} ({alert.receiver_iban[:12]}...)
-[bold]Amount:[/bold] {alert.amount:,.2f} TRY
+[bold]Amount:[/bold] {alert.amount:,.2f} {alert.currency}
 
 [bold]Description:[/bold]
 {alert.description}
