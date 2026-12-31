@@ -77,6 +77,24 @@ değişmediyse `-NoBuild` ile yeniden derlemeden başlatabilirsiniz.
 İlk açılışta Tailscale sertifikayı alırken ve DNS kaydı yayılırken adresin açılması birkaç
 dakika sürebilir.
 
+### Yeni sürüme geçmeden önce yedek
+
+Yığın açılırken veritabanı şeması kendiliğinden yeni sürüme yükseltilir (SF-607). Önce yedek alın
+ve yükseltmeyi yedeğin bir kopyasında deneyin. Yığın çalışırken, depo klasöründe:
+
+```powershell
+docker exec sentinelflow-postgres sh -c 'pg_dump -U sentinelflow -Fc sentinelflow > /tmp/demo.dump'
+docker cp sentinelflow-postgres:/tmp/demo.dump "$HOME\sentinelflow-demo.dump"   # depo klasörünün dışında
+docker exec sentinelflow-postgres sh -c 'createdb -U sentinelflow yukseltme_testi && pg_restore -U sentinelflow -d yukseltme_testi /tmp/demo.dump'
+$composeFiles = @('-f', 'docker-compose.yml', '-f', 'deploy/funnel/compose.funnel.yml')
+docker compose @composeFiles build api
+docker compose @composeFiles run --rm --no-deps -e POSTGRES_DB=yukseltme_testi api python -m sentinelflow.database.migrate
+docker exec sentinelflow-postgres dropdb -U sentinelflow yukseltme_testi
+```
+
+Sondan ikinci komut şema sürümünü (`003`) yazmalı. Yedek dosyası hesap bilgisi içerir: repoya
+konmaz, paylaşılmaz.
+
 ## 4. Demo hesapları
 
 Kayıt uç noktası bu kurulumda kapalıdır; hesaplar seed betiğiyle açılır. Parola komut
@@ -153,6 +171,7 @@ ikisi aynı işlemleri paylaşır.
 | `Tailscale bağlı değil` | `tailscale up` |
 | Funnel komutu bir bağlantı yazıp duruyor | Bağlantıyı açıp tailnet'te HTTPS ve Funnel'ı etkinleştirin, komutu tekrar çalıştırın |
 | API 3 dakikada hazır olmadı | `docker compose -f docker-compose.yml -f deploy/funnel/compose.funnel.yml logs api caddy` |
+| Logda `SchemaError` | Veritabanı yeni sürüme yükseltilemedi; veriler değişmedi. Mesaj nedenini yazar, `deploy/README.md` §4 "Şema" bölümüne bakın |
 | Sayfa açılıyor, giriş başarısız | Hesap seed edildi mi (§4); `logs api` |
 | Girişte "Çok fazla deneme yapıldı" | Yazan süre kadar bekleyin; ortak ağda sık oluyorsa sınırı yükseltin (§7) |
 | Canlı alarm akışı bağlanmıyor | Tarayıcı konsolunda `wss://<adres>/ws/alerts`; `logs caddy` |

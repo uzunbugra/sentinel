@@ -194,8 +194,8 @@ source .venv/bin/activate
 # Install package in editable mode with development dependencies
 pip install -e ".[dev]"
 
-# Run database migrations
-alembic upgrade head
+# Create or upgrade the database schema (the API also does this when it starts)
+python -m sentinelflow.database.migrate
 
 # Seed initial admin user (prints a generated password if SEED_ADMIN_PASSWORD unset)
 SEED_ADMIN_PASSWORD=<strong-password> python scripts/seed_admin.py
@@ -304,7 +304,6 @@ mypy src/
 ```
 sentinel/
 ├── .github/workflows/         # CI/CD & Automated ML Pipeline
-├── alembic/                   # PostgreSQL Database Migration Scripts
 ├── data/                      # Sample Datasets & Benchmark Files (gitignored, generated)
 ├── docker-compose.yml         # Container Infrastructure Configuration
 ├── Dockerfile                 # SentinelFlow Microservice Container Image

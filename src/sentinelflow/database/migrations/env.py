@@ -7,14 +7,10 @@ Supports both offline and online migration modes.
 """
 
 import os
-import sys
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config, pool
 from alembic import context
-
-# Add project root to path for imports
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+from sqlalchemy import engine_from_config, pool
 
 # Import our models for autogenerate support
 from sentinelflow.database.models import Base
@@ -65,8 +61,16 @@ def run_migrations_online() -> None:
     """
     Run migrations in 'online' mode.
 
-    Creates an Engine and associates a connection with the context.
+    Creates an Engine and associates a connection with the context, or uses the
+    connection (and its transaction) that sentinelflow.database.migrate passes in.
     """
+    connection = config.attributes.get("connection")
+    if connection is not None:
+        context.configure(connection=connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
     configuration = config.get_section(config.config_ini_section, {})
     configuration["sqlalchemy.url"] = get_url()
 

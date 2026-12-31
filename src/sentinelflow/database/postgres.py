@@ -206,36 +206,8 @@ async def AsyncDatabaseSession() -> AsyncGenerator[AsyncSession, None]:
 # =============================================================================
 
 
-def init_db(drop_all: bool = False) -> None:
-    """
-    Initialize database tables.
+def init_db() -> None:
+    """Bring the schema to the version this code needs; see ``database/migrate.py``."""
+    from sentinelflow.database.migrate import upgrade_schema
 
-    Args:
-        drop_all: If True, drop all tables before creating (DANGER!)
-    """
-    from sentinelflow.database.models import Base
-
-    engine = get_engine()
-
-    if drop_all:
-        logger.warning("Dropping all tables!")
-        Base.metadata.drop_all(bind=engine)
-
-    Base.metadata.create_all(bind=engine)
-    logger.info("Database tables created/verified")
-
-
-async def init_db_async(drop_all: bool = False) -> None:
-    """Async version of init_db."""
-    from sentinelflow.database.models import Base
-
-    engine = get_async_engine()
-
-    async with engine.begin() as conn:
-        if drop_all:
-            logger.warning("Dropping all tables!")
-            await conn.run_sync(Base.metadata.drop_all)
-
-        await conn.run_sync(Base.metadata.create_all)
-
-    logger.info("Database tables created/verified (async)")
+    upgrade_schema(get_engine())
