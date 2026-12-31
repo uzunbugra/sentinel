@@ -119,3 +119,6 @@ duruyor. v2.5.0, 2.4.1'in değişikliklerini de `main`'e taşır ve bu iki dosya
 
 - Plan §5'teki kimlik bilgisi listesi v2.5.0'dan önce tamamlanır.
 - Yerelde `main`'e geçmeden veya güncellemeden önce `.env` yedeklenir; git bu dosyayı siler.
+
+**Demo bilgisayarındaki `.env`:** `CIRCULAR_TRANSACTION_MAX_DEPTH=6` yazıyorsa 5 yapılır. Bu ayar
+v2.5.0 ile çalışmaya başlar ve 6 her işlemin halka kontrolünü yavaşlatır.
