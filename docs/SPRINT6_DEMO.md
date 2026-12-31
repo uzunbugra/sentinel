@@ -15,7 +15,8 @@ $composeFiles = @('-f', 'docker-compose.yml', '-f', 'deploy/funnel/compose.funne
 ## 1. Hazırlık
 
 1. Model paketi `models/fraud/current/` altında; admin, analist ve viewer hesapları açık.
-2. **Aynı ağdan 10'dan fazla kişi girecekse** `.env` içinde sınırı kişi sayısının üstüne
+2. **Aynı ağdan 10'dan fazla kişi girecekse** (#129 birleştiyse yalnız 30'dan fazlası için)
+   `.env` içinde sınırı kişi sayısının üstüne
    çıkarın, sonra yığını yeniden başlatın:
 
    ```
@@ -23,7 +24,8 @@ $composeFiles = @('-f', 'docker-compose.yml', '-f', 'deploy/funnel/compose.funne
    ```
 
    Doğru parolayla giriş de kontrol bitene kadar (bir saniyeden az) bir hak tutar. Varsayılan
-   10'da, tam aynı anda giren 15 kişiden 5'i `429` alır.
+   10'da, tam aynı anda giren 15 kişiden 5'i `429` alır. #129 ile bu girişler sıra bekler: aynı
+   provada 30 kişi de varsayılan sınırla girdi.
 
 ## 2. Betikle denenen kapılar
 
