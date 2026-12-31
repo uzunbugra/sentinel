@@ -4,6 +4,7 @@ import importlib.util
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import Mock
 
 import pytest
 from fastapi import HTTPException, Request
@@ -12,6 +13,7 @@ from test_api_auth import auth_client  # noqa: F401  (fixture)
 from sentinelflow.api import rate_limit
 from sentinelflow.api.rate_limit import FailureLimit, RateLimit, client_key
 from sentinelflow.config import get_settings
+from sentinelflow.contracts import TokenResponse
 
 pytestmark = pytest.mark.skipif(
     importlib.util.find_spec("sqlalchemy") is None, reason="sqlalchemy not installed"
@@ -229,22 +231,35 @@ def test_parallel_guesses_cannot_pass_the_login_limit(
     assert sorted(codes) == [401, 401, 401, 429, 429, 429]
 
 
-def test_people_who_sign_in_together_are_not_refused(
-    limits,
-    monkeypatch,
-    auth_client,  # noqa: F811
-):
+def test_people_who_sign_in_together_are_not_refused(limits, monkeypatch):
     """More correct logins at once than the limit: the later ones wait their turn."""
+    from fastapi.testclient import TestClient
+
+    from sentinelflow.api.app import app
+    from sentinelflow.api.deps import get_db_session
     from sentinelflow.auth.service import AuthService
 
-    login = AuthService.login
-    monkeypatch.setattr(
-        AuthService, "login", lambda self, **kw: time.sleep(0.05) or login(self, **kw)
-    )
-    client, _, _ = auth_client
+    open_now, most = 0, 0
+    lock = threading.Lock()
+
+    def correct_password(self, **_):
+        nonlocal open_now, most
+        with lock:
+            open_now += 1
+            most = max(most, open_now)
+        time.sleep(0.05)
+        with lock:
+            open_now -= 1
+        return TokenResponse(access_token="a", refresh_token="r", expires_in=60)
+
+    monkeypatch.setattr(AuthService, "login", correct_password)
+    # No database: the session of `auth_client` cannot be shared by threads.
+    monkeypatch.setitem(app.dependency_overrides, get_db_session, lambda: Mock())
+    client = TestClient(app)
     with ThreadPoolExecutor(12) as pool:
         codes = list(pool.map(lambda _: client.post(LOGIN, json=GOOD).status_code, range(12)))
     assert codes == [200] * 12
+    assert most <= 3
 
 
 class TestAttempts:
