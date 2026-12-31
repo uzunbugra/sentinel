@@ -1,13 +1,16 @@
 # SentinelFlow - Rate limit tests (SF-606)
 
 import importlib.util
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi import HTTPException, Request
 from test_api_auth import auth_client  # noqa: F401  (fixture)
 
 from sentinelflow.api import rate_limit
-from sentinelflow.api.rate_limit import RateLimit, client_key
+from sentinelflow.api.rate_limit import FailureLimit, RateLimit, client_key
 from sentinelflow.config import get_settings
 
 pytestmark = pytest.mark.skipif(
@@ -211,9 +214,6 @@ def test_parallel_guesses_cannot_pass_the_login_limit(
     auth_client,  # noqa: F811
 ):
     """The slot is taken before the password check, which is where requests overlap."""
-    import threading
-    from concurrent.futures import ThreadPoolExecutor
-
     from sentinelflow.auth.service import AuthService
 
     together = threading.Barrier(3, timeout=5)
@@ -227,3 +227,62 @@ def test_parallel_guesses_cannot_pass_the_login_limit(
     with ThreadPoolExecutor(6) as pool:
         codes = list(pool.map(lambda _: client.post(LOGIN, json=GOOD).status_code, range(6)))
     assert sorted(codes) == [401, 401, 401, 429, 429, 429]
+
+
+def test_people_who_sign_in_together_are_not_refused(
+    limits,
+    monkeypatch,
+    auth_client,  # noqa: F811
+):
+    """More correct logins at once than the limit: the later ones wait their turn."""
+    from sentinelflow.auth.service import AuthService
+
+    login = AuthService.login
+    monkeypatch.setattr(
+        AuthService, "login", lambda self, **kw: time.sleep(0.05) or login(self, **kw)
+    )
+    client, _, _ = auth_client
+    with ThreadPoolExecutor(12) as pool:
+        codes = list(pool.map(lambda _: client.post(LOGIN, json=GOOD).status_code, range(12)))
+    assert codes == [200] * 12
+
+
+class TestAttempts:
+    """Attempts whose result is not known yet (``FailureLimit``)."""
+
+    def test_failures_and_open_attempts_share_the_limit(self):
+        limit = FailureLimit("test", lambda: 2, patience=0.05)
+        limit.begin("a")
+        limit.end("a", failed=True)
+        limit.begin("a")
+        with pytest.raises(HTTPException) as blocked:
+            limit.begin("a")
+        assert blocked.value.headers == {"Retry-After": "1"}
+        limit.begin("b")
+
+        limit.end("a", failed=False)
+        limit.begin("a")
+        limit.end("a", failed=True)
+        with pytest.raises(HTTPException) as blocked:
+            limit.begin("a")
+        assert int(blocked.value.headers["Retry-After"]) > 50
+
+    def test_only_a_few_requests_wait(self):
+        limit = FailureLimit("test", lambda: 1, patience=5, max_waiting=1)
+        limit.begin("a")
+        with ThreadPoolExecutor(1) as pool:
+            waiting = pool.submit(limit.begin, "a")
+            while not limit._waiting:
+                time.sleep(0.01)
+            with pytest.raises(HTTPException) as blocked:
+                limit.begin("a")
+            assert blocked.value.headers == {"Retry-After": "1"}
+            limit.end("a", failed=False)
+            waiting.result(timeout=5)
+        limit.end("a", failed=False)
+        assert not limit._open and not limit._waiting
+
+    def test_zero_turns_the_limit_off(self):
+        limit = FailureLimit("test", lambda: 0)
+        for _ in range(100):
+            limit.begin("a")

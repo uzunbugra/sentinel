@@ -35,7 +35,8 @@ Aşağıdaki tabloda **Auth** sütunu gereken asgari rolü gösterir.
 | `POST /api/v1/risk/score` ve `POST /api/v1/transactions` | kullanıcının istekleri, iki uç birlikte | 120 | `SENTINELFLOW_RATE_LIMIT_SCORING` |
 
 Sınır aşılınca `429` döner; `Retry-After` başlığı ve gövdedeki `detail.retry_after` beklenecek
-saniyeyi verir (`detail.code` = `rate_limited`). `0` o sınırı kapatır. `X-API-Key` ile besleme
+saniyeyi verir (`detail.code` = `rate_limited`). `0` o sınırı kapatır. Aynı adresten aynı anda
+10'dan fazla giriş gelirse fazlası hemen reddedilmez, önündekilerin sonucunu en çok 5 saniye bekler. `X-API-Key` ile besleme
 sınırlanmaz. Hatalı girişler hesabı kilitlemez; kilit, adresi bilen herkesin bir hesabı
 kapatabilmesi demek olurdu.
 

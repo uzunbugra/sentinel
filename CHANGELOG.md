@@ -12,6 +12,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **SF-605 — the account history survives a restart.** Ingested transactions (`POST /transactions` and the detector) are stored in the existing `transactions_summary` table, and the API and the detector rebuild the model's account history from it at startup, so a restart no longer changes the scores. A transaction that could not be stored is tried again when it is resent and with the next ones. Scoring, saving and every route that queries the database no longer run in the event loop, and database connections and statements have a time limit, so an unresponsive database does not stop `/system/health`. Text with a NUL character gets `422`. No migration is needed. `risk/score` still writes nothing. Details: ADR 0003 §4.
 - **SF-603 — performance benchmark.** `scripts/benchmark.py` measures `POST /transactions` and the Kafka → detector → alert path (p50/p95/p99, throughput, failed requests and lost alerts) and writes a report with hardware and commit to `reports/performance/`. `deploy/bench/compose.bench.yml` runs the stack on separate volumes so development and demo data are not touched. Commands and first results: `docs/PERFORMANCE.md`.
 
+### Fixed
+- **People who sign in together are no longer refused.** A login held one of the 10 places of its address until its password was checked, so with 15 correct logins at the same moment 5 got `429` and "60 seconds". They now wait for the ones before them. Failed logins are limited as before, parallel ones too.
+
 ### Removed
 - **Account lock after 5 failed logins.** It never took effect: the login route rolled its counter back. A working lock would let anyone who knows a username shut that account, so failed logins are limited per client address instead (SF-606). The columns `failed_login_attempts` and `locked_until` stay, unused; no migration is needed.
 
