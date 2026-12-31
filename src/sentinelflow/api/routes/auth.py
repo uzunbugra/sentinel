@@ -49,12 +49,13 @@ def login(
 ):
     """Authenticate user and return tokens."""
     client = client_key(request)
-    # Taken before the password is checked: parallel guesses count against each other.
-    login_failures.take(client)
+    # Before the password is checked: parallel guesses count against each other.
+    login_failures.begin(client)
     failed = False
-    auth_service = AuthService(session)
 
     try:
+        auth_service = AuthService(session)
+
         # Get client info
         user_agent = request.headers.get("user-agent")
         ip_address = request.client.host if request.client else None
@@ -75,8 +76,7 @@ def login(
         raise HTTPException(status_code=401, detail=str(e))
 
     finally:
-        if not failed:
-            login_failures.give_back(client)
+        login_failures.end(client, failed=failed)
 
 
 @router.post(
