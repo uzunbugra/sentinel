@@ -51,7 +51,8 @@ def _country_key(value: str) -> str:
 
 def _match_id(prefix: str, name: str) -> str:
     """The same id for a list entry in every process (``hash`` changes at each start)."""
-    return f"{prefix}-{hashlib.sha1(name.encode()).hexdigest()[:12].upper()}"
+    digest = hashlib.sha1(name.encode("utf-8"), usedforsecurity=False).hexdigest()
+    return f"{prefix}-{digest[:12].upper()}"
 
 
 def same_country(a: str, b: str) -> bool:
