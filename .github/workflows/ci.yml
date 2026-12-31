@@ -443,16 +443,24 @@ jobs:
 
       - name: Start and wait for health
         run: |
-          # No database on purpose: the API starts without one and reports "degraded".
-          docker run --detach --name api --publish 127.0.0.1:8000:8000 \
+          # An empty database: the image must bring the migrations with it (SF-607).
+          POSTGRES_PASSWORD="$(openssl rand -hex 16)"; export POSTGRES_PASSWORD
+          docker network create ci
+          docker run --detach --name postgres --network ci --env POSTGRES_PASSWORD \
+            --env POSTGRES_USER=sentinelflow --env POSTGRES_DB=sentinelflow postgres:16-alpine
+          timeout 60 sh -c 'until docker exec postgres pg_isready -h 127.0.0.1 -U sentinelflow; do sleep 1; done'
+          docker run --detach --name api --network ci --publish 127.0.0.1:8000:8000 \
             --env JWT_SECRET_KEY="$(openssl rand -hex 32)" \
-            --env POSTGRES_HOST=127.0.0.1 --env POSTGRES_PASSWORD=unused \
+            --env POSTGRES_HOST=postgres --env POSTGRES_PASSWORD \
             --env FORWARDED_ALLOW_IPS=127.0.0.1,172.16.0.0/12 \
             sentinelflow-ci
           for _ in $(seq 1 30); do
             if curl --silent --fail http://127.0.0.1:8000/api/v1/system/health; then
               echo
               docker exec api python -c "import uvicorn; print('uvicorn', uvicorn.__version__)"
+              docker exec api python -m sentinelflow.database.migrate
+              docker exec postgres psql -U sentinelflow -c "SELECT version_num FROM alembic_version" \
+                -c "SELECT count(*) FROM users"
               exit 0
             fi
             sleep 2

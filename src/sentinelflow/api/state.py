@@ -42,14 +42,21 @@ class AppState:
         self.scorer: TransactionScorer = build_scorer()
 
     def init_database(self) -> bool:
-        """Initialize database connection and tables."""
-        try:
-            from sentinelflow.database.postgres import init_db
+        """Connect to the database and upgrade its schema.
 
-            init_db(drop_all=False)
+        Without a database the API runs degraded. A ``SchemaError`` is raised:
+        running on a schema the code does not fit would fail request by request.
+        """
+        from sentinelflow.database.migrate import SchemaError
+        from sentinelflow.database.postgres import init_db
+
+        try:
+            init_db()
             self.db_initialized = True
             logger.info("Database initialized successfully")
             return True
+        except SchemaError:
+            raise
         except Exception as e:
             logger.error(f"Database initialization failed: {e}")
             return False
