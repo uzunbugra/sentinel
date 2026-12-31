@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
@@ -34,7 +35,6 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from alembic import command
 from sentinelflow.contracts import CaseCreate, EventType
 from sentinelflow.database.models import AlertModel, Base, CaseEventModel, CaseModel
 from sentinelflow.services import CaseConflictError, CaseService
@@ -57,9 +57,7 @@ LOCK_WAIT_TIMEOUT_S = 10.0
 
 
 def _alembic_config() -> Config:
-    config = Config(str(REPO_ROOT / "alembic.ini"))
-    config.set_main_option("script_location", str(REPO_ROOT / "alembic"))
-    return config
+    return Config(str(REPO_ROOT / "alembic.ini"))
 
 
 def _reset_schema(engine: Engine) -> None:
@@ -70,7 +68,7 @@ def _reset_schema(engine: Engine) -> None:
 
 @pytest.fixture(scope="module")
 def engine() -> Iterator[Engine]:
-    # alembic/env.py reads DATABASE_URL; scope it to this module.
+    # migrations/env.py reads DATABASE_URL; scope it to this module.
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DATABASE_URL", POSTGRES_URL)
         eng = create_engine(POSTGRES_URL, pool_size=5)
@@ -96,17 +94,8 @@ def session_factory(engine: Engine) -> Iterator[sessionmaker[Session]]:
 def test_migrations_reach_head_and_match_models(engine: Engine) -> None:
     with engine.connect() as conn:
         context = MigrationContext.configure(conn, opts={"compare_type": True})
-        assert context.get_current_revision() == "002"
-        diff = compare_metadata(context, Base.metadata)
-
-    # Known drift: models declare NOT NULL on columns the migrations left
-    # nullable. Tables, columns, types and indexes must still match exactly.
-    structural = [
-        entry
-        for entry in diff
-        if not (isinstance(entry, list) and all(op[0] == "modify_nullable" for op in entry))
-    ]
-    assert structural == []
+        assert context.get_current_revision() == "003"
+        assert compare_metadata(context, Base.metadata) == []
 
 
 def test_migrations_downgrade_and_upgrade_again(engine: Engine) -> None:
@@ -122,7 +111,7 @@ def test_migrations_downgrade_and_upgrade_again(engine: Engine) -> None:
         command.upgrade(config, "head")
 
     with engine.connect() as conn:
-        assert MigrationContext.configure(conn).get_current_revision() == "002"
+        assert MigrationContext.configure(conn).get_current_revision() == "003"
 
 
 # =============================================================================
