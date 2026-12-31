@@ -77,6 +77,28 @@ yaklaşık üçte bir verimdir. Hedef yine tutar. Alarm sayıları iki ölçümd
 makinede bile ölçümden ölçüme değişir ("önce" sürümü ilk ölçümde 319 ve 104 işlem/sn vermişti),
 bu yüzden farkı yaklaşık kabul edin. İşlem başına disk kullanımı yaklaşık 0,7 KB'tır.
 
+### İş parçacığı değişikliğinden sonra (30 Aralık 2026)
+
+Yukarıdaki "sonra" ölçümünden sonra (#120 incelemesi) skorlama ve veritabanı işleri API'nin
+olay döngüsünden çıktı; işlemler tek bir iş parçacığında sırayla işlenir. İki sürüm aynı makinede dönüşümlü ölçüldü (eski,
+yeni, yeni, eski). Aradaki diğer değişiklikler (SF-604, SF-606) de farka dahildir. Her hücrede iki ölçümün medyanları var, hata 0:
+
+| Ölçüm | Eski (`2273f9e`): [1](../reports/performance/2026-12-30-thread-once-1.md), [2](../reports/performance/2026-12-30-thread-once-2.md) | Yeni (`4fbaef1`): [1](../reports/performance/2026-12-30-thread-sonra-1.md), [2](../reports/performance/2026-12-30-thread-sonra-2.md) |
+|---|---:|---:|
+| Servis skoru p95, en kötü tekrar (hedef ≤ 30 ms) | 9,3 / 9,4 ms | 4,1 / 3,0 ms |
+| `POST /transactions` p50, tek istemci | 4,2 / 3,8 ms | 4,4 / 4,0 ms |
+| `POST /transactions` p95, tek istemci | 9,6 / 7,9 ms | 5,2 / 4,8 ms |
+| `POST /transactions` p95, 10 istemci | 59,6 / 49,0 ms | 32,5 / 29,6 ms |
+| `POST /transactions` verimi, 10 istemci | 253 / 310 işlem/sn | 338 / 370 işlem/sn |
+| Detector verimi, 500 işlem birden | 80 / 87 işlem/sn | 105 / 100 işlem/sn |
+
+Yeni sürüm API'yi yavaşlatmadı: tipik süre aynı, yavaş istekler azaldı, paralel verim arttı.
+Detector'da tekrarlar 69 ile 125 arasında değiştiği için oradaki fark kesin sayılmaz.
+
+Raporlarda 10 istemcili "API içinde" süresi yaklaşık 2 ms'den 25 ms'ye çıkmış görünür. Bu bir
+yavaşlama değil: istekler artık sıralarını bu sürenin içinde bekliyor, eskiden dışında
+bekliyordu. 10 istemcide "istemciden" satırına bakın.
+
 ## Sonuçlar nasıl okunur
 
 - **ADR 0003 hedefi** (servis skoru p95 ≤ 30 ms) API'nin kendi ölçtüğü süreyle, tek istemcide
