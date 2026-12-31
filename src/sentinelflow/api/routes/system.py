@@ -8,6 +8,7 @@ from __future__ import annotations
 import time
 
 from fastapi import APIRouter
+from fastapi.responses import PlainTextResponse
 from loguru import logger
 
 from sentinelflow.api.schemas import (
@@ -130,8 +131,8 @@ async def root():
     }
 
 
-@router.get("/metrics", tags=["Monitoring"])
-async def metrics():
+@router.get("/metrics", tags=["Monitoring"], response_class=PlainTextResponse)
+async def metrics() -> str:
     """Prometheus-compatible metrics endpoint."""
     uptime = time.time() - state.start_time
 

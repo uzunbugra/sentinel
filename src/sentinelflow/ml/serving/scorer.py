@@ -126,6 +126,7 @@ class TransactionScorer:
         self._vectors: OrderedDict[str, tuple[np.ndarray, bool]] = OrderedDict()
         self._cache_size = duplicate_cache_size
         self._store: HistoryStore | None = None
+        self.failed_saves = 0
         self._unsaved: OrderedDict[str, tuple[dict[str, Any], ScoreResult | None]] = OrderedDict()
 
     def attach_store(self, store: HistoryStore) -> None:
@@ -221,6 +222,7 @@ class TransactionScorer:
         except Exception as e:
             logger.error(f"Transaction {tid} not stored for the history, will retry: {e}")
         with self._lock:
+            self.failed_saves += 1
             self._unsaved[tid] = (tx, result)
             dropped = None
             if len(self._unsaved) > MAX_UNSAVED:

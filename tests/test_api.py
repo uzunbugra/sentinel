@@ -11,6 +11,7 @@ import os
 import sys
 
 import pytest
+from prometheus_client.parser import text_string_to_metric_families
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
@@ -99,8 +100,9 @@ class TestMetricsEndpoint:
         response = client.get("/metrics")
         content = response.text
 
-        assert "sentinelflow_transactions_processed_total" in content
-        assert "sentinelflow_fraud_detected_total" in content
+        assert response.headers["content-type"].startswith("text/plain")
+        names = {family.name for family in text_string_to_metric_families(content)}
+        assert {"sentinelflow_transactions_processed", "sentinelflow_fraud_detected"} <= names
 
 
 class TestTransactionEndpoint:
