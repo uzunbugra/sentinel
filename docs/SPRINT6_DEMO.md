@@ -15,17 +15,15 @@ $composeFiles = @('-f', 'docker-compose.yml', '-f', 'deploy/funnel/compose.funne
 ## 1. Hazırlık
 
 1. Model paketi `models/fraud/current/` altında; admin, analist ve viewer hesapları açık.
-2. **Aynı ağdan 10'dan fazla kişi girecekse** (#129 birleştiyse yalnız 30'dan fazlası için)
-   `.env` içinde sınırı kişi sayısının üstüne
-   çıkarın, sonra yığını yeniden başlatın:
+2. **Aynı ağdan 30'dan fazla kişi tam aynı anda girecekse** `.env` içinde sınırı kişi sayısının
+   üstüne çıkarın, sonra yığını yeniden başlatın:
 
    ```
    SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES=40
    ```
 
-   Doğru parolayla giriş de kontrol bitene kadar (bir saniyeden az) bir hak tutar. Varsayılan
-   10'da, tam aynı anda giren 15 kişiden 5'i `429` alır. #129 ile bu girişler sıra bekler: aynı
-   provada 30 kişi de varsayılan sınırla girdi.
+   Varsayılan sınır 10'dur; aynı anda gelen girişler kısa süre sıra bekler. Provada 30 kişi
+   varsayılan sınırla girdi (en uzunu 2 saniye), 60 kişinin 29'u `429` aldı.
 
 ## 2. Betikle denenen kapılar
 
@@ -39,7 +37,7 @@ Remove-Item Env:CHECK_PASSWORD
 | Satır | Ne denenir |
 |---|---|
 | `closed endpoints` | `/metrics`, `/docs`, `/openapi.json` `404`, kayıt `403` |
-| `live stream needs a login` | Tokensız ve geçersiz token'lı bağlantı hiçbir alarm almadan kapanır |
+| `live stream needs a login` | Tokensız ve geçersiz token'lı bağlantı hiçbir alarm almadan `4408` ve `4401` koduyla kapanır |
 | `15 people sign in together` | Aynı adresten aynı anda 15 doğru giriş |
 | `wrong passwords are limited` | Hatalı girişler sonunda `429` ve `Retry-After` |
 
@@ -98,7 +96,7 @@ Son sütunu testi demo adresinde yapan kişi doldurur.
 | Yeni analist giriş yapıyor, kapatılınca yapamıyor | API'de geçti (web tarafı: Playwright, `users.spec.ts`) | |
 | Geçmiş yeniden başlatmadan sonra yerinde | Geçti (80 işlem) | |
 | Hatalı girişler `429` alıyor | Geçti | |
-| Aynı anda 15 doğru giriş | Sınır 10: 5'i `429`. Sınır 40: 30 kişi de girdi | |
+| Aynı anda 15 doğru giriş | Sınır 10: 15 ve 30 kişi de girdi (#129) | |
 | Birkaç hatalı girişten sonra aynı ağdan normal giriş | Sınır 40: 12 hatadan sonra geçti. Sınır 10: 10 hatadan sonra yaklaşık 1 dakika kapalı | |
 | Performans betiği ikinci bir bilgisayarda | Denenmedi | |
 | CI yeşil | | |

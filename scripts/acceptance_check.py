@@ -22,6 +22,9 @@ import websockets
 
 # Longer than the 10 s the server waits for the token.
 SILENCE_SECONDS = 15
+# Close codes of /ws/alerts (docs/api.md).
+NO_TOKEN_IN_TIME = 4408
+INVALID_TOKEN = 4401
 
 
 async def closed_endpoints(client: httpx.AsyncClient) -> str | None:
@@ -34,7 +37,7 @@ async def closed_endpoints(client: httpx.AsyncClient) -> str | None:
     return None if got == 403 else f"register: {got}, expected 403"
 
 
-async def _stream(base: str, first_message: dict | None) -> str | None:
+async def _stream(base: str, first_message: dict | None, expected_code: int) -> str | None:
     url = base.replace("http", "ws", 1) + "/ws/alerts"
     async with websockets.connect(url) as ws:
         if first_message is not None:
@@ -42,17 +45,20 @@ async def _stream(base: str, first_message: dict | None) -> str | None:
         try:
             message = await asyncio.wait_for(ws.recv(), SILENCE_SECONDS)
         except websockets.ConnectionClosed:
-            return None
+            if ws.close_code == expected_code:
+                return None
+            return f"the server closed with {ws.close_code}, expected {expected_code}"
         except asyncio.TimeoutError:
             return "the server kept the connection open"
         return f"the server sent: {str(message)[:80]}"
 
 
 async def stream_needs_a_login(client: httpx.AsyncClient) -> str | None:
-    """The live stream sends nothing without a valid token and closes."""
+    """The live stream sends nothing without a valid token and says why it closes."""
     base = str(client.base_url).rstrip("/")
     without, invalid = await asyncio.gather(
-        _stream(base, None), _stream(base, {"type": "auth", "token": "invalid"})
+        _stream(base, None, NO_TOKEN_IN_TIME),
+        _stream(base, {"type": "auth", "token": "invalid"}, INVALID_TOKEN),
     )
     if without:
         return f"without a token {without}"

@@ -138,8 +138,8 @@ ikisi aynı işlemleri paylaşır.
 - `/metrics`, `/docs`, `/redoc`, `/openapi.json` ve kayıt (`POST /auth/register`) dışarıya
   kapalıdır. Bu bilgisayarda API belgeleri <http://localhost:8000/docs> adresinde açık kalır.
 - Bir adresten dakikada 10 hatalı girişten sonra API `429` döner (SF-606). Aynı ağdaki herkes
-  tek adresten görünür. Başarılı girişler sayılmaz, ama kontrol edilirken bir hak tutar: 10'dan
-  fazla kişi tam aynı anda girerse fazlası `429` alır. Böyle bir demoda `.env` içinde
+  tek adresten görünür. Başarılı girişler sayılmaz; aynı anda gelenler kısa süre sıra bekler.
+  30'dan fazla kişi tam aynı anda girecekse `.env` içinde
   `SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES`'ı kişi sayısının üstüne çıkarın (ör. `40`; `0`
   kapatır); `-Down` sonrası yeniden başlatın.
 - Yalnız sentetik demo verisi kullanılır; gerçek kişisel veri girilmez (KVKK).
