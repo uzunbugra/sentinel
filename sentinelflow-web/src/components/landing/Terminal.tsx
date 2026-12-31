@@ -142,7 +142,7 @@ export function Terminal() {
         {doneStep >= SETUP_STEPS.length && (
           <div className="text-signal text-[12px] mt-2 flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-signal animate-subtle-pulse" />
-            sistem aktif — dashboard: localhost:8501
+            sistem aktif — dashboard: localhost:3000
           </div>
         )}
       </div>

@@ -214,7 +214,7 @@ function AlertRow({ a }: { a: AlertRowData }) {
 const MOTORS = [
   { n: "Circular Ring", t: "Neo4j" },
   { n: "Impossible Travel", t: "Redis Geo" },
-  { n: "NLP Blacklist", t: "scikit-learn" },
+  { n: "Kelime Listesi", t: "Python" },
   { n: "ML Fraud Model", t: "LightGBM" },
 ]
 

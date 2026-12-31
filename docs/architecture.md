@@ -79,7 +79,7 @@ gibi paketler **yoktur**; çalışan işlevler yukarıdaki `processor/`, `contra
 ```
 İşlem olayı
   ├─ Kafka(topic=transactions) ─→ processor/detector
-  │       ├─ graph_engine  → Neo4j döngüsel halka tespiti (3-6 hop, 7 gün)
+  │       ├─ graph_engine  → Neo4j döngüsel halka tespiti (3-5 hop, 7 gün)
   │       ├─ redis_geo     → imkansız seyahat (> 900 km/h)
   │       ├─ kelime taraması → şüpheli açıklama kalıpları
   │       └─ ml/serving    → fraud model skoru (ml_model alarmı)
