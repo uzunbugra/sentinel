@@ -360,7 +360,7 @@ Key configuration parameters (set in `.env`):
 ## 👥 Team Workflow
 
 This project is developed by a two-person team. Read `CONTRIBUTING.md` before your
-first PR; the current sprint plan is in `docs/SPRINT3_PLAN.md`.
+first PR; the current sprint plan is in `docs/SPRINT6_PLAN.md`.
 
 - **Branching**: `feature/*` → PR → `develop` → release PR → `main` (both protected, CI-gated)
 - **Reviews**: every PR is reviewed by the other team member

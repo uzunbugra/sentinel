@@ -100,13 +100,22 @@ Son sütunu testi demo adresinde yapan kişi doldurur.
 | Birkaç hatalı girişten sonra aynı ağdan normal giriş | Sınır 40: 12 hatadan sonra geçti. Sınır 10: 10 hatadan sonra yaklaşık 1 dakika kapalı | |
 | Performans betiği ikinci bir bilgisayarda | Denenmedi | |
 | CI yeşil | | |
-| `lightgbm` ve `pillow` istisnaları | 30 Aralık 2026: düzeltilmiş sürüm yok, istisnalar duruyor | |
+| `lightgbm` ve `pillow` istisnaları | 31 Aralık 2026: düzeltilmiş sürüm hâlâ yok, istisnalar duruyor | |
+| Web'in canlıya giden paketlerinde bilinen açık yok | #135 ile 0 açık (öncesinde 11) | |
 
 ## 7. Sürüm (v2.5.0)
 
 Kapılar geçtikten sonra, depo sahibinin onayıyla:
 
 1. `lightgbm` ve `pillow` için düzeltilmiş sürüm var mı yeniden bakılır (`.github/workflows/ci.yml`).
-2. Sürüm numarası yükseltilir, `CHANGELOG.md`'de `Unreleased` bölümü `2.5.0` olur.
+2. Sürüme girecek PR'lar birleşir. **Sürüm hazırlığı PR'ı en son birleşir**: sürüm numarasını
+   yükseltir ve `CHANGELOG.md`'deki `Unreleased` bölümünü `2.5.0` yapar. `CHANGELOG.md`'deki
+   tarih yayın gününe çevrilir.
 3. `develop` → `main` PR'ı, `v2.5.0` etiketi ve GitHub Release.
 4. Demo parolaları değiştirilir, Funnel kapatılır.
+
+**v2.4.1 yayımlanmadı.** `main` hâlâ v2.4.0'dadır ve `.env` ile `demo-accounts.txt` orada
+duruyor. v2.5.0, 2.4.1'in değişikliklerini de `main`'e taşır ve bu iki dosyayı oradan siler. Bu yüzden:
+
+- Plan §5'teki kimlik bilgisi listesi v2.5.0'dan önce tamamlanır.
+- Yerelde `main`'e geçmeden veya güncellemeden önce `.env` yedeklenir; git bu dosyayı siler.
