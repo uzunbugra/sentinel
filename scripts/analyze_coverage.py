@@ -4,7 +4,7 @@ import os, re
 test_dir = os.path.join(os.path.dirname(__file__), "..", "tests")
 modules = [
     "api", "ml", "kyc",
-    "generator", "ingestor", "mlops",
+    "generator", "ingestor",
     "processor", "database", "repository", "auth",
     "dashboard",
 ]
