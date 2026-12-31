@@ -7,7 +7,8 @@ database, and brings it to the newest migration:
 - empty database: every migration runs;
 - versioned database: the missing migrations run;
 - tables without a version (v2.4 and older created them with ``create_all``): the
-  schema is compared with migration 002, marked as 002, then upgraded.
+  columns and integrity rules are compared with migration 002, marked as 002, then
+  upgraded.
 
 All of it is one transaction, so a failed upgrade leaves the database as it was.
 
@@ -87,18 +88,50 @@ def _has_tables(connection: Connection) -> bool:
     return bool(set(inspect(connection).get_table_names()) & set(Base.metadata.tables))
 
 
-def _columns(connection: Connection, schema: str) -> set[tuple[str, str, str]]:
-    rows = connection.execute(
-        text(
-            "SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod) "
-            "FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
-            "JOIN pg_namespace n ON n.oid = c.relnamespace "
-            "WHERE n.nspname = :schema AND c.relkind = 'r' "
-            "AND a.attnum > 0 AND NOT a.attisdropped AND c.relname <> 'alembic_version'"
-        ),
-        {"schema": schema},
-    )
-    return {tuple(row) for row in rows}
+# One line per column and per integrity rule of a schema. The lines leave out the
+# names of constraints and indexes: what counts is that the rule is there.
+_SCHEMA_LINES = """
+WITH tables AS (
+    SELECT c.oid, c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = :schema AND c.relkind = 'r' AND c.relname <> 'alembic_version'
+), columns AS (
+    SELECT t.oid, t.relname, a.attnum, a.attname, a.attnotnull,
+           format_type(a.atttypid, a.atttypmod) AS type
+    FROM tables t JOIN pg_attribute a ON a.attrelid = t.oid
+    WHERE a.attnum > 0 AND NOT a.attisdropped
+), uniques AS (
+    -- A constraint or an index, but not one that covers only some of the rows.
+    SELECT i.indrelid, i.indisprimary, string_agg(c.attname, ', ' ORDER BY c.attname) AS names
+    FROM pg_index i JOIN columns c ON c.oid = i.indrelid AND c.attnum = ANY (i.indkey)
+    WHERE i.indisunique AND i.indisvalid AND i.indpred IS NULL AND i.indexprs IS NULL
+      AND i.indnatts = i.indnkeyatts
+    GROUP BY i.indexrelid, i.indrelid, i.indisprimary
+), foreign_keys AS (
+    SELECT f.conrelid, f.confrelid, f.confdeltype,
+           string_agg(a.attname, ', ' ORDER BY k.n) AS names,
+           string_agg(b.attname, ', ' ORDER BY k.n) AS targets
+    FROM pg_constraint f
+    CROSS JOIN LATERAL unnest(f.conkey, f.confkey) WITH ORDINALITY AS k (own, target, n)
+    JOIN columns a ON a.oid = f.conrelid AND a.attnum = k.own
+    JOIN columns b ON b.oid = f.confrelid AND b.attnum = k.target
+    WHERE f.contype = 'f' AND f.convalidated
+    GROUP BY f.oid, f.conrelid, f.confrelid, f.confdeltype
+)
+SELECT relname || '.' || attname || ' ' || type FROM columns
+UNION SELECT relname || '.' || attname || ' NOT NULL' FROM columns WHERE attnotnull
+UNION SELECT relname || ' UNIQUE (' || names || ')' FROM uniques JOIN tables ON oid = indrelid
+UNION SELECT relname || ' PRIMARY KEY (' || names || ')'
+    FROM uniques JOIN tables ON oid = indrelid WHERE indisprimary
+UNION SELECT t.relname || ' FOREIGN KEY (' || names || ') REFERENCES '
+        || r.relname || ' (' || targets || ') ON DELETE '
+        || CASE confdeltype WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT'
+           WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' ELSE 'SET DEFAULT' END
+    FROM foreign_keys JOIN tables t ON t.oid = conrelid JOIN tables r ON r.oid = confrelid
+"""
+
+
+def _schema_lines(connection: Connection, schema: str) -> set[str]:
+    return set(connection.execute(text(_SCHEMA_LINES), {"schema": schema}).scalars())
 
 
 def _require_legacy_schema(connection: Connection, config: Config) -> None:
@@ -109,14 +142,15 @@ def _require_legacy_schema(connection: Connection, config: Config) -> None:
     connection.execute(text("CREATE SCHEMA sentinelflow_baseline"))
     connection.execute(text("SET LOCAL search_path TO sentinelflow_baseline"))
     command.upgrade(config, LEGACY_REVISION)
-    missing = _columns(connection, "sentinelflow_baseline") - _columns(connection, current)
+    missing = _schema_lines(connection, "sentinelflow_baseline")
+    missing -= _schema_lines(connection, current)
     connection.execute(text("SELECT set_config('search_path', :path, true)"), {"path": search_path})
     connection.execute(text("DROP SCHEMA sentinelflow_baseline CASCADE"))
     if missing:
-        names = ", ".join(f"{table}.{column} {kind}" for table, column, kind in sorted(missing))
         raise SchemaError(
             "The database has tables but no schema version, and does not match version "
-            f"{LEGACY_REVISION}. Missing or different: {names}. Nothing was changed."
+            f"{LEGACY_REVISION}. Missing or different: {', '.join(sorted(missing))}. "
+            "Nothing was changed."
         )
 
 

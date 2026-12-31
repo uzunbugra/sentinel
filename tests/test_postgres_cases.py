@@ -94,17 +94,8 @@ def session_factory(engine: Engine) -> Iterator[sessionmaker[Session]]:
 def test_migrations_reach_head_and_match_models(engine: Engine) -> None:
     with engine.connect() as conn:
         context = MigrationContext.configure(conn, opts={"compare_type": True})
-        assert context.get_current_revision() == "002"
-        diff = compare_metadata(context, Base.metadata)
-
-    # Known drift: models declare NOT NULL on columns the migrations left
-    # nullable. Tables, columns, types and indexes must still match exactly.
-    structural = [
-        entry
-        for entry in diff
-        if not (isinstance(entry, list) and all(op[0] == "modify_nullable" for op in entry))
-    ]
-    assert structural == []
+        assert context.get_current_revision() == "003"
+        assert compare_metadata(context, Base.metadata) == []
 
 
 def test_migrations_downgrade_and_upgrade_again(engine: Engine) -> None:
@@ -120,7 +111,7 @@ def test_migrations_downgrade_and_upgrade_again(engine: Engine) -> None:
         command.upgrade(config, "head")
 
     with engine.connect() as conn:
-        assert MigrationContext.configure(conn).get_current_revision() == "002"
+        assert MigrationContext.configure(conn).get_current_revision() == "003"
 
 
 # =============================================================================

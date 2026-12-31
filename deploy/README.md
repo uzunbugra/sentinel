@@ -237,7 +237,9 @@ kalınır; ilk hafta Oracle Monitoring'deki üç ölçüm izlenip buraya yazıl�
 
 **Şema (SF-607):** API ve detector açılmadan önce veritabanını Alembic ile yeni sürüme getirir;
 elle komut gerekmez. v2.4 ve öncesinin kurduğu, sürüm bilgisi olmayan veritabanı ilk açılışta
-kontrol edilip `002` olarak işaretlenir. Yükseltme tek bir işlemdir: hata olursa veritabanı eski
+kontrol edilip `002` olarak işaretlenir ve yükseltilir. Kontrol sütunları, birincil anahtarları,
+benzersizlik, yabancı anahtar ve `NOT NULL` kurallarını karşılaştırır; eksik varsa hangisi olduğunu
+yazıp durur. `003`, zorunlu sütunların `NOT NULL` kuralını tamamlar. Yükseltme tek bir işlemdir: hata olursa veritabanı eski
 hâlinde kalır, API açılmaz ve nedeni `dc logs api` içinde `SchemaError` olarak yazar.
 
 Şemayı değiştiren bir sürümden önce yükseltmeyi yedeğin kopyasında deneyin. Çalışan veritabanına
@@ -250,7 +252,7 @@ dc run --rm --no-deps -e POSTGRES_DB=yukseltme_testi api python -m sentinelflow.
 dc exec postgres dropdb -U sentinelflow yukseltme_testi
 ```
 
-Üçüncü komut yeni şema sürümünü (ör. `002`) yazar. Tablo satır sayılarını silmeden önce
+Üçüncü komut yeni şema sürümünü (ör. `003`) yazar. Tablo satır sayılarını silmeden önce
 karşılaştırın: `dc exec postgres psql -U sentinelflow -d yukseltme_testi -c "SELECT count(*) FROM alerts"`.
 
 ## 5. Önceki sürüme dönüş

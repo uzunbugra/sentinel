@@ -23,11 +23,11 @@ from sentinelflow.database import migrate, postgres
 from sentinelflow.database.migrate import SchemaError, upgrade_schema
 
 V2_4_0 = Path(__file__).parent / "fixtures" / "db" / "schema_v2_4_0.sql"
-HEAD = "002"
+HEAD = "003"
 MIGRATION = """
 import sqlalchemy as sa
 from alembic import op
-revision, down_revision, branch_labels, depends_on = "003", "002", None, None
+revision, down_revision, branch_labels, depends_on = "004", "003", None, None
 def upgrade():
     op.add_column("alerts", sa.Column("note", sa.String(20), server_default="-"))
     {extra}
@@ -91,12 +91,12 @@ def _counts(engine: Engine) -> dict[str, int]:
 
 @pytest.fixture()
 def new_migration(tmp_path, monkeypatch):
-    """Add a migration 003, as a later release would."""
+    """Add a migration 004, as a later release would."""
 
     def add(extra: str = "pass") -> None:
         target = tmp_path / "migrations"
         shutil.copytree(migrate.MIGRATIONS, target)
-        (target / "versions" / "003_note.py").write_text(MIGRATION.format(extra=extra))
+        (target / "versions" / "004_note.py").write_text(MIGRATION.format(extra=extra))
         monkeypatch.setattr(migrate, "MIGRATIONS", target)
 
     return add
@@ -148,7 +148,7 @@ def test_v2_4_0_database_keeps_its_rows_and_the_api_works(v2_4_0, monkeypatch) -
 def test_later_migration_reaches_a_v2_4_0_database(v2_4_0, new_migration) -> None:
     before = _counts(v2_4_0)
     new_migration()
-    assert upgrade_schema(v2_4_0) == "003"
+    assert upgrade_schema(v2_4_0) == "004"
     assert _counts(v2_4_0) == before
     with v2_4_0.connect() as connection:
         notes = connection.execute(text("SELECT note FROM alerts")).scalars().all()
@@ -177,6 +177,64 @@ def test_unversioned_database_with_another_schema_is_refused(v2_4_0) -> None:
     assert inspect(v2_4_0).get_schema_names() == ["information_schema", "public"]
 
 
+# The rules that each statement below takes away, by the name in the refusal.
+LOST_RULES = {
+    "users PRIMARY KEY (user_id)": "ALTER TABLE users DROP CONSTRAINT users_pkey CASCADE",
+    "users UNIQUE (username)": "DROP INDEX ix_users_username",
+    "users.email NOT NULL": "ALTER TABLE users ALTER COLUMN email DROP NOT NULL",
+    "refresh_tokens FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE": (
+        "ALTER TABLE refresh_tokens DROP CONSTRAINT refresh_tokens_user_id_fkey"
+    ),
+    "alerts FOREIGN KEY (case_id) REFERENCES cases (case_id) ON DELETE SET NULL": (
+        "ALTER TABLE alerts DROP CONSTRAINT alerts_case_id_fkey, ADD CONSTRAINT "
+        "alerts_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases (case_id)"
+    ),
+}
+
+
+@pytest.mark.parametrize(("rule", "statement"), LOST_RULES.items(), ids=LOST_RULES)
+def test_unversioned_database_without_an_integrity_rule_is_refused(v2_4_0, rule, statement) -> None:
+    with v2_4_0.begin() as connection:
+        connection.execute(text(statement))
+    before = _counts(v2_4_0)
+    with pytest.raises(SchemaError) as refused:
+        upgrade_schema(v2_4_0)
+    assert rule in str(refused.value)
+    assert _version(v2_4_0) is None
+    assert _counts(v2_4_0) == before
+
+
+def test_required_columns(v2_4_0) -> None:
+    """Version 002 does not have this rule, so 003 has to bring it back."""
+    with v2_4_0.begin() as connection:
+        connection.execute(text("ALTER TABLE alerts ALTER COLUMN title DROP NOT NULL"))
+        connection.execute(text("UPDATE alerts SET title = NULL WHERE alert_id = 'ALT-0'"))
+    with pytest.raises(SchemaError, match='column "title".* contains null values'):
+        upgrade_schema(v2_4_0)
+    assert _version(v2_4_0) is None
+
+    with v2_4_0.begin() as connection:
+        connection.execute(text("UPDATE alerts SET title = '' WHERE title IS NULL"))
+    assert upgrade_schema(v2_4_0) == HEAD
+    columns = {c["name"]: c for c in inspect(v2_4_0).get_columns("alerts")}
+    assert not columns["title"]["nullable"]
+
+
+def test_a_unique_constraint_is_as_good_as_a_unique_index(v2_4_0) -> None:
+    with v2_4_0.begin() as connection:
+        connection.execute(text("DROP INDEX ix_users_username"))
+        connection.execute(text("ALTER TABLE users ADD CONSTRAINT one_name UNIQUE (username)"))
+    assert upgrade_schema(v2_4_0) == HEAD
+
+
+def test_a_partial_unique_index_is_not_enough(v2_4_0) -> None:
+    with v2_4_0.begin() as connection:
+        connection.execute(text("DROP INDEX ix_users_username"))
+        connection.execute(text("CREATE UNIQUE INDEX p ON users (username) WHERE role = 'admin'"))
+    with pytest.raises(SchemaError, match=r"users UNIQUE \(username\)"):
+        upgrade_schema(v2_4_0)
+
+
 def test_database_of_a_newer_release_stops_the_api(engine, new_migration, monkeypatch) -> None:
     from sentinelflow.api.state import AppState
 
@@ -187,7 +245,7 @@ def test_database_of_a_newer_release_stops_the_api(engine, new_migration, monkey
     monkeypatch.setattr(postgres, "_engine", engine)
     with pytest.raises(SchemaError, match="newer release"):
         AppState().init_database()
-    assert _version(engine) == "003"
+    assert _version(engine) == "004"
 
 
 def test_detector_stops_instead_of_dropping_alerts(monkeypatch) -> None:

@@ -92,7 +92,7 @@ docker compose @composeFiles run --rm --no-deps -e POSTGRES_DB=yukseltme_testi a
 docker exec sentinelflow-postgres dropdb -U sentinelflow yukseltme_testi
 ```
 
-Sondan ikinci komut şema sürümünü (`002`) yazmalı. Yedek dosyası hesap bilgisi içerir: repoya
+Sondan ikinci komut şema sürümünü (`003`) yazmalı. Yedek dosyası hesap bilgisi içerir: repoya
 konmaz, paylaşılmaz.
 
 ## 4. Demo hesapları
