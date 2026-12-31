@@ -6,7 +6,7 @@ Per-minute limits for login, token refresh and scoring; past a limit the answer
 is ``429`` with ``Retry-After``.
 
 * login: *failed* attempts per client address. Successful logins are free, so a
-  classroom behind one address can sign in at the same time.
+  classroom behind one address can sign in at the same time (``FailureLimit``).
 * refresh: requests per client address.
 * scoring (``risk/score`` and ``POST /transactions``): requests per user. The
   ``X-API-Key`` service path is not limited.
@@ -23,9 +23,9 @@ import ipaddress
 import math
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NoReturn
 
 from fastapi import Depends, HTTPException, Request
 from loguru import logger
@@ -67,7 +67,9 @@ class RateLimit:
         if len(events) < limit:
             return
         # The slot that has to become free, also after the limit was lowered.
-        wait = max(1, math.ceil(events[-limit] + WINDOW_SECONDS - now))
+        self._refuse(key, max(1, math.ceil(events[-limit] + WINDOW_SECONDS - now)))
+
+    def _refuse(self, key: str, wait: int) -> NoReturn:
         logger.warning(f"Rate limit '{self._name}' reached for {key}")
         raise HTTPException(
             status_code=429,
@@ -93,12 +95,6 @@ class RateLimit:
             self.check(key)
             self.add(key)
 
-    def give_back(self, key: str) -> None:
-        """Undo the latest ``take`` of a request that turned out not to count."""
-        with self._lock:
-            if events := self._events.get(key):
-                events.pop()
-
     def reset(self) -> None:
         self._events.clear()
 
@@ -116,7 +112,61 @@ class RateLimit:
             events.popleft()
 
 
-login_failures = RateLimit("login", lambda: get_settings().rate_limit.login_failures)
+class FailureLimit(RateLimit):
+    """Counts failures only, although the result is known after the attempt.
+
+    Failures and open attempts together never pass the limit, so parallel guesses
+    gain nothing. When only open attempts are in the way, the next one waits for
+    them: they may well succeed. Few may wait, and briefly, because each one
+    occupies a thread that other routes need.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        limit: Callable[[], int],
+        *,
+        patience: float = 5.0,
+        max_waiting: int = 20,
+    ) -> None:
+        super().__init__(name, limit)
+        self._patience = patience
+        self._max_waiting = max_waiting
+        self._waiting = 0
+        self._open: Counter[str] = Counter()
+        self._closed = threading.Condition(self._lock)
+
+    def begin(self, key: str) -> None:
+        """Start an attempt or raise 429; every ``begin`` needs an ``end``."""
+        with self._closed:
+            if not self._has_room(key):
+                if self._waiting >= self._max_waiting:
+                    self._refuse(key, 1)
+                self._waiting += 1
+                try:
+                    if not self._closed.wait_for(lambda: self._has_room(key), self._patience):
+                        self._refuse(key, 1)
+                finally:
+                    self._waiting -= 1
+            self._open[key] += 1
+
+    def end(self, key: str, *, failed: bool) -> None:
+        with self._closed:
+            self._open[key] -= 1
+            if not self._open[key]:
+                del self._open[key]
+            if failed:
+                self.add(key)
+            self._closed.notify_all()
+
+    def _has_room(self, key: str) -> bool:
+        """False while open attempts are in the way; raises 429 for past failures."""
+        self.check(key)
+        limit = self._limit()
+        return not limit or len(self._events.get(key, ())) + self._open[key] < limit
+
+
+login_failures = FailureLimit("login", lambda: get_settings().rate_limit.login_failures)
 refreshes = RateLimit("refresh", lambda: get_settings().rate_limit.refresh)
 scorings = RateLimit("scoring", lambda: get_settings().rate_limit.scoring)
 

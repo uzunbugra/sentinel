@@ -16,6 +16,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 - **Prometheus never read the API's metrics.** `/metrics` returned the text as one JSON string; it is plain text now. The alert rules were not mounted into the Prometheus container, so none was ever loaded. `HighErrorRate` compared errors per second with a limit meant per minute.
 - **A Redis outage looked like a quiet detector.** Failed location reads were logged and treated as "no earlier location"; they now count as detector errors, and so do transactions that could not be stored for the account history.
+- **People who sign in together are no longer refused.** A login held one of the 10 places of its address until its password was checked, so with 15 correct logins at the same moment 5 got `429` and "60 seconds". They now wait for the ones before them. Failed logins are limited as before, parallel ones too.
 
 ### Removed
 - **SF-609 — the unused `mlops/` package.** Nothing in the application imported it (about 4,000 lines); only its own tests did. Its last version is in the `v2.4.0` tag. The model in use is described by its artifact and `docs/ml/README.md`.
