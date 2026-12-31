@@ -237,10 +237,25 @@ kalınır; ilk hafta Oracle Monitoring'deki üç ölçüm izlenip buraya yazıl�
 4. §2.6'daki doğrulamaları tekrarlayın. Model sürümü değiştiyse §2.3'ü yeni Release adıyla
    yapın.
 
-**Şema:** API açılışta `Base.metadata.create_all` ile eksik tabloları oluşturur ama var olan
-tabloyu **değiştirmez**. Var olan bir tabloya sütun eklenen sürümde Alembic migration'ı
-gerekir; bu yol henüz netleşmedi (§9). O zamana kadar böyle bir sürüm canlıya alınmadan
-önce Buğra'yla konuşulur.
+**Şema (SF-607):** API ve detector açılmadan önce veritabanını Alembic ile yeni sürüme getirir;
+elle komut gerekmez. v2.4 ve öncesinin kurduğu, sürüm bilgisi olmayan veritabanı ilk açılışta
+kontrol edilip `002` olarak işaretlenir ve yükseltilir. Kontrol sütunları, birincil anahtarları,
+benzersizlik, yabancı anahtar ve `NOT NULL` kurallarını karşılaştırır; eksik varsa hangisi olduğunu
+yazıp durur. `003`, zorunlu sütunların `NOT NULL` kuralını tamamlar. Yükseltme tek bir işlemdir: hata olursa veritabanı eski
+hâlinde kalır, API açılmaz ve nedeni `dc logs api` içinde `SchemaError` olarak yazar.
+
+Şemayı değiştiren bir sürümden önce yükseltmeyi yedeğin kopyasında deneyin. Çalışan veritabanına
+dokunmaz:
+
+```bash
+sudo deploy/backup/pg_restore.sh /var/backups/sentinelflow/<dosya>.dump --into yukseltme_testi
+dc build api
+dc run --rm --no-deps -e POSTGRES_DB=yukseltme_testi api python -m sentinelflow.database.migrate
+dc exec postgres dropdb -U sentinelflow yukseltme_testi
+```
+
+Üçüncü komut yeni şema sürümünü (ör. `003`) yazar. Tablo satır sayılarını silmeden önce
+karşılaştırın: `dc exec postgres psql -U sentinelflow -d yukseltme_testi -c "SELECT count(*) FROM alerts"`.
 
 ## 5. Önceki sürüme dönüş
 
@@ -253,7 +268,8 @@ git checkout "$(cat /var/backups/sentinelflow/previous-release)"
 dc up -d --build
 ```
 
-Yeni sürüm şemayı değiştirdiyse kod dönüşü yetmez; geçişten hemen önce alınan yedeğe §6.2 ile
+Yeni sürüm şemayı değiştirdiyse kod dönüşü yetmez: eski API tanımadığı şema sürümünü görünce
+açılmaz (v2.4 ve öncesi bunu denetlemez). Geçişten hemen önce alınan yedeğe §6.2 ile
 dönülür. Caddy sertifikaları `sentinelflow-caddy-data` volume'unda kalır, yeniden alınmaz.
 
 ## 6. Yedekleme ve yedekten dönme
@@ -341,6 +357,5 @@ dc exec api python -m sentinelflow.repository.purge_history                 # --
 
 ## 9. Açık konular
 
-- Şema değiştiren sürümler için Alembic migration yolu (Buğra ile).
 - Off-site yedeğin `oci` CLI kimlik doğrulama yöntemi (instance principal önerilir).
 - Dış uptime izleyicisi ve uyarı kanalının seçimi (ekip kararı).

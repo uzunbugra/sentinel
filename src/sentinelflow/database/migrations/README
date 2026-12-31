@@ -1,0 +1,6 @@
+Alembic migrations of the PostgreSQL schema. They ship inside the package, and
+`sentinelflow.database.migrate` applies them before the API or detector opens.
+
+New migration (after changing models.py), from the repository root:
+    alembic revision --autogenerate -m "what changed"
+Never edit 001 or 002: databases of v2.4 and older are recognised by them.

@@ -181,6 +181,8 @@ class FraudDetectorService(RuntimeMixin, AlertPublishingMixin, DetectionChecksMi
             logger.info("PostgreSQL persistence disabled")
             return
 
+        from sentinelflow.database.migrate import SchemaError
+
         try:
             from sentinelflow.processor.alert_writer import AlertWriter
 
@@ -199,6 +201,8 @@ class FraudDetectorService(RuntimeMixin, AlertPublishingMixin, DetectionChecksMi
                 )
                 self._alert_writer = None
 
+        except SchemaError:
+            raise  # stop, instead of running on without storing alerts
         except Exception as e:
             logger.error(f"Failed to initialize alert writer: {e}")
             logger.warning("Alert persistence will be disabled!")
