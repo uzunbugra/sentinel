@@ -11,6 +11,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
+from uuid import uuid4
 
 try:
     from loguru import logger
@@ -20,12 +21,12 @@ except ImportError:
     logger = logging.getLogger("sentinelflow.graph_engine")
 
 try:
-    from neo4j import Driver, GraphDatabase, Session
+    from neo4j import Driver, GraphDatabase, Record, Session
     from neo4j.exceptions import Neo4jError, ServiceUnavailable
 
     HAS_NEO4J = True
 except ImportError:
-    Driver = GraphDatabase = Session = Any  # type: ignore
+    Driver = GraphDatabase = Record = Session = Any  # type: ignore
     Neo4jError = ServiceUnavailable = Exception  # type: ignore
     HAS_NEO4J = False
 
@@ -41,20 +42,51 @@ from .cypher import (
     USER_TRANSACTIONS_QUERY,
     all_rings_query,
     fraud_rings_query,
-    rings_without_apoc_query,
 )
 from .types import FraudRing, TransactionData
 
 
 def ring_id_for(ibans: list[str]) -> str:
-    """Stable ring id: the same accounts give the same id in every process.
+    """Stable ring id: the same ring gives the same id in every process.
 
-    (Python's ``hash`` of strings changes between processes, so the id used
-    to change whenever the API restarted.) 48 bits of the digest are kept so
-    that different rings do not share an id.
+    The path is turned to start at its smallest IBAN, so an alert and the ring
+    list name a ring alike, whichever account it was found from. The direction
+    counts. 48 bits of the digest are kept so that different rings do not share
+    an id. (Python's ``hash`` of strings changes between processes.)
     """
-    digest = hashlib.sha1("|".join(ibans).encode("utf-8"), usedforsecurity=False).hexdigest()
+    members = ibans[:-1] if len(ibans) > 1 and ibans[0] == ibans[-1] else ibans
+    first = members.index(min(members))
+    text = "|".join(members[first:] + members[:first])
+    digest = hashlib.sha1(text.encode("utf-8"), usedforsecurity=False).hexdigest()
     return f"RING-{digest[:12].upper()}"
+
+
+def _transaction_params(tx: TransactionData) -> dict[str, Any]:
+    """Query parameters of a transaction; a missing or ``None`` field gets a default."""
+    return {
+        "sender_iban": tx.get("sender_iban"),
+        "sender_name": tx.get("sender_name") or "Unknown",
+        "sender_city": tx.get("sender_city") or "Unknown",
+        "receiver_iban": tx.get("receiver_iban"),
+        "receiver_name": tx.get("receiver_name") or "Unknown",
+        "receiver_city": tx.get("receiver_city") or "Unknown",
+        "transaction_id": tx.get("transaction_id") or str(uuid4()),
+        "amount": float(tx.get("amount") or 0),
+        "timestamp": tx.get("timestamp") or datetime.now(timezone.utc).isoformat(),
+        "description": tx.get("description") or "",
+        "fraud_type": tx.get("fraud_type") or "none",
+        "ring_id": tx.get("ring_id"),
+    }
+
+
+def _ring(record: Record) -> FraudRing:
+    return {
+        "ring_id": ring_id_for(record["ibans"]),
+        "path": record["ibans"],
+        "total_amount": record["total_amount"],
+        "transaction_count": record["ring_size"],
+        "detected_at": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 class GraphEngine:
@@ -251,20 +283,7 @@ class GraphEngine:
             ...     "timestamp": "2026-01-16T12:00:00"
             ... })
         """
-        params = {
-            "sender_iban": transaction_data.get("sender_iban"),
-            "sender_name": transaction_data.get("sender_name", "Unknown"),
-            "sender_city": transaction_data.get("sender_city", "Unknown"),
-            "receiver_iban": transaction_data.get("receiver_iban"),
-            "receiver_name": transaction_data.get("receiver_name", "Unknown"),
-            "receiver_city": transaction_data.get("receiver_city", "Unknown"),
-            "transaction_id": transaction_data.get("transaction_id", ""),
-            "amount": float(transaction_data.get("amount", 0)),
-            "timestamp": transaction_data.get("timestamp", datetime.now(timezone.utc).isoformat()),
-            "description": transaction_data.get("description", ""),
-            "fraud_type": transaction_data.get("fraud_type", "none"),
-            "ring_id": transaction_data.get("ring_id"),
-        }
+        params = _transaction_params(transaction_data)
 
         with self._session() as session:
             result = session.run(ADD_TRANSACTION_QUERY, params)
@@ -289,23 +308,7 @@ class GraphEngine:
             Number of transactions successfully added
         """
         # Prepare batch parameters
-        tx_params = [
-            {
-                "sender_iban": tx.get("sender_iban"),
-                "sender_name": tx.get("sender_name", "Unknown"),
-                "sender_city": tx.get("sender_city", "Unknown"),
-                "receiver_iban": tx.get("receiver_iban"),
-                "receiver_name": tx.get("receiver_name", "Unknown"),
-                "receiver_city": tx.get("receiver_city", "Unknown"),
-                "transaction_id": tx.get("transaction_id", ""),
-                "amount": float(tx.get("amount", 0)),
-                "timestamp": tx.get("timestamp", datetime.now(timezone.utc).isoformat()),
-                "description": tx.get("description", ""),
-                "fraud_type": tx.get("fraud_type", "none"),
-                "ring_id": tx.get("ring_id"),
-            }
-            for tx in transactions
-        ]
+        tx_params = [_transaction_params(tx) for tx in transactions]
 
         with self._session() as session:
             result = session.run(ADD_TRANSACTIONS_BATCH_QUERY, {"transactions": tx_params})
@@ -326,6 +329,7 @@ class GraphEngine:
         min_hops: int = 3,
         max_hops: int = 5,
         time_window_hours: int = 168,  # 7 days default
+        transaction_id: str | None = None,
     ) -> list[FraudRing]:
         """
         Detect circular fraud rings starting from a given IBAN.
@@ -341,6 +345,8 @@ class GraphEngine:
             min_hops: Minimum ring size (default: 3)
             max_hops: Maximum ring size (default: 5)
             time_window_hours: Only consider transactions within this window
+            transaction_id: Only rings that this transaction of the start account closes.
+                Without it, each later payment of a ring member finds the old ring again.
 
         Returns:
             List of detected FraudRing objects with paths and amounts
@@ -356,37 +362,20 @@ class GraphEngine:
             logger.warning("No IBAN provided for fraud ring detection")
             return []
 
-        query = fraud_rings_query(min_hops, max_hops)
-
         params = {
             "start_iban": start_iban,
             "time_window_hours": time_window_hours,
+            "transaction_id": transaction_id,
         }
-
-        detected_rings: list[FraudRing] = []
-
         with self._session() as session:
-            result = session.run(query, params)
+            rings = [_ring(r) for r in session.run(fraud_rings_query(min_hops, max_hops), params)]
 
-            for record in result:
-                ibans = record["ibans"]
-                ring_id = ring_id_for(ibans)
-
-                fraud_ring: FraudRing = {
-                    "ring_id": ring_id,
-                    "path": ibans,
-                    "total_amount": record["total_amount"],
-                    "transaction_count": record["ring_size"],
-                    "detected_at": datetime.now(timezone.utc).isoformat(),
-                }
-                detected_rings.append(fraud_ring)
-
-                logger.warning(
-                    f"🚨 FRAUD RING DETECTED: {' -> '.join(ibans[:4])}... "
-                    f"({record['ring_size']} hops, {record['total_amount']:,.2f} TRY)"
-                )
-
-        return detected_rings
+        for ring in rings:
+            logger.warning(
+                f"🚨 FRAUD RING DETECTED: {' -> '.join(ring['path'][:4])}... "
+                f"({ring['transaction_count']} hops, {ring['total_amount']:,.2f} TRY)"
+            )
+        return rings
 
     def detect_all_rings(
         self,
@@ -409,70 +398,12 @@ class GraphEngine:
         Returns:
             List of all detected fraud rings
         """
-        query = all_rings_query(min_hops, max_hops)
-
-        params = {
-            "min_amount": min_amount,
-            "limit": limit,
-        }
-
-        detected_rings: list[FraudRing] = []
-
-        try:
-            with self._session() as session:
-                result = session.run(query, params)
-
-                for record in result:
-                    ibans = record["ibans"]
-                    ring_id = ring_id_for(ibans)
-
-                    fraud_ring: FraudRing = {
-                        "ring_id": ring_id,
-                        "path": ibans,
-                        "total_amount": record["total_amount"],
-                        "transaction_count": record["ring_size"],
-                        "detected_at": datetime.now(timezone.utc).isoformat(),
-                    }
-                    detected_rings.append(fraud_ring)
-        except Neo4jError as e:
-            # APOC might not be available
-            if "apoc" in str(e).lower():
-                logger.warning("APOC not available, using simplified query")
-                return self._detect_rings_without_apoc(min_hops, max_hops, min_amount, limit)
-            raise
-
-        logger.info(f"Full scan complete: {len(detected_rings)} rings detected")
-        return detected_rings
-
-    def _detect_rings_without_apoc(
-        self,
-        min_hops: int,
-        max_hops: int,
-        min_amount: float,
-        limit: int,
-    ) -> list[FraudRing]:
-        """Fallback ring detection without APOC."""
-        query = rings_without_apoc_query(min_hops, max_hops)
-
-        detected_rings: list[FraudRing] = []
-
+        params = {"min_amount": min_amount, "limit": limit}
         with self._session() as session:
-            result = session.run(query, {"min_amount": min_amount, "limit": limit})
+            rings = [_ring(r) for r in session.run(all_rings_query(min_hops, max_hops), params)]
 
-            for record in result:
-                ibans = record["ibans"]
-                ring_id = ring_id_for(ibans)
-
-                fraud_ring: FraudRing = {
-                    "ring_id": ring_id,
-                    "path": ibans,
-                    "total_amount": record["total_amount"],
-                    "transaction_count": record["ring_size"],
-                    "detected_at": datetime.now(timezone.utc).isoformat(),
-                }
-                detected_rings.append(fraud_ring)
-
-        return detected_rings
+        logger.info(f"Full scan complete: {len(rings)} rings detected")
+        return rings
 
     # =========================================================================
     # Utility Methods
