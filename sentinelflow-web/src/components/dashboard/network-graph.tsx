@@ -3,10 +3,8 @@
 import { useEffect, useRef, useState, useCallback } from "react"
 import dynamic from "next/dynamic"
 import { Card } from "@/components/ui/card"
-import { LoadingState, EmptyState, describeError } from "@/components/ui/request-state"
+import { EmptyState } from "@/components/ui/request-state"
 import { Maximize2, RefreshCw, AlertTriangle, Network } from "lucide-react"
-import { apiRequest } from "@/lib/auth"
-import { config } from "@/lib/config"
 
 const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), {
     ssr: false,
@@ -41,53 +39,18 @@ interface GraphData {
 }
 
 interface NetworkGraphProps {
-    data?: GraphData
-    autoFetch?: boolean
-    showFraudOnly?: boolean
+    data: GraphData
     /** Panel title (default "İşlem Ağı"). */
     title?: string
-    /** With `data`, the parent owns fetching; the refresh button calls this. */
+    /** The parent owns fetching; without this the refresh button is off. */
     onRefresh?: () => void
 }
 
-export function NetworkGraph({ 
-    data: externalData, 
-    autoFetch = true,
-    showFraudOnly = false,
-    title = "İşlem Ağı",
-    onRefresh,
-}: NetworkGraphProps) {
+export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh }: NetworkGraphProps) {
     const fgRef = useRef<any>(null)
     const containerRef = useRef<HTMLDivElement>(null)
     const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
-    const [graphData, setGraphData] = useState<GraphData>({ nodes: [], links: [] })
-    const [loading, setLoading] = useState(false)
-    const [error, setError] = useState<unknown | null>(null)
     const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null)
-
-    const fetchGraphData = useCallback(async () => {
-        if (!autoFetch || externalData) return
-        
-        setLoading(true)
-        setError(null)
-        
-        try {
-            const params = new URLSearchParams({
-                limit: "100",
-                hours: "24",
-                include_fraud_only: showFraudOnly.toString(),
-            })
-            
-            const data = await apiRequest<GraphData>(`${config.endpoints.graphData}?${params}`)
-            setGraphData(data)
-        } catch (e) {
-            // Demo icin panel bos kalmasin: hata gosterilir, yerine sahte veri cizilir.
-            setError(e)
-            setGraphData(generateMockData())
-        } finally {
-            setLoading(false)
-        }
-    }, [autoFetch, externalData, showFraudOnly])
 
     useEffect(() => {
         if (containerRef.current) {
@@ -109,14 +72,6 @@ export function NetworkGraph({
         }
     }, [])
 
-    useEffect(() => {
-        if (externalData) {
-            setGraphData(externalData)
-        } else {
-            fetchGraphData()
-        }
-    }, [externalData, fetchGraphData])
-
     const handleNodeClick = useCallback((node: Record<string, unknown>, _event: MouseEvent) => {
         const typedNode = node as unknown as GraphNode
         setSelectedNode(typedNode)
@@ -126,8 +81,7 @@ export function NetworkGraph({
         }
     }, [])
 
-    const displayData = externalData || graphData
-    const fraudCount = displayData.nodes.filter(n => n.is_fraud).length
+    const fraudCount = data.nodes.filter(n => n.is_fraud).length
 
     return (
         <Card className="h-full bg-zinc-900/50 border-zinc-800 relative overflow-hidden flex flex-col">
@@ -137,7 +91,7 @@ export function NetworkGraph({
                     <Network className="w-5 h-5 text-blue-400" />
                     <h3 className="text-white font-semibold">{title}</h3>
                     <span className="text-[10px] text-zinc-500 px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700">
-                        {displayData.nodes.length} düğüm
+                        {data.nodes.length} düğüm
                     </span>
                     {fraudCount > 0 && (
                         <span className="text-[10px] text-red-400 px-2 py-0.5 rounded-full bg-red-500/10 border border-red-500/20 flex items-center gap-1">
@@ -150,13 +104,13 @@ export function NetworkGraph({
                 <div className="flex items-center gap-2">
                     <button 
                         type="button"
-                        onClick={externalData ? onRefresh : fetchGraphData}
-                        disabled={loading || (!!externalData && !onRefresh)}
+                        onClick={onRefresh}
+                        disabled={!onRefresh}
                         aria-label="Yenile"
                         title="Yenile"
                         className="p-1.5 rounded-md bg-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700 transition-colors disabled:opacity-50"
                     >
-                        <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                        <RefreshCw className="h-4 w-4" />
                     </button>
                     <button 
                         type="button"
@@ -172,33 +126,12 @@ export function NetworkGraph({
 
             {/* Graph Container */}
             <div ref={containerRef} className="flex-1 w-full relative">
-                {error !== null && (
-                    <div
-                        role="alert"
-                        className="absolute top-2 left-2 right-2 z-10 flex items-center justify-between gap-2 px-3 py-2 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-yellow-400 text-xs"
-                    >
-                        <span>{describeError(error)} Demo verisi gösteriliyor.</span>
-                        <button
-                            type="button"
-                            onClick={fetchGraphData}
-                            disabled={loading}
-                            className="shrink-0 underline hover:text-yellow-300 disabled:opacity-50"
-                        >
-                            Tekrar dene
-                        </button>
-                    </div>
-                )}
-
-                {loading && displayData.nodes.length === 0 && (
-                    <LoadingState label="Ağ yükleniyor..." />
-                )}
-                
-                {dimensions.width > 0 && displayData.nodes.length > 0 && (
+                {dimensions.width > 0 && data.nodes.length > 0 && (
                     <ForceGraph2D
                         ref={fgRef}
                         width={dimensions.width}
                         height={dimensions.height}
-                        graphData={displayData}
+                        graphData={data}
                         nodeLabel={(node: any) => `${node.label}\n${node.tx_count || 0} işlem`}
                         nodeColor={(node: any) => {
                             if (node.is_fraud || node.group === 1) return "#ef4444"
@@ -232,7 +165,7 @@ export function NetworkGraph({
                     />
                 )}
                 
-                {displayData.nodes.length === 0 && !loading && error === null && (
+                {data.nodes.length === 0 && (
                     <EmptyState message="Henüz işlem verisi yok" />
                 )}
             </div>
@@ -279,40 +212,4 @@ export function NetworkGraph({
             </div>
         </Card>
     )
-}
-
-function generateMockData(): GraphData {
-    const nodes: GraphNode[] = []
-    const links: GraphEdge[] = []
-    
-    for (let i = 0; i < 30; i++) {
-        const isFraud = Math.random() < 0.15
-        nodes.push({
-            id: `ACC${i.toString().padStart(4, "0")}`,
-            label: `Hesap ${i}`,
-            group: isFraud ? 1 : (Math.random() < 0.3 ? 2 : 0),
-            amount_total: Math.random() * 100000,
-            tx_count: Math.floor(Math.random() * 20) + 1,
-            is_fraud: isFraud,
-        })
-    }
-    
-    for (let i = 0; i < 50; i++) {
-        const sourceIdx = Math.floor(Math.random() * nodes.length)
-        const targetIdx = Math.floor(Math.random() * nodes.length)
-        
-        if (sourceIdx === targetIdx) continue
-        
-        const isFraud = nodes[sourceIdx].is_fraud || nodes[targetIdx].is_fraud
-        
-        links.push({
-            source: nodes[sourceIdx].id,
-            target: nodes[targetIdx].id,
-            amount: Math.random() * 50000,
-            color: isFraud ? "#ef4444" : "#334155",
-            is_fraud: isFraud,
-        })
-    }
-    
-    return { nodes, links, metadata: { is_mock: true } }
 }
