@@ -15,6 +15,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **SF-603 — performance benchmark.** `scripts/benchmark.py` measures `POST /transactions` and the Kafka → detector → alert path (p50/p95/p99, throughput, failed requests and lost alerts) and writes a report with hardware and commit to `reports/performance/`. `deploy/bench/compose.bench.yml` runs the stack on separate volumes so development and demo data are not touched. Commands and first results: `docs/PERFORMANCE.md`.
 - **SF-610 — acceptance test for v2.5.0.** `docs/SPRINT6_DEMO.md` lists the gates with the results of a local rehearsal, and `scripts/acceptance_check.py` tries the ones that are hard to try by hand (live stream without a token, simultaneous logins, login limit). The rehearsal showed that more than 10 people who sign in at the same moment behind one address need a higher `SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES`; the demo guide says so.
 
+### Changed
+- **The CI type check is blocking.** `mypy` reported 110 errors that nobody saw because the step could not fail. They are fixed; unused async methods of `AlertRepository` were removed.
+
 ### Fixed
 - **Prometheus never read the API's metrics.** `/metrics` returned the text as one JSON string; it is plain text now. The alert rules were not mounted into the Prometheus container, so none was ever loaded. `HighErrorRate` compared errors per second with a limit meant per minute.
 - **A Redis outage looked like a quiet detector.** Failed location reads were logged and treated as "no earlier location"; they now count as detector errors, and so do transactions that could not be stored for the account history.
