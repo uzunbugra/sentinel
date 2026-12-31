@@ -18,7 +18,7 @@ from loguru import logger
 from sentinelflow.ml.features import FeatureInputError
 from sentinelflow.ml.serving import model_evidence, model_severity
 from sentinelflow.processor.redis_geo import get_city_coordinates
-from sentinelflow.text import fold_text
+from sentinelflow.text import fold_case
 
 from .types import BLACKLIST_KEYWORDS, FraudAlert, FraudType
 
@@ -192,7 +192,7 @@ class DetectionChecksMixin:
         Returns:
             FraudAlert if blacklist hit detected, None otherwise
         """
-        description = fold_text(tx_data.get("description") or "")
+        description = fold_case(tx_data.get("description") or "")
 
         if not description:
             return None

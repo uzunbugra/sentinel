@@ -13,7 +13,7 @@ from sentinelflow.kyc.risk_scorer import CustomerProfile, CustomerRiskScorer
 from sentinelflow.kyc.screening import PEPScreener, SanctionsChecker
 from sentinelflow.processor.detector import FraudDetectorService
 from sentinelflow.processor.redis_geo import get_city_coordinates
-from sentinelflow.text import fold_text
+from sentinelflow.text import fold_case, fold_text
 
 
 @pytest.mark.parametrize("text", ["ıiIİ", "IİIİ", "i̇i̇ıI"])
@@ -23,6 +23,10 @@ def test_every_i_is_the_same(text: str) -> None:
 
 def test_other_letters() -> None:
     assert fold_text("ŞÜKRÜ Çağöz") == "sukru cagoz"
+
+
+def test_fold_case_keeps_other_letters() -> None:
+    assert fold_case("AÇILIŞ Gİzlİ") == "açiliş gizli"
 
 
 @pytest.fixture()
@@ -47,6 +51,11 @@ def test_blacklist_finds_capitals(detector, description: str, keyword: str) -> N
     alert = detector._check_blacklist_keywords({"description": description})
     assert alert is not None and alert.evidence["keywords_found"] == [keyword]
     assert alert.evidence["original_description"] == description
+
+
+@pytest.mark.parametrize("description", ["Hesap açılış ücreti", "AÇILIŞ", "Dükkan açıldı"])
+def test_blacklist_does_not_confuse_similar_words(detector, description: str) -> None:
+    assert detector._check_blacklist_keywords({"description": description}) is None
 
 
 def test_missing_description_does_not_stop_the_other_engines(detector) -> None:
