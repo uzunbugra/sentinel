@@ -121,9 +121,18 @@ otomatik yüklenir):
 
 ## 6. İzleme (Monitoring)
 
-Bugün **fiilen çalışan**: API'nin `/metrics` uç noktası ve compose'da
-`--profile monitoring` ile açılan Prometheus (`config/prometheus.yml`,
-`api:8000` hedefini tarar, `config/prometheus_alerts.yml` ile uyarı kuralları).
+Compose'da `--profile monitoring` ile açılan Prometheus (`http://localhost:9090`,
+`config/prometheus.yml`) iki hedefi tarar:
+
+- **API** (`api:8000/metrics`): işlem, dolandırıcılık ve hata sayısı, açık WebSocket bağlantısı.
+- **Detector** (`detector:9100/metrics`, `processor/detector/metrics.py`; yalnız compose ağından
+  açılır): `sentinelflow_detector_` ile başlayan `transactions_processed_total`,
+  `alerts_total{fraud_type}`, `errors_total`, `processing_seconds` (bir işlemin gecikmesi) ve
+  `component_up{component}` (Neo4j, Redis, model ve veritabanı açılışta hazır mıydı).
+
+Uyarı kuralları `config/prometheus_alerts.yml` içindedir ve Prometheus'un *Alerts* sayfasında
+görünür; e-posta veya mesaj gönderen bir Alertmanager yoktur. Detector başlatılmadıysa
+`DetectorDown` uyarısı beklenir.
 
 Zengin izleme paketi (Prometheus collector, OpenTelemetry tracer, JSON logger)
 şimdilik kapsam dışı bırakıldı; teker teker, çalışır halde geri eklenecek.

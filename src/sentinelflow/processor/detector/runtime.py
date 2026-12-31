@@ -116,7 +116,7 @@ class RuntimeMixin:
 
         return table
 
-    def start(self, show_dashboard: bool = True) -> None:
+    def start(self, show_dashboard: bool = True, metrics_port: int = 0) -> None:
         """
         Start the fraud detector service.
 
@@ -127,6 +127,7 @@ class RuntimeMixin:
 
         Args:
             show_dashboard: Whether to show real-time stats dashboard
+            metrics_port: Port for Prometheus metrics (0 = off)
         """
         self._running = True
 
@@ -147,6 +148,10 @@ class RuntimeMixin:
                 border_style="blue",
             )
         )
+
+        if metrics_port:
+            self.metrics.serve(metrics_port)
+            logger.info(f"Prometheus metrics on port {metrics_port}")
 
         logger.info("Initializing connections...")
         self._init_kafka_consumer()
@@ -173,73 +178,42 @@ class RuntimeMixin:
             self._close_connections()
             self.console.print("\n[green][+] Detector service stopped gracefully[/green]")
 
+    def _handle_next_message(self) -> None:
+        """Wait briefly for one Kafka message and process it."""
+        msg = self._consumer.poll(timeout=0.1)
+        if msg is None:
+            return
+        if msg.error():
+            if msg.error().code() != KafkaError._PARTITION_EOF:
+                logger.error(f"Kafka error: {msg.error()}")
+                self.stats.errors += 1
+            return
+        try:
+            tx_data = json.loads(msg.value().decode("utf-8"))
+            with self.metrics.processing_seconds.time():
+                self._process_transaction(tx_data)
+        except json.JSONDecodeError as e:
+            logger.error(f"Invalid JSON: {e}")
+            self.stats.errors += 1
+        except Exception as e:
+            logger.error(f"Processing error: {e}")
+            self.stats.errors += 1
+
     def _run_with_dashboard(self) -> None:
         """Run with real-time stats dashboard."""
         with Live(console=self.console, refresh_per_second=1) as live:
             while self._running:
-                # Update dashboard
                 live.update(self._create_stats_table())
-
-                # Poll for messages
-                msg = self._consumer.poll(timeout=0.1)
-
-                if msg is None:
-                    continue
-
-                if msg.error():
-                    if msg.error().code() == KafkaError._PARTITION_EOF:
-                        continue
-                    else:
-                        logger.error(f"Kafka error: {msg.error()}")
-                        self.stats.errors += 1
-                        continue
-
-                # Parse and process message
-                try:
-                    tx_data = json.loads(msg.value().decode("utf-8"))
-                    self._process_transaction(tx_data)
-                except json.JSONDecodeError as e:
-                    logger.error(f"Invalid JSON: {e}")
-                    self.stats.errors += 1
-                except Exception as e:
-                    logger.error(f"Processing error: {e}")
-                    self.stats.errors += 1
+                self._handle_next_message()
 
     def _run_without_dashboard(self) -> None:
         """Run without dashboard (log-based output)."""
-        last_log_time = time.time()
-
+        last_log_time, logged = time.time(), 0
         while self._running:
-            # Poll for messages
-            msg = self._consumer.poll(timeout=0.1)
-
-            if msg is None:
-                continue
-
-            if msg.error():
-                if msg.error().code() == KafkaError._PARTITION_EOF:
-                    continue
-                else:
-                    logger.error(f"Kafka error: {msg.error()}")
-                    self.stats.errors += 1
-                    continue
-
-            # Parse and process message
-            try:
-                tx_data = json.loads(msg.value().decode("utf-8"))
-                self._process_transaction(tx_data)
-
-                # Log stats periodically
-                if time.time() - last_log_time > 10:
-                    logger.info(
-                        f"Stats: {self.stats.transactions_processed} processed, "
-                        f"{self.stats.fraud_detected} fraud detected"
-                    )
-                    last_log_time = time.time()
-
-            except json.JSONDecodeError as e:
-                logger.error(f"Invalid JSON: {e}")
-                self.stats.errors += 1
-            except Exception as e:
-                logger.error(f"Processing error: {e}")
-                self.stats.errors += 1
+            self._handle_next_message()
+            processed = self.stats.transactions_processed
+            if processed != logged and time.time() - last_log_time > 10:
+                logger.info(
+                    f"Stats: {processed} processed, {self.stats.fraud_detected} fraud detected"
+                )
+                last_log_time, logged = time.time(), processed

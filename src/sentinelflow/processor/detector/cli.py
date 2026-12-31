@@ -67,6 +67,13 @@ def parse_args() -> argparse.Namespace:
         help="Enable verbose logging",
     )
 
+    parser.add_argument(
+        "--metrics-port",
+        type=int,
+        default=0,
+        help="Serve Prometheus metrics on this port, on every interface (0 = off)",
+    )
+
     return parser.parse_args()
 
 
@@ -94,4 +101,4 @@ def main() -> None:
         consumer_group=args.consumer_group,
     )
 
-    detector.start(show_dashboard=not args.no_dashboard)
+    detector.start(show_dashboard=not args.no_dashboard, metrics_port=args.metrics_port)

@@ -278,6 +278,9 @@ class RedisGeoClient:
             longitude: Longitude in degrees
             timestamp: Transaction timestamp (default: now)
             transaction_id: Associated transaction ID
+
+        Raises:
+            redis.RedisError: Redis did not answer; the detector counts it as an error.
         """
         if self._client is None:
             logger.warning("Redis not connected, skipping location update")
@@ -297,24 +300,20 @@ class RedisGeoClient:
 
         key = f"{self.LOCATION_PREFIX}{iban}"
 
-        try:
-            # Store as JSON with TTL
-            self._client.set(
-                key,
-                json.dumps(location.to_dict()),
-                ex=self._ttl_seconds,
-            )
+        # Store as JSON with TTL
+        self._client.set(
+            key,
+            json.dumps(location.to_dict()),
+            ex=self._ttl_seconds,
+        )
 
-            # Also store in Redis GEO set for proximity queries
-            self._client.geoadd(
-                self.GEO_KEY,
-                (longitude, latitude, iban),
-            )
+        # Also store in Redis GEO set for proximity queries
+        self._client.geoadd(
+            self.GEO_KEY,
+            (longitude, latitude, iban),
+        )
 
-            logger.debug(f"Location updated: {iban[:12]}... -> {city}")
-
-        except redis.RedisError as e:
-            logger.error(f"Failed to update location: {e}")
+        logger.debug(f"Location updated: {iban[:12]}... -> {city}")
 
     def get_last_location(self, iban: str) -> UserLocation | None:
         """
@@ -325,6 +324,9 @@ class RedisGeoClient:
 
         Returns:
             UserLocation or None if not found
+
+        Raises:
+            redis.RedisError: Redis did not answer. That is not "no location".
         """
         if self._client is None:
             logger.warning("Redis not connected")
@@ -332,14 +334,10 @@ class RedisGeoClient:
 
         key = f"{self.LOCATION_PREFIX}{iban}"
 
-        try:
-            data = self._client.get(key)
-            if data:
-                return UserLocation.from_dict(json.loads(data))
-            return None
-        except redis.RedisError as e:
-            logger.error(f"Failed to get location: {e}")
-            return None
+        data = self._client.get(key)
+        if data:
+            return UserLocation.from_dict(json.loads(data))
+        return None
 
     def check_impossible_travel(
         self,
