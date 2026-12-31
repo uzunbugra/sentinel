@@ -57,7 +57,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 # Copy configuration and scripts
 COPY config/ ./config/
-COPY scripts/seed_admin.py ./scripts/seed_admin.py
+COPY scripts/seed_admin.py scripts/acceptance_check.py ./scripts/
 
 # Create directories
 RUN mkdir -p /app/logs /app/models /app/data && \
