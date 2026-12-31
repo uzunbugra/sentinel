@@ -135,15 +135,19 @@ class DetectionChecksMixin:
                 max_speed_kmh=self.settings.fraud.max_travel_speed_kmh,
             )
 
-            # Update location for future checks
-            self._redis_client.update_user_location(
-                iban=sender_iban,
-                city=sender_city,
-                latitude=latitude,
-                longitude=longitude,
-                timestamp=timestamp,
-                transaction_id=tx_data.get("transaction_id"),
-            )
+            # Update location for future checks; a failure must not drop the alert.
+            try:
+                self._redis_client.update_user_location(
+                    iban=sender_iban,
+                    city=sender_city,
+                    latitude=latitude,
+                    longitude=longitude,
+                    timestamp=timestamp,
+                    transaction_id=tx_data.get("transaction_id"),
+                )
+            except Exception as e:
+                logger.error(f"Location not saved: {e}")
+                self.stats.errors += 1
 
             if is_impossible and details:
                 self.stats.impossible_travel += 1

@@ -7,6 +7,7 @@ import re
 import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 import redis
@@ -108,6 +109,35 @@ def test_redis_that_stops_answering_is_an_error(detector, monkeypatch) -> None:
         detector._redis_client = RedisGeoClient(host="127.0.0.1", port=1)
     detector._process_transaction({**TX, "sender_city": "Ankara"})
     assert _metrics(detector)["sentinelflow_detector_errors_total"] == 1
+
+
+@pytest.mark.parametrize("refused", ["set", "geoadd"])
+def test_alert_survives_a_location_that_cannot_be_saved(detector, monkeypatch, refused) -> None:
+    """The read worked and shows impossible travel; only the write after it fails."""
+    last = {
+        "iban": TX["sender_iban"],
+        "city": "Berlin",
+        "latitude": 52.52,
+        "longitude": 13.405,
+        "timestamp": "2026-12-01T09:50:00+00:00",
+        "transaction_id": "T-0",
+    }
+
+    def fail(*_, **__):
+        raise redis.ConnectionError("gone")
+
+    with monkeypatch.context() as at_startup:
+        at_startup.setattr(redis.Redis, "ping", lambda self: True)
+        detector._redis_client = RedisGeoClient(host="127.0.0.1", port=1)
+    answers = {"get": lambda _: json.dumps(last), "set": Mock(), "geoadd": Mock(), refused: fail}
+    detector._redis_client._client = SimpleNamespace(**answers)
+
+    alert = detector._check_impossible_travel({**TX, "sender_city": "Ankara"})
+
+    assert alert is not None and alert.evidence["from_city"] == "Berlin"
+    metrics = _metrics(detector)
+    assert metrics["sentinelflow_detector_alerts_total|impossible_travel"] == 1
+    assert metrics["sentinelflow_detector_errors_total"] == 1
 
 
 def test_missing_components_are_visible(detector) -> None:
