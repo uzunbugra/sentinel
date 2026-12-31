@@ -177,7 +177,7 @@ export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh }: Netwo
                         <div>
                             <p className="text-white font-medium">{selectedNode.label}</p>
                             <p className="text-xs text-zinc-500">
-                                {selectedNode.tx_count || 0} işlem • {(selectedNode.amount_total || 0).toLocaleString("tr-TR")} TRY
+                                {selectedNode.tx_count || 0} işlem • gönderilen toplam {(selectedNode.amount_total || 0).toLocaleString("tr-TR")}
                             </p>
                         </div>
                         {selectedNode.is_fraud && (
