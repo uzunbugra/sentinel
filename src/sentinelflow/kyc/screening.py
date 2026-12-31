@@ -19,14 +19,16 @@ In production, these would integrate with external providers like:
 
 from __future__ import annotations
 
+import hashlib
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
 from loguru import logger
+
+from sentinelflow.text import fold_text
 
 # Country names and ISO codes that mean the same country. The demo lists store
 # names ("Türkiye"), while transactions and the API use ISO codes ("TR").
@@ -43,10 +45,13 @@ _COUNTRY_ALIASES: dict[str, str] = {
 
 def _country_key(value: str) -> str:
     """Comparable form of a country name or code ("Türkiye", "TR" -> "TR")."""
-    folded = unicodedata.normalize("NFKD", value.strip().casefold())
-    plain = "".join(ch for ch in folded if not unicodedata.combining(ch))
-    plain = plain.replace("ı", "i")
+    plain = fold_text(value.strip())
     return _COUNTRY_ALIASES.get(plain, plain)
+
+
+def _match_id(prefix: str, name: str) -> str:
+    """The same id for a list entry in every process (``hash`` changes at each start)."""
+    return f"{prefix}-{hashlib.sha1(name.encode()).hexdigest()[:12].upper()}"
 
 
 def same_country(a: str, b: str) -> bool:
@@ -326,7 +331,7 @@ class PEPScreener:
 
                 matches.append(
                     ScreeningMatch(
-                        match_id=f"PEP-{hash(pep_name) % 100000:05d}",
+                        match_id=_match_id("PEP", pep_name),
                         matched_name=pep_name,
                         query_name=name,
                         match_type=match_type,
@@ -372,8 +377,8 @@ class PEPScreener:
 
     def _normalize_name(self, name: str) -> str:
         """Normalize name for comparison."""
-        # Remove special characters, lowercase
-        normalized = re.sub(r"[^\w\s]", "", name.lower())
+        # Remove special characters, case and Turkish letters
+        normalized = re.sub(r"[^\w\s]", "", fold_text(name))
         # Remove extra whitespace
         normalized = " ".join(normalized.split())
         return normalized
@@ -497,7 +502,7 @@ class SanctionsChecker:
 
                     matches.append(
                         ScreeningMatch(
-                            match_id=f"SAN-{hash(sanctioned_name) % 100000:05d}",
+                            match_id=_match_id("SAN", sanctioned_name),
                             matched_name=sanctioned_name,
                             query_name=name,
                             match_type=match_type,
@@ -537,7 +542,7 @@ class SanctionsChecker:
 
     def _normalize_name(self, name: str) -> str:
         """Normalize name for comparison."""
-        normalized = re.sub(r"[^\w\s]", "", name.lower())
+        normalized = re.sub(r"[^\w\s]", "", fold_text(name))
         normalized = " ".join(normalized.split())
         return normalized
 

@@ -18,6 +18,7 @@ from loguru import logger
 from sentinelflow.ml.features import FeatureInputError
 from sentinelflow.ml.serving import model_evidence, model_severity
 from sentinelflow.processor.redis_geo import get_city_coordinates
+from sentinelflow.text import fold_text
 
 from .types import BLACKLIST_KEYWORDS, FraudAlert, FraudType
 
@@ -104,7 +105,7 @@ class DetectionChecksMixin:
 
         try:
             sender_iban = tx_data.get("sender_iban", "")
-            sender_city = tx_data.get("sender_city", "")
+            sender_city = tx_data.get("sender_city") or ""
 
             # Get coordinates for the city
             coords = get_city_coordinates(sender_city)
@@ -191,7 +192,7 @@ class DetectionChecksMixin:
         Returns:
             FraudAlert if blacklist hit detected, None otherwise
         """
-        description = tx_data.get("description", "").lower()
+        description = fold_text(tx_data.get("description") or "")
 
         if not description:
             return None
