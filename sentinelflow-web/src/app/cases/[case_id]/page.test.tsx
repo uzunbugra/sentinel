@@ -69,7 +69,7 @@ describe("Vaka detayı", () => {
     await openPage()
     const summary = screen.getByRole("region", { name: "Transfer incelemesi" })
     expect(summary).toHaveTextContent("CASE-001")
-    expect(summary).toHaveTextContent("150.000 TRY")
+    expect(summary).toHaveTextContent("2.000 EUR + 150.000 TRY")
     expect(summary).toHaveTextContent("SLA İhlali")
     expect(summary).toHaveTextContent("16.10.2026 00:30")
     expect(summary).toHaveTextContent("13.10.2026 00:30")

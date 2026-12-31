@@ -69,6 +69,8 @@ Aynı duruma "geçiş" değişiklik sayılmaz (olay yazılmaz). Geçersiz geçi�
 - `alert_ids` en az 1 eleman; tekrar eden kimlikler tekilleştirilir.
 - Yanıt **`201 Created`** → tam `Case` nesnesi (mevcut `GET /cases/{id}` ile aynı şema;
   `alert_ids`, `alert_count`, `total_amount`, `max_severity`, `sla_due_at` … dolu gelir).
+- **Tutar:** ekranda `amounts_by_currency` gösterilir (`{"EUR": 200.0, "TRY": 1500.0}`);
+  `total_amount` para birimine bakmadan toplar. Aynı işlemin birden çok alarmı bir kez sayılır.
 - **SLA:** `sla_due_at = created_at + süre(priority)`; süreler `P1` 4 saat, `P2` 24 saat,
   `P3` 72 saat, `P4` 168 saat. Öncelik değişirse `created_at` üzerinden yeniden hesaplanır.
   `sla_breached`, vaka açıkken `now > sla_due_at` ise okuma anında `true` döner.
