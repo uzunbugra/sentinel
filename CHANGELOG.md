@@ -16,9 +16,6 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **SF-610 — acceptance test for v2.5.0.** `docs/SPRINT6_DEMO.md` lists the gates with the results of a local rehearsal, and `scripts/acceptance_check.py` tries the ones that are hard to try by hand (live stream without a token, simultaneous logins, login limit). The rehearsal showed that more than 10 people who sign in at the same moment behind one address need a higher `SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES`; the demo guide says so.
 
 ### Fixed
-- **The graph API invented data when Neo4j was missing or a query failed:** random accounts and random "critical" money rings, the rings without any mark. `/graph/data` and `/graph/rings` now answer 503 like `/graph/account`, and the web page says that Neo4j is not running.
-- **Different accounts of the same bank could appear as one node,** because the graph API cut account numbers to 12 characters. It returns the full number now.
-- **A slow graph query stopped the whole API** until it finished. Graph queries run in the thread pool now.
 - **Prometheus never read the API's metrics.** `/metrics` returned the text as one JSON string; it is plain text now. The alert rules were not mounted into the Prometheus container, so none was ever loaded. `HighErrorRate` compared errors per second with a limit meant per minute.
 - **A Redis outage looked like a quiet detector.** Failed location reads were logged and treated as "no earlier location"; they now count as detector errors, and so do transactions that could not be stored for the account history.
 - **People who sign in together are no longer refused.** A login held one of the 10 places of its address until its password was checked, so with 15 correct logins at the same moment 5 got `429` and "60 seconds". They now wait for the ones before them. Failed logins are limited as before, parallel ones too.
