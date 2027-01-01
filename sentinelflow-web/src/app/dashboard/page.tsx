@@ -186,36 +186,40 @@ function AlertRow({ a }: { a: AlertRowData }) {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.3 }}
-      className="grid grid-cols-[auto_1fr_auto] gap-3 items-center px-3 py-2.5 rounded-md hover:bg-signal/5 transition-colors border-b border-line/50"
     >
-      <div className="flex items-center gap-2 min-w-0">
-        <span
-          className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-          style={{ background: sev.color, boxShadow: `0 0 6px ${sev.color}` }}
-        />
-        <span className="text-[10px] font-mono text-muted tabular-nums">
-          {a.ts}
-        </span>
-      </div>
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span style={{ color: sev.color }} className="text-[11px] font-mono">
-            {a.id}
-          </span>
-          <span className="text-[10px] text-muted/70 font-mono">
-            {a.engine}
-          </span>
-        </div>
-        <div className="text-[11px] text-ink/80 truncate font-mono mt-0.5">
-          {a.detail}
-        </div>
-      </div>
-      <span
-        className="font-mono text-[12px] tabular-nums flex-shrink-0"
-        style={{ color: sev.color }}
+      <Link
+        href={`/alerts?alert=${encodeURIComponent(a.id)}`}
+        className="grid grid-cols-[auto_1fr_auto] gap-3 items-center px-3 py-2.5 rounded-md hover:bg-signal/5 transition-colors border-b border-line/50"
       >
-        {a.amount}
-      </span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+            style={{ background: sev.color, boxShadow: `0 0 6px ${sev.color}` }}
+          />
+          <span className="text-[10px] font-mono text-muted tabular-nums">
+            {a.ts}
+          </span>
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span style={{ color: sev.color }} className="text-[11px] font-mono">
+              {a.id}
+            </span>
+            <span className="text-[10px] text-muted/70 font-mono">
+              {a.engine}
+            </span>
+          </div>
+          <div className="text-[11px] text-ink/80 truncate font-mono mt-0.5">
+            {a.detail}
+          </div>
+        </div>
+        <span
+          className="font-mono text-[12px] tabular-nums flex-shrink-0"
+          style={{ color: sev.color }}
+        >
+          {a.amount}
+        </span>
+      </Link>
     </motion.div>
   )
 }
@@ -287,12 +291,12 @@ export default function DashboardPage() {
 
   const placeholder = "---"
   const txValue = backendUp
-    ? stats.transactions_processed.toLocaleString()
+    ? stats.transactions_processed.toLocaleString("tr-TR")
     : placeholder
-  const fraudValue = backendUp ? stats.fraud_detected.toLocaleString() : placeholder
+  const fraudValue = backendUp ? stats.fraud_detected.toLocaleString("tr-TR") : placeholder
   const alertsValue =
     backendUp && stats.alerts_created !== undefined
-      ? stats.alerts_created.toLocaleString()
+      ? stats.alerts_created.toLocaleString("tr-TR")
       : placeholder
   const uptimeValue = backendUp
     ? `${Math.floor(stats.uptime_seconds / 60)}m`

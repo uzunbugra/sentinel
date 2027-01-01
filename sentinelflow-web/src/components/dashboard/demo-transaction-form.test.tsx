@@ -56,6 +56,7 @@ describe("DemoTransactionForm", () => {
     expect(result).toHaveTextContent("Şüpheli: model alarm üretti.")
     expect(result).toHaveTextContent("0.9987")
     expect(result).toHaveTextContent("ALT-123")
+    expect(screen.getByRole("link", { name: "Alarmı aç" })).toHaveAttribute("href", "/alerts?alert=ALT-123")
   })
 
   it("switches preset and amount", async () => {
