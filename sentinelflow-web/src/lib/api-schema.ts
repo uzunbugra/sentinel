@@ -697,6 +697,25 @@ export const apiSchema = {
               "title": "Receiver Iban"
             },
             "description": "Filter by receiver IBAN"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A whole alert id, transaction id, or sender or receiver IBAN",
+              "title": "Search"
+            },
+            "description": "A whole alert id, transaction id, or sender or receiver IBAN"
           }
         ],
         "responses": {
