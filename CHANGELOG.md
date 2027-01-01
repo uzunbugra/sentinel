@@ -16,6 +16,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **#121 — cleanup of the transaction history.** `python -m sentinelflow.repository.purge_history` deletes the rows of `transactions_summary` that a restart no longer reads and that were stored at least 90 days ago (`--keep-days`, `--dry-run`). It runs next to the services and does not change the feature vectors. A weekly systemd timer is included but not enabled.
 - **SF-610 — acceptance test for v2.5.0.** `docs/SPRINT6_DEMO.md` lists the gates with the results of a local rehearsal, and `scripts/acceptance_check.py` tries the ones that are hard to try by hand (live stream without a token, simultaneous logins, login limit). The rehearsal showed that more than 10 people who sign in at the same moment behind one address need a higher `SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES`; the demo guide says so.
 
+### Changed
+- **The CI type check is blocking.** `mypy` reported 110 errors that nobody saw because the step could not fail. They are fixed; unused async methods of `AlertRepository` were removed.
+
 ### Fixed
 - **The graph API invented data when Neo4j was missing or a query failed:** random accounts and random "critical" money rings, the rings without any mark. `/graph/data` and `/graph/rings` now answer 503 like `/graph/account`, and the web page says that Neo4j is not running.
 - **Different accounts of the same bank could appear as one node,** because the graph API cut account numbers to 12 characters. It returns the full number now.

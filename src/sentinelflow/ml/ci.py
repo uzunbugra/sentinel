@@ -75,7 +75,7 @@ def synthetic_dataset(n_normal: int, seed: int = 7) -> pd.DataFrame:
             }
         )
 
-    def at(seconds: int) -> pd.Timestamp:
+    def at(seconds: int | np.integer) -> pd.Timestamp:
         return T0 + pd.Timedelta(seconds=int(seconds))
 
     for _ in range(n_normal):
