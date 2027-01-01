@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { UserRole } from "@/lib/auth"
-import type { Case, CaseUpdateRequest } from "@/lib/cases"
+import type { Case, CaseAssignee, CaseUpdateRequest } from "@/lib/cases"
 import { sampleCase, sampleEvents } from "@/test/case-fixtures"
 
 const mocks = vi.hoisted(() => ({ role: "analyst" as UserRole, id: "CASE-001" }))
 vi.mock("@/lib/auth", async (original) => ({ ...(await original()), apiRequest: vi.fn() }))
 vi.mock("next/navigation", () => ({ useParams: () => ({ case_id: mocks.id }) }))
 vi.mock("@/contexts/auth-context", () => ({
-  useAuth: () => ({ user: { role: mocks.role } }),
+  useAuth: () => ({ user: { role: mocks.role, username: "analyst1" } }),
 }))
 vi.mock("@/hooks/use-websocket", () => ({ useWebSocket: () => ({ isConnected: false }) }))
 vi.mock("@/components/layout/header", () => ({ Header: () => <header /> }))
@@ -21,6 +21,7 @@ const mockApi = vi.mocked(apiRequest)
 let currentCase: Case
 let patchError: ApiError | null
 let failedAlert: string | null
+let people: () => CaseAssignee[]
 
 beforeEach(() => {
   mocks.role = "analyst"
@@ -28,6 +29,10 @@ beforeEach(() => {
   currentCase = { ...sampleCase }
   patchError = null
   failedAlert = null
+  people = () => [
+    { username: "analyst1", full_name: "Ayşe Ak" },
+    { username: "analyst2", full_name: "Burak Boz" },
+  ]
   mockApi.mockReset()
   mockApi.mockImplementation(async (endpoint, options) => {
     if (options?.method === "PATCH") {
@@ -37,6 +42,7 @@ beforeEach(() => {
       return { ...currentCase, alert_ids: [...currentCase.alert_ids] }
     }
     if (endpoint.includes("/events?")) return sampleEvents
+    if (endpoint.endsWith("/assignees")) return people()
     if (endpoint.includes("/alerts/")) {
       const id = endpoint.split("/").pop()
       if (id === failedAlert) throw new ApiError(404, "Not found")
@@ -79,7 +85,7 @@ describe("Vaka detayı", () => {
     expect(within(alerts).queryByText("Alarm ALT-1")).toBeNull()
     const timeline = screen.getByRole("region", { name: "İşlem geçmişi" })
     expect(timeline).toHaveTextContent("analyst1")
-    expect(timeline).toHaveTextContent("new → investigating")
+    expect(timeline).toHaveTextContent("Yeni → İnceleniyor")
     expect(timeline).toHaveTextContent("13.10.2026 00:30")
     expect(screen.getByRole("link", { name: "Vaka listesine dön" })).toHaveAttribute("href", "/cases")
     expect(mockApi).toHaveBeenCalledWith("/api/v1/cases/CASE-001")
@@ -106,17 +112,23 @@ describe("Vaka detayı", () => {
     const alerts = screen.getByRole("region", { name: "Bağlı alarmlar" })
     expect(await within(alerts).findByText("ML Model")).toBeInTheDocument()
     expect(within(alerts).getByText("ALT-2")).toBeInTheDocument()
+    expect(within(alerts).getByText("Alarmın ayrıntıları yüklenemedi.")).toBeInTheDocument()
     expect(within(alerts).queryByText("İmkânsız Seyahat")).toBeNull()
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
-  it("en fazla 20 alarmı ister ve kalan sayıyı gösterir", async () => {
+  it("önce 20 alarmı ister, istenince yalnız kalanları yükler", async () => {
     currentCase.alert_ids = Array.from({ length: 23 }, (_, index) => `ALT-${index + 1}`)
     currentCase.alert_count = 23
-    await openPage()
-    expect(await screen.findByText("+3 alarm daha")).toBeInTheDocument()
-    expect(mockApi.mock.calls.filter(([endpoint]) => endpoint.includes("/alerts/"))).toHaveLength(20)
+    const user = await openPage()
+    const more = await screen.findByRole("button", { name: "Daha fazla göster (+3 alarm)" })
+    const requests = () => mockApi.mock.calls.filter(([endpoint]) => endpoint.includes("/alerts/"))
+    expect(requests()).toHaveLength(20)
     expect(mockApi).not.toHaveBeenCalledWith("/api/v1/alerts/ALT-21")
+    await user.click(more)
+    expect(await screen.findByText("ALT-23")).toBeInTheDocument()
+    expect(requests()).toHaveLength(23)
+    expect(screen.queryByRole("button", { name: /Daha fazla göster/ })).toBeNull()
   })
 
   it("alarmsız vakada boş durumu gösterir", async () => {
@@ -162,6 +174,26 @@ describe("Vaka detayı", () => {
 })
 
 describe("Vaka mutasyonları", () => {
+  it("atanacak kişileri adlarıyla listeler, kapatılmış hesabı korur", async () => {
+    currentCase.assigned_to = "ayrilan"
+    await openPage()
+    const select = screen.getByLabelText("Atanacak kişi")
+    await waitFor(() => expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Kişi seçin", "ayrilan", "Ayşe Ak (analyst1) – siz", "Burak Boz (analyst2)",
+    ]))
+    expect(select).toHaveValue("ayrilan")
+  })
+
+  it("kişi listesi alınamazsa tekrar denenebilir", async () => {
+    const found = people
+    people = () => { throw new ApiError(500, "x") }
+    const user = await openPage()
+    people = found
+    await user.click(await screen.findByRole("button", { name: "Tekrar dene" }))
+    expect(await screen.findByRole("option", { name: /Burak Boz/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Kişi listesi alınamadı/)).toBeNull()
+  })
+
   it.each([
     ["durum", { status: "investigating" }, "Durumu kaydet"],
     ["öncelik", { priority: "P1" }, "Önceliği kaydet"],
@@ -179,7 +211,7 @@ describe("Vaka mutasyonları", () => {
     if (kind === "durum") await user.selectOptions(screen.getByLabelText("Yeni durum"), "investigating")
     if (kind === "öncelik") await user.selectOptions(screen.getByLabelText("Yeni öncelik"), "P1")
     if (kind === "atama") {
-      await user.type(screen.getByLabelText("Kullanıcı adı"), "analyst2")
+      await user.selectOptions(screen.getByLabelText("Atanacak kişi"), "analyst2")
       await user.type(screen.getByLabelText("Takım (isteğe bağlı)"), "AML")
     }
     if (kind === "not") await user.type(screen.getByLabelText("Not"), "İnceleme notu")
@@ -258,7 +290,7 @@ describe("Vaka mutasyonları", () => {
   it("boş atama göndermez, takım boşken null veya tags göndermez", async () => {
     const user = await openPage()
     expect(screen.getByRole("button", { name: "Atamayı kaydet" })).toBeDisabled()
-    await user.type(screen.getByLabelText("Kullanıcı adı"), "analyst2")
+    await user.selectOptions(screen.getByLabelText("Atanacak kişi"), "analyst2")
     await user.click(screen.getByRole("button", { name: "Atamayı kaydet" }))
     const patchCall = mockApi.mock.calls.find(([, options]) => options?.method === "PATCH")
     expect(JSON.parse(patchCall?.[1]?.body as string) as CaseUpdateRequest)

@@ -33,13 +33,14 @@ def _stats() -> dict:
 def test_the_last_day_is_counted(monkeypatch) -> None:
     engine = make_engine()
     session = make_session(engine)
-    session.add_all([_payment(f"T{h}", timedelta(hours=h)) for h in (1, 23, 25)])
-    for name, age in (("NEW", timedelta(hours=2)), ("OLD", timedelta(days=3))):
+    session.add_all([_payment(f"T{h}", timedelta(hours=h)) for h in (-1, 1, 23, 25)])
+    ages = {"NEW": timedelta(hours=2), "OLD": timedelta(days=3), "FUTURE": timedelta(hours=-1)}
+    for name, age in ages.items():
         add_alert(session, name).detected_at = datetime.now(timezone.utc) - age
     session.commit()
     monkeypatch.setattr(deps, "get_db_session", lambda: iter([session]))
     stats = _stats()
-    assert (stats["transactions_24h"], stats["alerts_24h"], stats["alerts_created"]) == (2, 1, 2)
+    assert (stats["transactions_24h"], stats["alerts_24h"], stats["alerts_created"]) == (2, 1, 3)
     engine.dispose()
 
 

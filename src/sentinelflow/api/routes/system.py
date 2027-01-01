@@ -65,8 +65,11 @@ async def health_check() -> HealthResponse:
     )
 
 
-def _count_since(session: Session, column: InstrumentedAttribute[datetime], since: datetime) -> int:
-    query = select(func.count()).where(column >= since)
+def _count_last_day(
+    session: Session, column: InstrumentedAttribute[datetime], now: datetime
+) -> int:
+    # The time of a payment comes from its sender and can lie in the future.
+    query = select(func.count()).where(column.between(now - timedelta(hours=24), now))
     return session.execute(query).scalar() or 0
 
 
@@ -106,9 +109,9 @@ def system_stats() -> StatsResponse:
         cases_open = case_stats.get("open", 0)
         cases_resolved = case_stats.get("closed", 0)
 
-        since = datetime.now(timezone.utc) - timedelta(hours=24)
-        transactions_24h = _count_since(session, TransactionSummaryModel.timestamp, since)
-        alerts_24h = _count_since(session, AlertModel.detected_at, since)
+        now = datetime.now(timezone.utc)
+        transactions_24h = _count_last_day(session, TransactionSummaryModel.timestamp, now)
+        alerts_24h = _count_last_day(session, AlertModel.detected_at, now)
 
         session.close()
     except Exception as e:
