@@ -501,9 +501,9 @@ class CDDEngine:
     def get_statistics(self) -> dict[str, Any]:
         """Get CDD statistics."""
         total = len(self._active_cdds)
-        by_status = {}
-        by_level = {}
-        by_risk = {}
+        by_status: dict[str, int] = {}
+        by_level: dict[str, int] = {}
+        by_risk: dict[str, int] = {}
 
         for cdd in self._active_cdds.values():
             status = cdd.status.value

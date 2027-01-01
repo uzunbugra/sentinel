@@ -119,7 +119,10 @@ Bu ADR, ML-02…ML-09'un dayandığı kararları test seti açılmadan sabitler.
   - Tablo ortaktır: API ve detector birlikte çalışıyorsa (demo düzeni) çalışırken yalnız
     kendi beslediklerini, yeniden başlayınca ikisinin işlemlerini de görürler. Bire bir
     aynı vektör garantisi, tek besleme yolu kuralına uyan dağıtım içindir.
-  - Zaman mikrosaniye çözünürlüğünde saklanır. Eski satırlar silinmez; tablo büyür.
+  - Zaman mikrosaniye çözünürlüğünde saklanır.
+  - Bu pencerenin dışında kalan satırlar `python -m sentinelflow.repository.purge_history` ile
+    silinir (`deploy/README.md` §6.3). Yükleme ve temizlik aynı koşulu kullanır, bu yüzden temizlik
+    özellik vektörlerini değiştirmez. Kendiliğinden çalışmaz.
 - **Duplicate:** `transaction_id` daha önce görülmüşse işlem skorlanır ama geçmişe
   ikinci kez yazılmaz.
 - **Sırası bozuk olay:** hesabın son olayından eski bir işlem gelirse mevcut state ile
