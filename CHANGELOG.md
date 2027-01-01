@@ -16,6 +16,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **SF-610 — acceptance test for v2.5.0.** `docs/SPRINT6_DEMO.md` lists the gates with the results of a local rehearsal, and `scripts/acceptance_check.py` tries the ones that are hard to try by hand (live stream without a token, simultaneous logins, login limit). The rehearsal showed that more than 10 people who sign in at the same moment behind one address need a higher `SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES`; the demo guide says so.
 
 ### Fixed
+- **Ordinary company names raised keyword alerts.** Every "Anonim Şirketi" (joint-stock company) matched the keyword "anonim" and "gizlilik sözleşmesi" matched "gizli". They no longer do, and "acil" is not found inside names such as "Hacılar".
 - **Turkish capitals passed the text rules.** "KRİPTO", "GİZLİ" or "ACİL" in a description raised no `blacklist_keyword` alert, "İSTANBUL" was an unknown city for the travel check, and PEP and sanctions screening did not find "AHMET POLİTİKACI" for the listed "Ahmet Politikacı". Text is now compared without case and Turkish letters (`sentinelflow/text.py`), also in the customer risk score and the chat assistant.
 - **A transaction with `description: null` lost the alerts of the other detector engines.** It is checked like an empty description now.
 - **Screening match ids changed at every start.** `match_id` is now derived from the list entry (`PEP-` or `SAN-` and 12 characters).

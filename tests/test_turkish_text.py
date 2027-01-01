@@ -45,6 +45,10 @@ def detector(tmp_path, monkeypatch) -> FraudDetectorService:
         ("ACİL", "acil"),
         ("KRIPTO", "kripto"),
         ("kripto", "kripto"),
+        ("ACIL", "acil"),
+        ("acilen gönder", "acil"),
+        ("canlıbahis", "bahis"),
+        ("Anonim hesap, ABC Anonim Şirketi", "anonim"),
     ],
 )
 def test_blacklist_finds_capitals(detector, description: str, keyword: str) -> None:
@@ -53,7 +57,22 @@ def test_blacklist_finds_capitals(detector, description: str, keyword: str) -> N
     assert alert.evidence["original_description"] == description
 
 
-@pytest.mark.parametrize("description", ["Hesap açılış ücreti", "AÇILIŞ", "Dükkan açıldı"])
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Hesap açılış ücreti",
+        "AÇILIŞ",
+        "Dükkan açıldı",
+        "Hacılar belediyesi",
+        "HACILAR",
+        "Acılı lahmacun",
+        "ABC Anonim Şirketi",
+        "ABC ANONİM ŞİRKETİ",
+        "ABC Anonim Sirketi",
+        "Türk Hava Yolları Anonim Ortaklığı",
+        "Gizlilik sözleşmesi",
+    ],
+)
 def test_blacklist_does_not_confuse_similar_words(detector, description: str) -> None:
     assert detector._check_blacklist_keywords({"description": description}) is None
 
