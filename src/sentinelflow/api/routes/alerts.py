@@ -40,6 +40,11 @@ def list_alerts(
     end_date: datetime | None = Query(None, description="Filter by end date"),
     sender_iban: str | None = Query(None, description="Filter by sender IBAN"),
     receiver_iban: str | None = Query(None, description="Filter by receiver IBAN"),
+    search: str | None = Query(
+        None,
+        max_length=100,
+        description="A whole alert id, transaction id, or sender or receiver IBAN",
+    ),
     session=Depends(get_db_session),
     _user: User = Depends(require_viewer),
 ):
@@ -58,6 +63,7 @@ def list_alerts(
         end_date=end_date,
         sender_iban=sender_iban,
         receiver_iban=receiver_iban,
+        search=search,
     )
 
     return AlertListResponse(
