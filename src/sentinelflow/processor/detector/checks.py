@@ -17,11 +17,11 @@ from typing import Any, cast
 
 from loguru import logger
 
+from sentinelflow.geo import get_city_coordinates
 from sentinelflow.ml.features import FeatureInputError
 from sentinelflow.ml.serving import model_evidence, model_severity
 from sentinelflow.ml.serving.scorer import parse_iso_timestamp
 from sentinelflow.processor.graph_engine import TransactionData
-from sentinelflow.processor.redis_geo import get_city_coordinates
 from sentinelflow.text import fold_case
 
 from .base import DetectorBase
@@ -180,6 +180,7 @@ class DetectionChecksMixin(DetectorBase):
                 new_latitude=latitude,
                 new_longitude=longitude,
                 new_timestamp=timestamp,
+                min_distance_km=self.settings.fraud.min_travel_distance_km,
                 max_speed_kmh=self.settings.fraud.max_travel_speed_kmh,
                 transaction_id=tx_data.get("transaction_id"),
             )

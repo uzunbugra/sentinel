@@ -167,13 +167,20 @@ export async function login(username: string, password: string): Promise<User> {
       username,
       password,
     }),
+  }).catch(() => {
+    throw new Error("Sunucuya ulaşılamıyor. Bağlantınızı kontrol edin.")
   })
 
   if (res.status === 429) throw await errorFromResponse(res)
-  if (!res.ok) {
-    const error = await res.json().catch(() => ({ detail: "Login failed" }))
-    throw new Error(error.detail || "Login failed")
+  if (res.status === 401) {
+    const { detail } = await res.json().catch(() => ({ detail: "" }))
+    throw new Error(
+      String(detail).startsWith("Account is")
+        ? "Hesabınız kapalı. Yöneticinize başvurun."
+        : "Kullanıcı adı veya parola yanlış."
+    )
   }
+  if (!res.ok) throw new Error("Giriş yapılamadı. Biraz sonra tekrar deneyin.")
 
   const tokens: AuthTokens = await res.json()
   setTokens(tokens)
@@ -221,6 +228,13 @@ export async function fetchCurrentUser(): Promise<User> {
 // must share one refresh request instead of racing with the same token.
 let refreshInFlight: Promise<string | null> | null = null
 
+// The tabs of a browser share the tokens, and their access token expires for all of them
+// at the same moment. The lock lets one tab refresh; the others then use its tokens.
+async function oneTabAtATime<T>(run: () => Promise<T>): Promise<T> {
+  // Only browsers on https or localhost have locks.
+  return navigator.locks ? await navigator.locks.request("sentinelflow-refresh", run) : run()
+}
+
 /**
  * Exchange the refresh token for a new token pair; resolves to the access token.
  * Resolves to null (and clears tokens) when the backend rejects the refresh
@@ -229,8 +243,9 @@ let refreshInFlight: Promise<string | null> | null = null
  */
 export function refreshTokens(): Promise<string | null> {
   if (!refreshInFlight) {
-    refreshInFlight = doRefresh()
-      // Read from the storage: someone can have signed in meanwhile.
+    const refreshToken = getRefreshToken()
+    refreshInFlight = oneTabAtATime(() => doRefresh(refreshToken))
+      // Read from the storage: another tab can have refreshed, or someone signed in.
       .then(() => (getRefreshToken() ? getToken() : null))
       .finally(() => {
         refreshInFlight = null
@@ -239,9 +254,8 @@ export function refreshTokens(): Promise<string | null> {
   return refreshInFlight
 }
 
-async function doRefresh(): Promise<void> {
-  const refreshToken = getRefreshToken()
-  if (!refreshToken) return
+async function doRefresh(refreshToken: string | null): Promise<void> {
+  if (!refreshToken || getRefreshToken() !== refreshToken) return // another tab was first
 
   let res: Response
   try {

@@ -61,6 +61,31 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe("refresh with several tabs", () => {
+  it("uses the tokens of the tab that refreshed first", async () => {
+    const calls = mockFetch(() => json(200, tokens(3)))
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: async (_name: string, run: () => Promise<unknown>) => {
+          setTokens(tokens(2)) // the other tab had the lock until now
+          return run()
+        },
+      },
+    })
+    expect(await refreshTokens()).toBe("access-2")
+    expect(calls).toHaveLength(0)
+  })
+
+  it("does not sign out when another tab used the refresh token first", async () => {
+    mockFetch(() => {
+      setTokens(tokens(2))
+      return json(401, { detail: "Invalid refresh token" })
+    })
+    expect(await refreshTokens()).toBe("access-2")
+    expect(getRefreshToken()).toBe("refresh-2")
+  })
+})
+
 describe("fetchWithAuth", () => {
   it("sends the stored access token", async () => {
     const calls = mockFetch(() => json(200, { ok: true }))
@@ -235,6 +260,20 @@ describe("login", () => {
     mockFetch(() => json(429, { detail: { code: "rate_limited", retry_after: 42 } }))
 
     await expect(login("analyst", "wrong")).rejects.toThrow("42 saniye sonra")
+  })
+
+  it.each([
+    [401, "Invalid username or password", "Kullanıcı adı veya parola yanlış."],
+    [401, "Account is inactive", "Hesabınız kapalı. Yöneticinize başvurun."],
+    [500, "boom", "Giriş yapılamadı. Biraz sonra tekrar deneyin."],
+  ])("explains a %i answer (%s) in Turkish", async (status, detail, message) => {
+    mockFetch(() => json(status, { detail }))
+    await expect(login("analyst", "x")).rejects.toThrow(message)
+  })
+
+  it("says that the server does not answer", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch") }))
+    await expect(login("analyst", "x")).rejects.toThrow("Sunucuya ulaşılamıyor.")
   })
 })
 

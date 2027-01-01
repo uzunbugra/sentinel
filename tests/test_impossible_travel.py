@@ -77,6 +77,26 @@ def test_six_hours_to_berlin_is_possible(detector, first, second):
     assert _alerts(detector, ("Ankara", first), ("Berlin", second)) == [False, False]
 
 
+def test_neighbouring_provinces_are_not_impossible(detector):
+    """Somebody at the border of Kocaeli and İstanbul is in both within minutes."""
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    steps = [("Kocaeli", now), ("İstanbul", now + timedelta(minutes=3))]
+    assert _alerts(detector, *steps) == [False, False]
+
+
+def test_every_neighbour_counts_without_a_minimum_distance(detector, monkeypatch):
+    monkeypatch.setattr(detector.settings.fraud, "min_travel_distance_km", 0)
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    steps = [("Kocaeli", now), ("İstanbul", now + timedelta(minutes=3))]
+    assert _alerts(detector, *steps) == [False, True]
+
+
+def test_a_province_in_the_east_is_checked(detector):
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    steps = [("Van", now), ("İzmir", now + timedelta(minutes=30))]
+    assert _alerts(detector, *steps) == [False, True]
+
+
 def test_a_repeated_old_transaction_does_not_replace_the_newer_location(detector):
     old = ("Ankara", "2026-12-01T06:00:00+00:00")
     new = ("Berlin", "2026-12-01T12:00:00+00:00")

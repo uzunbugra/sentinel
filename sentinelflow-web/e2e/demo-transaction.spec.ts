@@ -1,5 +1,5 @@
 import { test } from "@playwright/test"
-import { expect, login } from "./fixtures"
+import { expect, login, test as alertTest } from "./fixtures"
 
 // Scenario 5 (SF-523): the dashboard's demo transaction form against the real
 // API. The e2e API runs without a model, so the transaction is recorded but
@@ -46,12 +46,22 @@ test("a fraud result names the alert and links to the alert list", async ({ page
   const form = page.getByRole("region", { name: "Demo işlem gönder" })
   await form.getByRole("button", { name: "Gönder" }).click()
   await expect(form.getByTestId("demo-result")).toContainText("ALT-E2E-DEMO")
-  await form.getByRole("link", { name: "Alarmlara git" }).click()
-  await expect(page).toHaveURL(/\/alerts$/)
+  await form.getByRole("link", { name: "Alarmı aç" }).click()
+  await expect(page).toHaveURL(/\/alerts\?alert=ALT-E2E-DEMO$/)
+  // The routed alert is not in the database.
+  await expect(page.getByText("ALT-E2E-DEMO numaralı alarm bulunamadı.")).toBeVisible()
 })
 
 test("viewer does not see the demo transaction form", async ({ page }) => {
   await login(page, "viewer")
   await expect(page.getByRole("region", { name: "aktif model" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Demo işlem gönder" })).toHaveCount(0)
+})
+
+alertTest("an alert of the dashboard opens with its details", async ({ page, alert }) => {
+  await login(page, "viewer")
+  await page.getByRole("link", { name: new RegExp(alert.alertId) }).click()
+  await expect(page).toHaveURL(new RegExp(`/alerts\\?alert=${alert.alertId}$`))
+  await expect(page.getByRole("heading", { name: "Alarm Detayı" })).toBeVisible()
+  await expect(page.getByText(alert.alertId, { exact: true })).toBeVisible()
 })

@@ -232,6 +232,38 @@ class TestGraphEngine:
         )
         assert rows == [{"amount": 0.0}]
 
+    def test_a_payment_without_names_keeps_the_known_ones(self, engine, pay):
+        pay("A", "B")
+        nameless = dict.fromkeys(
+            ("sender_name", "sender_city", "receiver_name", "receiver_city"), None
+        )
+        pay("A", "B", **nameless)
+        pay("B", "C", **nameless)
+        rows = engine.query(
+            "MATCH (u:User) WHERE u.iban IN $ibans RETURN u.name AS name, u.city AS city "
+            "ORDER BY u.iban",
+            {"ibans": list(pay.ibans.values())},
+        )
+        assert rows == [
+            {"name": "ITest Sender", "city": "Istanbul"},
+            {"name": "ITest Receiver", "city": "Ankara"},
+            {"name": "Unknown", "city": "Unknown"},
+        ]
+
+    def test_schema_fits_the_community_edition(self, engine):
+        """Payments are found by their time, and no start logs a refused constraint."""
+        from loguru import logger
+
+        warnings: list[str] = []
+        sink = logger.add(warnings.append, level="WARNING")
+        try:
+            engine.setup_constraints()
+        finally:
+            logger.remove(sink)
+        assert warnings == []
+        names = {row["name"] for row in engine.query("SHOW INDEXES YIELD name")}
+        assert {"user_iban_unique", "sent_timestamp_index"} <= names
+
     def test_linear_flow_has_no_ring(self, engine):
         ibans = [f"TR{uuid4().hex[:24].upper()}" for _ in range(3)]
         base_time = datetime.now(timezone.utc)
