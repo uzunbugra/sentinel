@@ -83,10 +83,15 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **The dashboard showed 0 transactions while the detector worked,** because it read the counters of the API process. It counts the payments and alerts of the last 24 hours now (`transactions_24h`, `alerts_24h` in `GET /system/stats`), and its texts have their Turkish letters.
 - **The first paragraph of the landing page was invisible** on screens wider than 640 pixels.
 - **The history of a case was partly in English.**
+- **The generator reported success without Kafka.** It now says how many payments were not delivered and ends with exit code 1.
+- **A failed restore could leave the server without its database.** `pg_restore.sh --replace` restores into a second database and swaps the two when it is complete. It refuses while the detector still writes.
+- **The API scored an account as new when its payments had come through Kafka,** until it restarted. Before each score it loads what the detector stored about the two accounts.
+- **The Neo4j schema file described a model that is not in use.** It creates the constraint and indexes of the real one now and removes the old ones. Compose no longer downloads the APOC and GDS plugins, which no query called; the volume `sentinelflow-neo4j-plugins` can be deleted.
 
 ### Removed
 - **SF-609 — the unused `mlops/` package.** Nothing in the application imported it (about 4,000 lines); only its own tests did. Its last version is in the `v2.4.0` tag. The model in use is described by its artifact and `docs/ml/README.md`.
 - **Account lock after 5 failed logins.** It never took effect: the login route rolled its counter back. A working lock would let anyone who knows a username shut that account, so failed logins are limited per client address instead (SF-606). The columns `failed_login_attempts` and `locked_until` stay, unused; no migration is needed.
+- **Unused panel code and scripts:** the Streamlit panel's `components.py` and `i18n.py`, `run_demo.py`, `test_graph_engine.py`, `analyze_coverage.py` and the `faker` dependency. `sentinelflow-generate` makes the demo data.
 
 ### Security
 - **A user's expired sessions are deleted at the next sign-in.** Their rows kept the IP address and browser of every old session.
