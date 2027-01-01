@@ -5,6 +5,7 @@ import Link from "next/link"
 import { LinkCaseDialog } from "@/components/alerts/link-case-dialog"
 import { ModelEvaluation } from "@/components/alerts/model-evaluation"
 import { keyboardFocusWithin } from "@/components/ui/keyboard-focus"
+import { AccountIban } from "@/components/alerts/account-iban"
 import { Header } from "@/components/layout/header"
 import { CsvButton } from "@/components/ui/csv-button"
 import { useWebSocket } from "@/hooks/use-websocket"
@@ -61,6 +62,7 @@ interface AlertsResponse {
   alerts: Alert[]
 }
 
+import { LinkedAlert } from "@/components/alerts/linked-alert"
 import { config } from "@/lib/config"
 
 const severityColors: Record<string, string> = {
@@ -276,7 +278,7 @@ export default function AlertsPage() {
                   className="w-52 lg:w-36 xl:w-64 bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
                 />
               </form>
-              
+
               {/* Severity filter */}
               <select
                 aria-label="Seviye filtresi"
@@ -480,7 +482,7 @@ export default function AlertsPage() {
                       <dt className="text-xs text-zinc-500 block">Gönderen</dt>
                       <dd>
                         <p className="text-sm text-white">{selectedAlert.sender_name}</p>
-                        <p className="text-xs text-zinc-500 font-mono">{selectedAlert.sender_iban}</p>
+                        <AccountIban iban={selectedAlert.sender_iban} />
                         {selectedAlert.sender_city && (
                           <p className="text-xs text-zinc-500 flex items-center gap-1 mt-1">
                             <MapPin className="h-3 w-3" />
@@ -494,7 +496,7 @@ export default function AlertsPage() {
                       <dt className="text-xs text-zinc-500 block">Alıcı</dt>
                       <dd>
                         <p className="text-sm text-white">{selectedAlert.receiver_name}</p>
-                        <p className="text-xs text-zinc-500 font-mono">{selectedAlert.receiver_iban}</p>
+                        <AccountIban iban={selectedAlert.receiver_iban} />
                         {selectedAlert.receiver_city && (
                           <p className="text-xs text-zinc-500 flex items-center gap-1 mt-1">
                             <MapPin className="h-3 w-3" />
@@ -566,10 +568,12 @@ export default function AlertsPage() {
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col items-center justify-center h-full text-zinc-500">
-                  <Eye className="h-12 w-12 mb-3 opacity-50" />
-                  <p>Detay görmek için alarm seçin</p>
-                </div>
+                <LinkedAlert onLoaded={setSelectedAlert}>
+                  <div className="flex flex-col items-center justify-center h-full text-zinc-500">
+                    <Eye className="h-12 w-12 mb-3 opacity-50" />
+                    <p>Detay görmek için alarm seçin</p>
+                  </div>
+                </LinkedAlert>
               )}
             </div>
           </div>

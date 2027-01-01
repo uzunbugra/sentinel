@@ -299,6 +299,8 @@ WRITE_CALLS = [
     ("post", f"{BASE}/{{case_id}}/alerts", {"json": {"alert_id": "A2"}}),
     ("post", f"{BASE}/{{case_id}}/add-alert/A2", {}),
     ("post", f"{BASE}/{{case_id}}/assign", {"params": {"assigned_to": "analyst1"}}),
+    # A read, but only for those who assign cases.
+    ("get", f"{BASE}/assignees", {}),
 ]
 READ_CALLS = [
     ("get", BASE, {}),

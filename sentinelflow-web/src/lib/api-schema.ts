@@ -1201,6 +1201,37 @@ export const apiSchema = {
         ]
       }
     },
+    "/api/v1/cases/assignees": {
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "Users that a case can be assigned to",
+        "description": "Active analysts and admins, by name.",
+        "operationId": "list_assignees_api_v1_cases_assignees_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CaseAssignee"
+                  },
+                  "type": "array",
+                  "title": "Response List Assignees Api V1 Cases Assignees Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/cases/{case_id}": {
       "get": {
         "tags": [
@@ -1380,14 +1411,7 @@ export const apiSchema = {
             "description": "Case or alert not found"
           },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "Validation error or business rule violation"
           }
         }
       }
@@ -2219,15 +2243,20 @@ export const apiSchema = {
         "summary": "Submit a transaction for fraud analysis",
         "description": "Analyze a transaction for fraud.",
         "operationId": "submit_transaction_api_v1_transactions_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/TransactionCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -2260,12 +2289,69 @@ export const apiSchema = {
               }
             }
           }
-        },
+        }
+      },
+      "get": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "Payments of an account",
+        "description": "The latest payments that the account sent or received, as far as they are still stored.",
+        "operationId": "list_account_payments_api_v1_transactions_get",
         "security": [
           {
             "HTTPBearer": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "iban",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 34,
+              "description": "Sender or receiver",
+              "title": "Iban"
+            },
+            "description": "Sender or receiver"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountPayments"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/system/health": {
@@ -2357,6 +2443,29 @@ export const apiSchema = {
   },
   "components": {
     "schemas": {
+      "AccountPayments": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Payment"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "description": "The account has older payments than these"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "has_more"
+        ],
+        "title": "AccountPayments",
+        "description": "The latest payments of an account, newest first."
+      },
       "ActiveModel": {
         "properties": {
           "model_version": {
@@ -3006,6 +3115,25 @@ export const apiSchema = {
         ],
         "title": "CaseAlertLink",
         "description": "Request body for linking an existing alert to a case."
+      },
+      "CaseAssignee": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "full_name"
+        ],
+        "title": "CaseAssignee",
+        "description": "A user that a case can be assigned to."
       },
       "CaseCreate": {
         "properties": {
@@ -4197,6 +4325,74 @@ export const apiSchema = {
         ],
         "title": "PasswordResetRequest",
         "description": "New password set by an admin."
+      },
+      "Payment": {
+        "properties": {
+          "transaction_id": {
+            "type": "string",
+            "title": "Transaction Id"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "sender_iban": {
+            "type": "string",
+            "title": "Sender Iban"
+          },
+          "sender_name": {
+            "type": "string",
+            "title": "Sender Name"
+          },
+          "receiver_iban": {
+            "type": "string",
+            "title": "Receiver Iban"
+          },
+          "receiver_name": {
+            "type": "string",
+            "title": "Receiver Name"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "fraud_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraud Score",
+            "description": "Fraud model score; null when no model scored the payment"
+          },
+          "is_fraud": {
+            "type": "boolean",
+            "title": "Is Fraud"
+          }
+        },
+        "type": "object",
+        "required": [
+          "transaction_id",
+          "timestamp",
+          "sender_iban",
+          "sender_name",
+          "receiver_iban",
+          "receiver_name",
+          "amount",
+          "currency",
+          "fraud_score",
+          "is_fraud"
+        ],
+        "title": "Payment",
+        "description": "One stored payment and the decision of the fraud model."
       },
       "RefreshRequest": {
         "properties": {

@@ -23,6 +23,9 @@ from sqlalchemy.orm import Session
 from sentinelflow.contracts import Alert, AlertCreate, FraudType, Severity
 from sentinelflow.database.models import AlertModel
 
+# Any constant: the first half of the key of the advisory locks below.
+_ALERT_LOCK = 1300
+
 
 def generate_alert_id() -> str:
     """Generate unique alert ID."""
@@ -293,13 +296,25 @@ class AlertRepository:
     def _check_duplicate_sync(
         self, transaction_id: str, fraud_type: FraudType | str
     ) -> AlertModel | None:
-        """Check for duplicate alert (sync)."""
+        """The alert that the transaction has already, if any (sync).
+
+        The API and the detector can get the same transaction at the same time. The
+        second one waits here until the first has committed its alert.
+        """
         ft = fraud_type.value if isinstance(fraud_type, FraudType) else fraud_type
-        stmt = select(AlertModel).where(
-            and_(
-                AlertModel.transaction_id == transaction_id,
-                AlertModel.fraud_type == ft,
+        if self._session.get_bind().dialect.name == "postgresql":
+            key = func.hashtext(f"{transaction_id}|{ft}")
+            self._session.execute(select(func.pg_advisory_xact_lock(_ALERT_LOCK, key)))
+        stmt = (
+            select(AlertModel)
+            .where(
+                and_(
+                    AlertModel.transaction_id == transaction_id,
+                    AlertModel.fraud_type == ft,
+                )
             )
+            # Older versions could store two.
+            .order_by(AlertModel.detected_at, AlertModel.alert_id)
+            .limit(1)
         )
-        result = self._session.execute(stmt)
-        return result.scalar_one_or_none()
+        return self._session.execute(stmt).scalar_one_or_none()

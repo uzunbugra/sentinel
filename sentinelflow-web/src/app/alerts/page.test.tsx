@@ -7,8 +7,10 @@ const mocks = vi.hoisted(() => ({
   user: null as User | null,
   wsAlerts: [] as Record<string, unknown>[],
   isConnected: false,
+  query: "",
 }))
 vi.mock("@/lib/auth", async (orig) => ({ ...(await orig()), apiRequest: vi.fn() }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.query) }))
 vi.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({
     user: mocks.user,
@@ -92,6 +94,7 @@ beforeEach(() => {
   mocks.user = null
   mocks.wsAlerts = []
   mocks.isConnected = false
+  mocks.query = ""
   mockApi.mockReset()
 })
 
@@ -244,6 +247,27 @@ describe("Alarmdan vaka akışı", () => {
 })
 
 describe("Alarmlar sayfası", () => {
+  it("adresteki alarm listede olmasa da açılır", async () => {
+    mocks.query = "alert=ALERT-OLD"
+    const old = { ...sampleAlert, alert_id: "ALERT-OLD", sender_name: "Eski Gönderen" }
+    mockApi.mockImplementation(async (url) => url.endsWith("/alerts/ALERT-OLD") ? old : listResponse)
+    render(<AlertsPage />)
+    expect(await screen.findByText("Eski Gönderen")).toBeInTheDocument()
+    expect(screen.getByText("Ali Yılmaz → Ayşe Demir")).toBeInTheDocument()
+  })
+
+  it("adresteki alarm yoksa bunu söyler; listeden başka alarm seçilebilir", async () => {
+    mocks.query = "alert=ALERT-YOK"
+    mockApi.mockImplementation(async (url) => {
+      if (url.endsWith("/alerts/ALERT-YOK")) throw new ApiError(404, "Alert ALERT-YOK not found")
+      return listResponse
+    })
+    render(<AlertsPage />)
+    expect(await screen.findByText("ALERT-YOK numaralı alarm bulunamadı.")).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByText("Ali Yılmaz → Ayşe Demir"))
+    expect(screen.getByRole("heading", { name: "Alarm Detayı" })).toBeInTheDocument()
+  })
+
   it("adlandırılmış filtrelerden Tab ve Enter ile alarm detayına ulaşılır", async () => {
     mockApi.mockResolvedValue(listResponse)
     render(<AlertsPage />)
@@ -418,6 +442,17 @@ describe("Alarmlar sayfası", () => {
     expect(await screen.findByText("Alarm Detayı")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Reddet (False Positive)" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Vaka Oluştur" })).toBeNull()
+  })
+
+  it("alarmdaki hesaplardan ağ grafiğine gidilir; IBAN olmayan değere bağlantı verilmez", async () => {
+    mocks.user = viewer
+    mockApi.mockResolvedValue({ ...listResponse, alerts: [{ ...sampleAlert, receiver_iban: "8000A1" }] })
+    render(<AlertsPage />)
+    await userEvent.setup().click(await screen.findByText("Ali Yılmaz → Ayşe Demir"))
+    const links = screen.getAllByRole("link", { name: /ağ grafiğinde aç/ })
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAttribute("href", `/graph?iban=${sampleAlert.sender_iban}`)
+    expect(screen.getByText("8000A1")).toBeInTheDocument()
   })
 
   it("analyst alarmı reddettiğinde satır güncellenir", async () => {
