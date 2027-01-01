@@ -187,6 +187,42 @@ class TestGraphEngine:
         listed = {ring["ring_id"]: ring for ring in engine.detect_all_rings(limit=5)}
         assert listed[alert["ring_id"]]["path"] == [pay.ibans[name] for name in "ACBA"]
 
+    def test_ring_list_covers_the_given_time(self, engine, pay):
+        two_days_ago = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+        for sender, receiver in ("AB", "BC", "CA"):
+            pay(sender, receiver, amount=1e13, timestamp=two_days_ago)
+        path = [pay.ibans[name] for name in "ABCA"]
+        listed = [
+            path in [ring["path"] for ring in engine.detect_all_rings(time_window_hours=hours)]
+            for hours in (24, 72)
+        ]
+        assert listed == [False, True]
+
+    def test_a_long_search_is_stopped(self, engine, pay, monkeypatch):
+        """Six accounts that paid each other 15 times have far too many paths to follow."""
+        from sentinelflow.processor.graph_engine import engine as module
+
+        monkeypatch.setattr(module, "QUERY_TIMEOUT_SECONDS", 0.5)
+        monkeypatch.setattr(module, "RING_CHECK_TIMEOUT_SECONDS", 0.5)
+        names = "ABCDEF"
+        for name in names:
+            pay(name, name)  # names the account
+        engine.query(
+            """
+            MATCH (a:User), (b:User) WHERE a.iban IN $ibans AND b.iban IN $ibans AND a <> b
+            UNWIND range(1, 15) AS i
+            CREATE (a)-[:SENT {transaction_id: 'ITEST-' + i, amount: 1.0, timestamp: datetime()}]->(b)
+            """,
+            {"ibans": [pay.ibans[name] for name in names]},
+        )
+        for search in (
+            lambda: engine.detect_all_rings(max_hops=6),
+            lambda: engine.detect_fraud_rings(pay.ibans["A"], max_hops=6),
+        ):
+            with pytest.raises(Exception) as stopped:
+                search()
+            assert module.is_query_timeout(stopped.value)
+
     def test_resent_transaction_is_stored_once(self, engine, pay):
         for _ in range(2):
             pay("A", "B", transaction_id="ITEST-RESENT", sender_name=None, amount=None)

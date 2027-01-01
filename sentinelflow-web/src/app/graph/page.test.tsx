@@ -73,6 +73,16 @@ describe("GraphPage", () => {
     expect(screen.getByLabelText("IBAN")).toHaveValue(RING_B)
   })
 
+  it("shows the graph when the ring search took too long", async () => {
+    mockApi
+      .mockResolvedValueOnce(realGraph)
+      .mockRejectedValueOnce(new ApiError(504, "Graph query took too long"))
+    render(<GraphPage />)
+    expect(await screen.findByTestId("network-graph")).toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent("zamanında bitmedi")
+    expect(screen.queryByText("Döngüsel transfer bulunmadı.")).not.toBeInTheDocument()
+  })
+
   it("shows empty states when there is no traffic", async () => {
     mockApi.mockResolvedValueOnce({ nodes: [], links: [] }).mockResolvedValueOnce([])
     render(<GraphPage />)

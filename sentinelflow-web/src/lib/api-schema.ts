@@ -1717,7 +1717,7 @@ export const apiSchema = {
           "Graph"
         ],
         "summary": "Get Fraud Rings",
-        "description": "Get detected fraud rings (circular transaction patterns).",
+        "description": "Get fraud rings (circular transaction patterns) of the last ``hours``.\n\nThe defaults are those of the detector. 504 when the search takes too long.",
         "operationId": "get_fraud_rings_api_v1_graph_rings_get",
         "security": [
           {
@@ -1745,8 +1745,20 @@ export const apiSchema = {
               "type": "integer",
               "maximum": 10,
               "minimum": 3,
-              "default": 6,
+              "default": 5,
               "title": "Max Depth"
+            }
+          },
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 8760,
+              "minimum": 1,
+              "default": 168,
+              "title": "Hours"
             }
           },
           {
