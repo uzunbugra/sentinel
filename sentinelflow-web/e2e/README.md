@@ -4,6 +4,7 @@ Playwright testleri gerçek API'ye ve web'in production build'ine karşı koşar
 
 | Dosya | Senaryo |
 |---|---|
+| `account-payments.spec.ts` | Analist API'ye bir işlem gönderir. Viewer, Ağ grafiği sayfasında gönderen hesabı arar; Neo4j ve model olmadan da işlem "Son işlemler"de görünür. Karşı hesaba tıklayınca aynı işlem "Gelen" olarak açılır |
 | `analyst-flow.spec.ts` | Analist girişi → alarm → "Vaka Oluştur" → vaka detayı → durum değişikliği → işlem geçmişinde `case_created`, `alert_linked_to_case`, `case_status_changed` |
 | `viewer-permissions.spec.ts` | Viewer alarmı ve vakayı okur; "Vaka Oluştur", "Reddet" ve vaka işlemleri görünmez. API de viewer'ın `PATCH /cases`'ini 403 ile reddeder |
 | `model-state.spec.ts` | Model yüklü değilken panodaki aktif model kartı "Yüklü model yok" der. `/ml/models` 500 döndüğünde kart hata ve "Tekrar dene" gösterir (bu hata Playwright route ile üretilir) |

@@ -17,6 +17,7 @@ test("viewer opens the graph page; without Neo4j it says so", async ({ page }) =
   await page.getByLabel("IBAN").fill(A)
   await page.getByRole("button", { name: "Göster" }).click()
   await expect(page.getByText(/hesap komşuluğu gösterilemiyor/)).toBeVisible()
+  await expect(page.getByText("Bu hesabın kayıtlı işlemi yok.")).toBeVisible()
 })
 
 test("with graph data, a ring account opens its neighbourhood", async ({ page }) => {

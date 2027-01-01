@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { DatabaseZap, Info, Network } from "lucide-react"
 
 import { NetworkGraph } from "@/components/dashboard/network-graph"
+import { AccountPayments } from "@/components/graph/account-payments"
 import { Header } from "@/components/layout/header"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/request-state"
 import { useWebSocket } from "@/hooks/use-websocket"
@@ -126,6 +127,9 @@ function GraphView() {
           )}
           {account && <AccountResult iban={account.iban} state={account.state} />}
         </section>
+
+        {/* Another account starts again with its first payments. */}
+        {account && <AccountPayments key={account.iban} iban={account.iban} onAccount={openAccount} />}
       </main>
     </div>
   )
