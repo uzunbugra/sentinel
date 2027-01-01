@@ -87,7 +87,15 @@ class Case(ContractBase):
     alert_count: int = 0
 
     # Aggregated metrics from alerts
-    total_amount: float = Field(default=0.0, description="Sum of transaction amounts")
+    total_amount: float = Field(
+        default=0.0,
+        description="Sum of transaction amounts, whatever their currency; "
+        "use amounts_by_currency to show money",
+    )
+    amounts_by_currency: dict[str, float] = Field(
+        default_factory=dict,
+        description="Sum of transaction amounts per currency (ISO 4217)",
+    )
     max_severity: Severity = Field(default=Severity.MEDIUM)
     avg_confidence: float = Field(default=0.0, ge=0.0, le=1.0)
 
