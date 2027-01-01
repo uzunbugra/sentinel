@@ -43,6 +43,7 @@ except ImportError:
 from loguru import logger
 
 from sentinelflow.config import get_settings
+from sentinelflow.text import fold_text
 
 # =============================================================================
 # Data Classes
@@ -158,6 +159,9 @@ CITY_COORDINATES: dict[str, tuple[float, float]] = {
 }
 
 
+_COORDINATES_BY_FOLDED_NAME = {fold_text(name): c for name, c in CITY_COORDINATES.items()}
+
+
 def get_city_coordinates(city_name: str) -> tuple[float, float] | None:
     """
     Get coordinates for a city name.
@@ -168,7 +172,7 @@ def get_city_coordinates(city_name: str) -> tuple[float, float] | None:
     Returns:
         (latitude, longitude) tuple or None if unknown
     """
-    return CITY_COORDINATES.get(city_name)
+    return _COORDINATES_BY_FOLDED_NAME.get(fold_text(city_name.strip()))
 
 
 # =============================================================================
