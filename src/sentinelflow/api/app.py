@@ -31,6 +31,7 @@ from sentinelflow.api.routes.chat import router as chat_router
 from sentinelflow.api.routes.graph import router as graph_router
 from sentinelflow.api.routes.kyc import router as kyc_router
 from sentinelflow.api.routes.ml import router as ml_router
+from sentinelflow.api.routes.payments import router as payments_router
 from sentinelflow.api.routes.system import router as system_router
 from sentinelflow.api.routes.transactions import require_ingest_auth
 from sentinelflow.api.routes.transactions import router as transactions_router
@@ -121,6 +122,7 @@ def create_app() -> FastAPI:
         application.include_router(router, prefix="/api/v1")
     application.include_router(risk_router)
     application.include_router(transactions_router)
+    application.include_router(payments_router)
     application.include_router(system_router)
     application.include_router(websocket_router)
     return application

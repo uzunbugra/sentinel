@@ -24,6 +24,8 @@ test("viewer can read an alert and its case but gets no write actions", async ({
   await page.getByRole("link", { name: caseId }).click()
   await expect(page).toHaveURL(new RegExp(`/cases/${caseId}$`))
   await expect(page.getByText(`SF-404 viewer ${alert.tag}`)).toBeVisible()
+  await page.getByRole("button", { name: `${alert.alertId} ayrıntıları` }).click()
+  await expect(page.getByText(new RegExp(`^${alert.senderName} · `))).toBeVisible()
   const timeline = page.getByRole("region", { name: "İşlem geçmişi" })
   await expect(timeline.getByRole("heading", { name: "Vaka oluşturuldu" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Vaka işlemleri" })).toHaveCount(0)

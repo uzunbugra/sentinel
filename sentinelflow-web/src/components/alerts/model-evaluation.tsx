@@ -1,3 +1,4 @@
+import { useId } from "react"
 import { BrainCircuit } from "lucide-react"
 
 import {
@@ -23,13 +24,14 @@ interface ModelEvaluationProps {
  * active model, so a later model does not rewrite an old alert.
  */
 export function ModelEvaluation({ fraudType, evidence }: ModelEvaluationProps) {
+  const titleId = useId()
   const evaluation = extractModelEvaluation(fraudType, evidence)
   if (!evaluation) return null
 
   return (
-    <section aria-labelledby="model-evaluation-title" className="space-y-3">
+    <section aria-labelledby={titleId} className="space-y-3">
       <h3
-        id="model-evaluation-title"
+        id={titleId}
         className="flex items-center gap-2 text-sm font-semibold text-white"
       >
         <BrainCircuit className="h-4 w-4 text-blue-400" />

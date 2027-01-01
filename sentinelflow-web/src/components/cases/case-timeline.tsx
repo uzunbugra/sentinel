@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/request-state"
 import { listCaseEvents, type CaseEventListResponse, type CaseEventType } from "@/lib/cases"
 import { formatDateTime } from "@/lib/datetime"
-import { eventLabels } from "./case-labels"
+import { eventLabels, eventText, eventValue } from "./case-labels"
 
 export function CaseTimeline({ caseId, revision }: { caseId: string; revision: number }) {
   const [query, setQuery] = useState({ page: 1, eventType: "", revision })
@@ -59,9 +59,9 @@ export function CaseTimeline({ caseId, revision }: { caseId: string; revision: n
             <li key={event.event_id} className="min-w-0 break-words border-l-2 border-blue-500 pl-3 text-sm">
               <h3 className="font-medium text-blue-400">{eventLabels[event.event_type] ?? event.event_type}</h3>
               <p>{event.actor} · {event.actor_type === "user" ? "Kullanıcı" : event.actor_type}</p>
-              <p className="whitespace-pre-wrap">{event.description}</p>
+              {eventText(event) && <p className="whitespace-pre-wrap">{eventText(event)}</p>}
               {(event.previous_value !== null || event.new_value !== null) && (
-                <p className="text-zinc-400">{event.previous_value ?? "—"} → {event.new_value ?? "—"}</p>
+                <p className="text-zinc-400">{eventValue(event, event.previous_value)} → {eventValue(event, event.new_value)}</p>
               )}
               {event.alert_id && <p className="break-all">Alarm: {event.alert_id}</p>}
               <time dateTime={event.created_at} className="text-zinc-500">

@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle, Clock, XCircle, type LucideIcon } from "lucide-react"
-import type { CaseEventType, CasePriority, CaseStatus } from "@/lib/cases"
+import type { CaseEvent, CaseEventType, CasePriority, CaseStatus } from "@/lib/cases"
 
 export const statusConfig: Record<CaseStatus, {
   label: string
@@ -48,4 +48,29 @@ export const eventLabels: Record<CaseEventType, string> = {
   case_resolution_updated: "Çözüm güncellendi",
   case_assigned: "Vaka atandı",
   note_added: "Not eklendi",
+}
+
+// The API writes these sentences in English; the heading and the values already say the rest.
+const STANDARD_TEXTS: [RegExp, string][] = [
+  [/^Case created$/, ""],
+  [/^Resolution updated$/, ""],
+  [/^Alert \S+ linked to case$/, ""],
+  [/^Alert \S+ moved to case (\S+)$/, "Yeni vakası: $1"],
+  [/^(Status|Priority) changed from \S+ to \S+$/, ""],
+  [/^Case assigned to [^()]+$/, ""],
+  [/^Case assigned to .+ \((.+)\)$/, "Ekip: $1"],
+]
+
+/** What the event says beyond its heading and values; a note stays as it was written. */
+export function eventText(event: CaseEvent): string {
+  if (event.event_type === "note_added") return event.description
+  const known = STANDARD_TEXTS.find(([pattern]) => pattern.test(event.description))
+  return known ? event.description.replace(known[0], known[1]) : event.description
+}
+
+/** A previous or new value as the rest of the page names it. */
+export function eventValue(event: CaseEvent, value: string | null): string {
+  if (value === null) return "—"
+  if (event.event_type !== "case_status_changed") return value
+  return statusConfig[value as CaseStatus]?.label ?? value
 }
