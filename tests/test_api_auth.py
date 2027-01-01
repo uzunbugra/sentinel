@@ -244,6 +244,43 @@ _NEW_USER = {
 }
 
 
+class TestLogout:
+    URL = "/api/v1/auth/logout"
+
+    @staticmethod
+    def _login(client) -> dict:
+        login = {"username": "viewer1", "password": "Viewer123"}
+        return client.post("/api/v1/auth/login", json=login).json()
+
+    @staticmethod
+    def _refresh(client, tokens: dict) -> int:
+        body = {"refresh_token": tokens["refresh_token"]}
+        return client.post("/api/v1/auth/refresh", json=body).status_code
+
+    def test_refresh_token_in_the_body_ends_only_its_session(self, auth_client):
+        client, _, _ = auth_client
+        mine, other = self._login(client), self._login(client)
+        response = client.post(self.URL, json={"refresh_token": mine["refresh_token"]})
+        assert response.status_code == 200
+        assert [self._refresh(client, tokens) for tokens in (mine, other)] == [401, 200]
+
+    def test_access_token_alone_ends_every_session(self, auth_client):
+        client, _, _ = auth_client
+        one, two = self._login(client), self._login(client)
+        headers = {"Authorization": f"Bearer {one['access_token']}"}
+        assert client.post(self.URL, headers=headers).status_code == 200
+        assert [self._refresh(client, tokens) for tokens in (one, two)] == [401, 401]
+
+    def test_needs_one_of_the_two(self, auth_client):
+        client, _, _ = auth_client
+        session = self._login(client)
+        assert client.post(self.URL).status_code == 401
+        query = {"refresh_token": session["refresh_token"]}
+        assert client.post(self.URL, params=query).status_code == 401
+        assert client.post(self.URL, json={"refresh_token": ""}).status_code == 200
+        assert self._refresh(client, session) == 200
+
+
 class TestRegistrationToggle:
     def test_register_open_by_default(self, auth_client, monkeypatch):
         monkeypatch.delenv("SENTINELFLOW_REGISTRATION_ENABLED", raising=False)

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPBearer
 
 from sentinelflow.api.deps import get_db_session
@@ -19,7 +19,7 @@ from sentinelflow.api.rate_limit import (
     limit_refresh,
     login_failures,
 )
-from sentinelflow.auth.dependencies import get_current_active_user
+from sentinelflow.auth.dependencies import get_current_active_user, get_current_user
 from sentinelflow.auth.service import AuthService
 from sentinelflow.contracts import (
     LoginRequest,
@@ -82,16 +82,28 @@ def login(
 @router.post(
     "/logout",
     summary="User logout",
-    description="Revoke refresh tokens to logout user.",
+    description=(
+        "End a session. With a refresh token in the body only that session ends, and no "
+        "access token is needed, because it may have expired. Without one, every session of "
+        "the signed-in user ends. An access token stays valid until it expires."
+    ),
 )
 def logout(
-    user: User = Depends(get_current_active_user),
-    refresh_token: str | None = None,
+    data: RefreshRequest | None = None,
+    refresh_token: str | None = Query(None, deprecated=True, description="Use the body"),
+    user: User | None = Depends(get_current_user),
     session=Depends(get_db_session),
 ):
     """Logout user by revoking tokens."""
-    auth_service = AuthService(session)
-    auth_service.logout(user.user_id, refresh_token)
+    if data is None and user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    AuthService(session).logout(
+        user.user_id if user else None, data.refresh_token if data else refresh_token
+    )
     session.commit()
 
     return {"message": "Logged out successfully"}

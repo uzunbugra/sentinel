@@ -76,7 +76,7 @@ kapatabilmesi demek olurdu.
 | POST | `/api/v1/auth/register` | Yeni kullanıcı kaydı (bootstrap amaçlı). `SENTINELFLOW_REGISTRATION_ENABLED=false` iken `403 registration_disabled`; üretimde kapalı tutulur | — |
 | POST | `/api/v1/auth/refresh` | Refresh token ile yeni erişim token'ı | — (refresh token gövdede) |
 | GET | `/api/v1/auth/me` | Oturumdaki kullanıcı | JWT |
-| POST | `/api/v1/auth/logout` | Oturumu kapatır (refresh token iptal) | JWT |
+| POST | `/api/v1/auth/logout` | Gövdede refresh token varsa yalnız o oturumu kapatır; yoksa kullanıcının bütün oturumlarını | refresh token gövdede veya JWT |
 | POST | `/api/v1/auth/change-password` | Parola değiştirme | JWT |
 
 ### Transactions

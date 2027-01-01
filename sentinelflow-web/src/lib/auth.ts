@@ -261,12 +261,30 @@ async function doRefresh(): Promise<AuthTokens | null> {
   }
 
   const tokens: AuthTokens = await res.json()
+  if (!getRefreshToken()) {
+    // Signed out while waiting; do not sign in again.
+    revoke(tokens.refresh_token)
+    return null
+  }
   setTokens(tokens)
   return tokens
 }
 
+/** Ends the session on the server too; otherwise its refresh token works for days. */
+function revoke(refreshToken: string): void {
+  // Not awaited: this browser is signed out even when the API does not answer.
+  fetch(getApiUrl(config.endpoints.logout), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+    keepalive: true,
+  }).catch(() => {})
+}
+
 export async function logout(): Promise<void> {
+  const refreshToken = getRefreshToken()
   clearTokens()
+  if (refreshToken) revoke(refreshToken)
 }
 
 export function getAuthHeader(): Record<string, string> {

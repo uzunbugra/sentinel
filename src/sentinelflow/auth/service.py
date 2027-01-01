@@ -142,14 +142,14 @@ class AuthService:
             expires_in=auth_config.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         )
 
-    def logout(self, user_id: str, refresh_token: str | None = None) -> bool:
+    def logout(self, user_id: str | None, refresh_token: str | None = None) -> bool:
         """
         Logout user by revoking tokens.
 
         If refresh_token provided, revoke only that token.
         Otherwise, revoke all tokens for the user.
         """
-        if refresh_token:
+        if refresh_token is not None:
             token_hash = self._hash_token(refresh_token)
             stmt = (
                 update(RefreshTokenModel)
@@ -166,7 +166,7 @@ class AuthService:
         result = self._session.execute(stmt)
         self._session.flush()
 
-        logger.info(f"User logged out: {user_id}")
+        logger.info(f"User logged out: {user_id or 'by refresh token'}")
         return result.rowcount > 0
 
     # =========================================================================
