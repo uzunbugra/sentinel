@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 
 import pytest
+from confluent_kafka import KafkaError, KafkaException
 
 from sentinelflow.generator import main as generator
 from sentinelflow.generator.models import FraudType
@@ -36,9 +37,9 @@ class FakeKafka:
 
 @pytest.fixture
 def run(monkeypatch):
-    def _run(kafka: FakeKafka, *args: str) -> int:
+    def _run(kafka: FakeKafka, *args: str, wait: float = 5.0) -> int:
         monkeypatch.setattr(generator, "Producer", lambda _config: kafka)
-        monkeypatch.setattr(generator, "QUEUE_WAIT_SECONDS", 0.0 if not kafka.up else 5.0)
+        monkeypatch.setattr(generator, "QUEUE_WAIT_SECONDS", wait if kafka.up else 0.0)
         monkeypatch.setattr(generator.signal, "signal", lambda *_: None)
         monkeypatch.setattr(sys, "argv", ["generate", "-m", "1", "-d", "0", *args])
         try:
@@ -63,6 +64,37 @@ def test_without_kafka_the_run_fails(run, size, capsys) -> None:
     assert run(FakeKafka(room=20, up=False), "-b", size, "--no-dashboard") == 1
     output = capsys.readouterr()
     assert "did not reach Kafka" in output.err
+    assert "completed successfully" not in output.out
+
+
+class LateKafka(FakeKafka):
+    """Takes nothing more while the generator waits; delivers the queue at the end."""
+
+    def poll(self, timeout: float) -> None:
+        pass
+
+
+class RefusingKafka(FakeKafka):
+    """Refuses one message at once, as for a message that is too large."""
+
+    refused = False
+
+    def produce(self, **message) -> None:
+        if len(self.queue) == 2 and not self.refused:
+            self.refused = True
+            raise KafkaException(KafkaError(KafkaError.MSG_SIZE_TOO_LARGE))
+        super().produce(**message)
+
+
+@pytest.mark.parametrize("kafka", [LateKafka(room=5), RefusingKafka(room=100)])
+def test_a_transaction_that_was_never_queued_fails_the_run(run, kafka, capsys) -> None:
+    """All queued ones are delivered, so that only the one outside the queue is missing."""
+    assert run(kafka, "-b", "8", "-f", "0", "--no-dashboard", wait=0.0) == 1
+    assert kafka.queue == []
+    missing = 8 - len(kafka.delivered)
+    assert missing == (3 if isinstance(kafka, LateKafka) else 1)
+    output = capsys.readouterr()
+    assert f"{missing} of 8 transactions did not reach Kafka" in output.err
     assert "completed successfully" not in output.out
 
 

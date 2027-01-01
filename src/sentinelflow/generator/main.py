@@ -64,7 +64,8 @@ class TransactionProducer:
     ):
         self.topic = topic
         self.stats = {
-            "sent": 0,
+            "generated": 0,
+            "sent": 0,  # taken by the queue of the producer
             "delivered": 0,
             "failed": 0,
             "fraud_count": 0,
@@ -136,10 +137,13 @@ class TransactionProducer:
         self.producer.flush(timeout)
 
     def close(self) -> int:
-        """Clean shutdown; returns how many transactions Kafka did not confirm."""
+        """Clean shutdown; returns how many generated transactions Kafka did not confirm.
+
+        Also those that the queue never took: they have no delivery callback.
+        """
         self.flush()
         logger.info(f"Producer closed. Stats: {self.stats}")
-        return self.stats["sent"] - self.stats["delivered"]
+        return self.stats["generated"] - self.stats["delivered"]
 
 
 # =============================================================================
@@ -253,7 +257,9 @@ def run_generator(
     display = Live(console=console, refresh_per_second=2) if show_dashboard else nullcontext()
     with display as live:
         while running and (max_batches is None or batch_count < max_batches):
-            for tx in mixer.generate_batch(batch_size):
+            batch = mixer.generate_batch(batch_size)
+            producer.stats["generated"] += len(batch)
+            for tx in batch:
                 if tx.fraud_type == FraudType.NONE and random.random() < WHALE_RATIO:
                     tx = _as_whale(tx)
                     producer.stats["whale_count"] += 1
@@ -424,7 +430,7 @@ def main() -> None:
     undelivered = producer.close()
     if undelivered:
         logger.error(
-            f"{undelivered} of {producer.stats['sent']} transactions did not reach Kafka "
+            f"{undelivered} of {producer.stats['generated']} transactions did not reach Kafka "
             f"at {kafka_servers}"
         )
         sys.exit(1)
