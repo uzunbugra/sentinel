@@ -21,7 +21,10 @@ class AlertPublishingMixin(DetectorBase):
 
     def _publish_alert(self, alert: FraudAlert) -> None:
         """
-        Publish a fraud alert to Kafka and persist to PostgreSQL.
+        Persist a fraud alert to PostgreSQL, then publish it to Kafka.
+
+        In a database outage it is published when it is stored: the live stream
+        of the API skips an alert that is not in the database yet.
 
         Args:
             alert: FraudAlert to publish
@@ -29,6 +32,7 @@ class AlertPublishingMixin(DetectorBase):
         # Step 1: Persist to PostgreSQL (if enabled)
         if self._alert_writer:
             try:
+                from sentinelflow.contracts import Alert
                 from sentinelflow.processor.alert_writer import create_alert_from_detection
 
                 # Convert FraudAlert to AlertCreate
@@ -53,16 +57,24 @@ class AlertPublishingMixin(DetectorBase):
                     related_transactions=alert.related_transactions or None,
                 )
 
-                persisted = self._alert_writer.write(alert_create)
+                def announce(stored: Alert) -> None:
+                    alert.alert_id = stored.alert_id  # Use DB-generated ID
+                    self._send_to_kafka(alert)
+
+                persisted = self._alert_writer.write(alert_create, announce=announce)
                 if persisted:
-                    alert.alert_id = persisted.alert_id  # Use DB-generated ID
-                    logger.debug(f"Alert persisted to PostgreSQL: {alert.alert_id}")
+                    alert.alert_id = persisted.alert_id
+                    return
 
             except Exception as e:
                 logger.error(f"Failed to persist alert to PostgreSQL: {e}")
                 self.stats.errors += 1
 
-        # Step 2: Publish to Kafka
+        # Not stored by this detector, or it can never be stored
+        self._send_to_kafka(alert)
+
+    def _send_to_kafka(self, alert: FraudAlert) -> None:
+        """Announce an alert on the Kafka topic."""
         if self._producer is None:
             logger.warning("Kafka producer not available")
             return

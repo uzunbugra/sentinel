@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from types import SimpleNamespace
 
@@ -11,6 +12,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from sentinelflow.api import alert_stream
 from sentinelflow.database.models import Base
 from sentinelflow.ml.serving import build_scorer
 from sentinelflow.processor import alert_writer
@@ -87,6 +89,7 @@ def test_alerts_of_an_outage_are_stored_when_the_database_is_back(detector, data
     writer = detector._alert_writer
     assert database.attempts == 1  # the others do not wait for a timeout
     assert writer.stats["alerts_waiting"] == 3
+    assert detector.sent == []  # nobody could look them up yet
 
     database.up = True
     detector._handle_next_message()  # too early for the next attempt
@@ -94,16 +97,41 @@ def test_alerts_of_an_outage_are_stored_when_the_database_is_back(detector, data
     monkeypatch.setattr(writer, "_next_attempt", 0.0)
     detector._handle_next_message()
 
-    # Kafka got the same ids, so a consumer finds the stored alert.
+    # Kafka got the same ids.
     assert database.alerts() == {m["transaction_id"]: m["alert_id"] for m in detector.sent}
     assert len(detector.sent) == 3
     assert writer.stats["alerts_waiting"] == 0
 
 
+def test_an_alert_of_an_outage_reaches_the_live_stream(detector, database, monkeypatch):
+    """The API reads each Kafka message at once and looks its alert up in the database."""
+    monkeypatch.setattr(alert_stream, "get_session", database)
+    shown = []
+
+    async def broadcast_alert(alert):
+        shown.append(alert["transaction_id"])
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        stream = alert_stream.AlertStream(
+            "", "alerts", SimpleNamespace(broadcast_alert=broadcast_alert)
+        )
+        detector._producer.produce = lambda **m: stream._forward(m["value"], loop)
+        database.up = False
+        await asyncio.to_thread(_process, detector, "T-1", "T-2")
+        assert shown == []
+        database.up = True
+        await asyncio.to_thread(detector._alert_writer.save_waiting, now=True)
+        await asyncio.to_thread(_process, detector, "T-3")
+
+    asyncio.run(run())
+    assert shown == ["T-1", "T-2", "T-3"]
+
+
 def test_waiting_alerts_keep_their_time_of_detection(detector, database):
     database.up = False
     _process(detector, "T-1")
-    waiting = detector._alert_writer._unsaved[0].detected_at
+    waiting = detector._alert_writer._unsaved[0][0].detected_at
     database.up = True
     detector._alert_writer.save_waiting(now=True)
     (stored,), _ = AlertRepository(database._sessions()).list()
@@ -116,15 +144,26 @@ def test_waiting_alerts_are_stored_at_shutdown(detector, database):
     database.up = True
     detector._close_connections()
     assert set(database.alerts()) == {"T-1"}
+    assert len(detector.sent) == 1
+
+
+def test_alerts_that_cannot_be_stored_at_shutdown_are_still_published(detector, database):
+    database.up = False
+    _process(detector, "T-1")
+    flushed = []
+    detector._producer.flush = lambda timeout: flushed.append(len(detector.sent))
+    detector._close_connections()
+    assert flushed == [1]  # published before Kafka is closed
 
 
 def test_an_alert_that_can_never_be_stored_does_not_block_the_others(detector, database):
     database.up = False
     _process(detector, "T-1", "T-2")
-    detector._alert_writer._unsaved[0].sender_name = object()  # no database type
+    detector._alert_writer._unsaved[0][0].sender_name = object()  # no database type
     database.up = True
     detector._alert_writer.save_waiting(now=True)
     assert set(database.alerts()) == {"T-2"}
+    assert [m["transaction_id"] for m in detector.sent] == ["T-1", "T-2"]
     assert detector._alert_writer.stats == {"alerts_written": 2, "alerts_waiting": 0, "errors": 2}
 
 
@@ -135,6 +174,7 @@ def test_the_number_of_waiting_alerts_is_limited(detector, database, monkeypatch
     database.up = True
     detector._alert_writer.save_waiting(now=True)
     assert set(database.alerts()) == {"T-2", "T-3"}
+    assert [m["transaction_id"] for m in detector.sent] == ["T-1", "T-2", "T-3"]
 
 
 def test_text_longer_than_its_column_is_cut(detector, database):

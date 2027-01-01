@@ -215,13 +215,14 @@ class FraudDetectorService(RuntimeMixin):
             self._consumer.close()
             self._consumer = None
 
-        if self._producer:
-            self._producer.flush(timeout=10)
-            self._producer = None
-
+        # Before the producer: alerts that waited for the database are published now
         if self._alert_writer:
             self._alert_writer.close()
             self._alert_writer = None
+
+        if self._producer:
+            self._producer.flush(timeout=10)
+            self._producer = None
 
         if self._graph_engine:
             self._graph_engine.close()

@@ -89,8 +89,8 @@ class AlertWriter:
         self._alerts_written = 0
         self._errors = 0
 
-        # Alerts that wait for the database, oldest first
-        self._unsaved: deque[Alert] = deque()
+        # Alerts that wait for the database, oldest first, and how to announce them
+        self._unsaved: deque[tuple[Alert, Callable[[Alert], None]]] = deque()
         self._next_attempt = 0.0
 
         # Callbacks for WebSocket broadcast
@@ -164,19 +164,23 @@ class AlertWriter:
         alert_data: AlertCreate | dict[str, Any],
         *,
         tx_data: dict[str, Any] | None = None,
+        announce: Callable[[Alert], None] | None = None,
     ) -> Alert | None:
         """
-        Write alert to PostgreSQL and Kafka.
+        Write alert to PostgreSQL, then announce it on Kafka.
 
         Args:
             alert_data: Alert data to persist
             tx_data: Original transaction data (for context)
+            announce: Called instead of the writer's own Kafka message and callbacks
 
         Returns:
             The alert, or None if it cannot be stored. While the database does not
             answer, the alert is kept and stored by ``save_waiting`` under the
-            returned id.
+            returned id. It is announced after that: a reader of the announcement
+            looks the alert up in the database.
         """
+        announce = announce or self._announce
         start_time = time.perf_counter()
 
         # Convert to AlertCreate if dict
@@ -184,20 +188,21 @@ class AlertWriter:
             alert_data = AlertCreate(**alert_data)
 
         alert: Alert | None = None
+        waits = False
 
         # Step 1: Write to PostgreSQL (idempotent)
         if self._enable_postgres and self._db_session_factory:
             new = Alert.from_create(alert_data)
             if self._unsaved:
                 # Trying now would hold up the detector for every alert of an outage.
-                alert = self._keep(new)
+                alert, waits = self._keep(new, announce), True
             else:
                 try:
                     alert = self._write_to_postgres(new)
                 except _UNAVAILABLE as e:
                     logger.error(f"AlertWriter: database not available, alert kept: {e}")
                     self._errors += 1
-                    alert = self._keep(new)
+                    alert, waits = self._keep(new, announce), True
                 except Exception as e:
                     logger.error(f"AlertWriter: Postgres write failed: {e}")
                     self._errors += 1
@@ -205,21 +210,9 @@ class AlertWriter:
             # Create alert without DB (for testing/degraded mode)
             alert = Alert.from_create(alert_data)
 
-        # Step 2: Publish to Kafka
-        if self._enable_kafka and self._kafka_producer and alert:
-            try:
-                self._publish_to_kafka(alert)
-            except Exception as e:
-                logger.error(f"AlertWriter: Kafka publish failed: {e}")
-                self._errors += 1
-
-        # Step 3: Broadcast to WebSocket callbacks
-        if alert:
-            for callback in self._broadcast_callbacks:
-                try:
-                    callback(alert)
-                except Exception as e:
-                    logger.error(f"AlertWriter: Broadcast callback failed: {e}")
+        # Step 2: Announce it
+        if alert and not waits:
+            announce(alert)
 
         elapsed = (time.perf_counter() - start_time) * 1000
 
@@ -232,15 +225,31 @@ class AlertWriter:
 
         return alert
 
-    def _keep(self, alert: Alert) -> Alert:
+    def _announce(self, alert: Alert) -> None:
+        """Publish to Kafka and broadcast to the WebSocket callbacks."""
+        if self._enable_kafka and self._kafka_producer:
+            try:
+                self._publish_to_kafka(alert)
+            except Exception as e:
+                logger.error(f"AlertWriter: Kafka publish failed: {e}")
+                self._errors += 1
+
+        for callback in self._broadcast_callbacks:
+            try:
+                callback(alert)
+            except Exception as e:
+                logger.error(f"AlertWriter: Broadcast callback failed: {e}")
+
+    def _keep(self, alert: Alert, announce: Callable[[Alert], None]) -> Alert:
         """Keep an alert until the database answers again."""
         if not self._unsaved:
             self._next_attempt = time.monotonic() + RETRY_SECONDS
-        self._unsaved.append(alert)
+        self._unsaved.append((alert, announce))
         if len(self._unsaved) > MAX_UNSAVED:
-            dropped = self._unsaved.popleft()
-            logger.error(f"AlertWriter: too many waiting alerts, lost: {dropped.alert_id}")
+            dropped, announce_dropped = self._unsaved.popleft()
+            logger.error(f"AlertWriter: too many waiting alerts, not stored: {dropped.alert_id}")
             self._errors += 1
+            announce_dropped(dropped)  # Kafka at least has it
         return alert
 
     def save_waiting(self, *, now: bool = False) -> None:
@@ -249,7 +258,7 @@ class AlertWriter:
             return
         saved = 0
         while self._unsaved:
-            alert = self._unsaved[0]
+            alert, announce = self._unsaved[0]
             try:
                 self._write_to_postgres(alert)
                 saved += 1
@@ -261,6 +270,7 @@ class AlertWriter:
                 logger.error(f"AlertWriter: alert {alert.alert_id} cannot be stored: {e}")
                 self._errors += 1
             self._unsaved.popleft()
+            announce(alert)
         if saved:
             logger.info(f"AlertWriter: stored {saved} waiting alerts")
 
@@ -337,6 +347,9 @@ class AlertWriter:
         self.save_waiting(now=True)
         if self._unsaved:
             logger.error(f"AlertWriter: {len(self._unsaved)} alerts could not be stored")
+        while self._unsaved:
+            alert, announce = self._unsaved.popleft()
+            announce(alert)
 
         if self._kafka_producer:
             self._kafka_producer.flush(timeout=10)
