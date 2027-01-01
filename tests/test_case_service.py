@@ -429,3 +429,58 @@ class TestCreateContract:
 
         with pytest.raises(ValidationError, match="alert_ids"):
             CaseCreate(title="No alerts")
+
+
+# ------------------------------------------------------- main fraud type
+
+
+def _typed_alerts(session) -> None:
+    add_alert(session, "ML", fraud_type="ml_model", severity="low")
+    add_alert(session, "WORD", fraud_type="blacklist_keyword", severity="critical")
+    add_alert(session, "RING1", fraud_type="circular_ring", severity="low")
+    add_alert(session, "RING2", fraud_type="circular_ring", severity="low")
+    add_alert(session, "TRAVEL", fraud_type="impossible_travel", severity="low")
+
+
+def test_main_fraud_type_has_the_most_alerts(session, svc):
+    _typed_alerts(session)
+    case = _create(svc, "ML", "WORD", "TRAVEL", "RING1", "RING2")
+    assert case.primary_fraud_type == "circular_ring"
+    # Then the most severe, then by name.
+    assert case.fraud_types == [
+        "circular_ring",
+        "blacklist_keyword",
+        "impossible_travel",
+        "ml_model",
+    ]
+    assert case.involved_transactions == sorted(case.involved_transactions)
+
+
+def test_main_fraud_type_of_the_analyst_stays(session, svc):
+    _typed_alerts(session)
+    case = _create(svc, "ML", "RING1", primary_fraud_type="ml_model")
+    assert case.primary_fraud_type == "ml_model"
+    assert svc.link_alert(case.case_id, "RING2", ACTOR).primary_fraud_type == "ml_model"
+
+
+def test_main_fraud_type_follows_the_alerts_that_are_added_later(session, svc):
+    _typed_alerts(session)
+    case = _create(svc, "ML")
+    assert case.primary_fraud_type == "ml_model"
+    svc.link_alert(case.case_id, "RING1", ACTOR)
+    later = svc.link_alert(case.case_id, "RING2", ACTOR)
+    at_once = ["circular_ring", "ml_model"]
+    assert (later.primary_fraud_type, later.fraud_types) == ("circular_ring", at_once)
+
+
+def test_main_fraud_type_of_the_analyst_waits_for_such_an_alert(session, svc):
+    _typed_alerts(session)
+    case = _create(svc, "RING1", "RING2", primary_fraud_type="ml_model")
+    assert case.primary_fraud_type == "circular_ring"
+    assert svc.link_alert(case.case_id, "ML", ACTOR).primary_fraud_type == "ml_model"
+
+
+def test_main_fraud_type_is_one_of_the_alerts(session, svc):
+    _typed_alerts(session)
+    case = _create(svc, "RING1", primary_fraud_type="ml_model")
+    assert case.primary_fraud_type == "circular_ring"

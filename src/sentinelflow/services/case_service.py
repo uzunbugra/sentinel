@@ -138,7 +138,6 @@ class CaseService:
                 description=data.description or "",
                 status=CaseStatus.NEW.value,
                 priority=priority.value,
-                primary_fraud_type=data.primary_fraud_type,
                 tags=list(data.tags or []),
                 assigned_to=data.assigned_to,
                 assigned_team=data.assigned_team,
@@ -149,7 +148,14 @@ class CaseService:
             )
             self._session.add(case)
             self._session.flush()
-            self._log(case.case_id, EventType.CASE_CREATED, "Case created", actor)
+            chosen = data.primary_fraud_type
+            self._log(
+                case.case_id,
+                EventType.CASE_CREATED,
+                "Case created",
+                actor,
+                extra_data={"primary_fraud_type": chosen} if chosen else {},
+            )
 
             for alert in alerts:
                 self._attach(case, alert, actor)

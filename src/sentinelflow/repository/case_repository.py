@@ -14,8 +14,8 @@ from uuid import uuid4
 from sqlalchemy import and_, desc, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from sentinelflow.contracts import Case
-from sentinelflow.database.models import AlertModel, CaseModel
+from sentinelflow.contracts import Case, EventType
+from sentinelflow.database.models import AlertModel, CaseEventModel, CaseModel
 
 
 def generate_case_id() -> str:
@@ -169,15 +169,30 @@ class CaseRepository:
         # Calculate aggregates
         # Several alerts of one transaction: its amount counts once.
         total_amount = sum({a.transaction_id: a.amount for a in alerts}.values())
-        fraud_types = list({a.fraud_type for a in alerts})
-        involved_accounts = list(
-            set([a.sender_iban for a in alerts] + [a.receiver_iban for a in alerts])
+        involved_accounts = sorted(
+            {a.sender_iban for a in alerts} | {a.receiver_iban for a in alerts}
         )
-        involved_txns = list({a.transaction_id for a in alerts})
+        involved_txns = sorted({a.transaction_id for a in alerts})
 
         # Determine max severity
         severity_order = {"low": 1, "medium": 2, "high": 3, "critical": 4}
         max_sev = max(alerts, key=lambda a: severity_order.get(a.severity, 0)).severity
+
+        # Most alerts first, then the most severe; the name decides the rest.
+        ranks: dict[str, tuple[int, int]] = {}
+        for a in alerts:
+            count, severity = ranks.get(a.fraud_type, (0, 0))
+            ranks[a.fraud_type] = (count + 1, max(severity, severity_order.get(a.severity, 0)))
+        fraud_types = sorted(ranks, key=lambda t: (-ranks[t][0], -ranks[t][1], t))
+        # The case keeps what an analyst chose when opening it, while it has such an alert.
+        # The column cannot tell: it also holds the type that was computed last time.
+        opened = self._session.scalar(
+            select(CaseEventModel.extra_data)
+            .where(CaseEventModel.case_id == case_id)
+            .where(CaseEventModel.event_type == EventType.CASE_CREATED.value)
+        )
+        chosen = (opened or {}).get("primary_fraud_type")
+        primary = chosen if chosen in ranks else fraud_types[0]
 
         avg_conf = sum(a.confidence for a in alerts) / len(alerts)
 
@@ -198,7 +213,7 @@ class CaseRepository:
                 involved_transactions=involved_txns,
                 first_alert_at=first_alert,
                 last_alert_at=last_alert,
-                primary_fraud_type=fraud_types[0] if fraud_types else None,
+                primary_fraud_type=primary,
                 updated_at=datetime.now(timezone.utc),
             )
         )
