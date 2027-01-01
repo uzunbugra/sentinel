@@ -11,6 +11,7 @@ import {
   logout,
   refreshTokens,
   setSessionExpiredHandler,
+  setStoredUser,
   setTokens,
   type User,
 } from "./auth"
@@ -202,6 +203,30 @@ describe("logout", () => {
     expect(await refreshing).toBeNull()
     expect(getToken()).toBeNull()
     expect(urls.filter((url) => url.endsWith("/logout"))).toHaveLength(2)
+  })
+})
+
+describe("another account signs in while the tokens are refreshed", () => {
+  const signIn = (n: number, user_id: string) => {
+    setTokens(tokens(n))
+    setStoredUser({ user_id } as User)
+  }
+
+  it.each([200, 401])("keeps its session when the refresh answers %i", async (status) => {
+    signIn(1, "first")
+    const revoked: unknown[] = []
+    const calls = mockFetch((url, _auth, init) => {
+      if (url.endsWith("/auth/logout")) revoked.push(JSON.parse(String(init.body)))
+      if (!url.endsWith("/auth/refresh")) return json(401, {})
+      signIn(9, "second")
+      return json(status, tokens(2))
+    })
+    await expect(fetchWithAuth("/api/v1/alerts", { method: "POST" })).rejects.toMatchObject({ status: 401 })
+
+    expect([getToken(), getRefreshToken()]).toEqual(["access-9", "refresh-9"])
+    expect(expired).not.toHaveBeenCalled()
+    expect(calls.filter((c) => c.url === "/api/v1/alerts")).toHaveLength(1) // not repeated as "second"
+    expect(revoked).toEqual(status === 200 ? [{ refresh_token: "refresh-2" }] : [])
   })
 })
 

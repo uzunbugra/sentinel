@@ -219,28 +219,29 @@ export async function fetchCurrentUser(): Promise<User> {
 
 // Refresh tokens are single-use (the backend rotates them), so concurrent 401s
 // must share one refresh request instead of racing with the same token.
-let refreshInFlight: Promise<AuthTokens | null> | null = null
+let refreshInFlight: Promise<string | null> | null = null
 
 /**
- * Exchange the refresh token for a new token pair.
+ * Exchange the refresh token for a new token pair; resolves to the access token.
  * Resolves to null (and clears tokens) when the backend rejects the refresh
  * token; throws ApiError("network") when the backend cannot be reached and
  * ApiError("rate_limited") on 429, so neither logs the user out.
  */
-export function refreshTokens(): Promise<AuthTokens | null> {
+export function refreshTokens(): Promise<string | null> {
   if (!refreshInFlight) {
-    refreshInFlight = doRefresh().finally(() => {
-      refreshInFlight = null
-    })
+    refreshInFlight = doRefresh()
+      // Read from the storage: someone can have signed in meanwhile.
+      .then(() => (getRefreshToken() ? getToken() : null))
+      .finally(() => {
+        refreshInFlight = null
+      })
   }
   return refreshInFlight
 }
 
-async function doRefresh(): Promise<AuthTokens | null> {
+async function doRefresh(): Promise<void> {
   const refreshToken = getRefreshToken()
-  if (!refreshToken) {
-    return null
-  }
+  if (!refreshToken) return
 
   let res: Response
   try {
@@ -256,18 +257,17 @@ async function doRefresh(): Promise<AuthTokens | null> {
   // The token was not looked at and is still valid.
   if (res.status === 429) throw await errorFromResponse(res)
   if (!res.ok) {
-    clearTokens()
-    return null
+    if (getRefreshToken() === refreshToken) clearTokens()
+    return
   }
 
   const tokens: AuthTokens = await res.json()
-  if (!getRefreshToken()) {
-    // Signed out while waiting; do not sign in again.
+  if (getRefreshToken() === refreshToken) {
+    setTokens(tokens)
+  } else {
+    // Signed out while waiting, maybe also in with another account: that stays as it is.
     revoke(tokens.refresh_token)
-    return null
   }
-  setTokens(tokens)
-  return tokens
 }
 
 /** Ends the session on the server too; otherwise its refresh token works for days. */
@@ -316,7 +316,7 @@ async function send(endpoint: string, options: RequestInit, token: string | null
 export async function renewAccessToken(rejected: string | null): Promise<string | null> {
   const current = getToken()
   if (current && current !== rejected) return current
-  return (await refreshTokens())?.access_token ?? null
+  return refreshTokens()
 }
 
 /**
@@ -331,10 +331,15 @@ export async function fetchWithAuth(
   options: RequestInit = {}
 ): Promise<Response> {
   const sentToken = getToken()
+  const account = getStoredUser()?.user_id
   const res = await send(endpoint, options, sentToken)
   if (res.status !== 401) return res
 
   const retryToken = await renewAccessToken(sentToken)
+  if (retryToken && getStoredUser()?.user_id !== account) {
+    // Another account signed in meanwhile. Do not send the request in its name or end its session.
+    throw new ApiError(401, "Session expired")
+  }
 
   if (retryToken) {
     const retried = await send(endpoint, options, retryToken)
