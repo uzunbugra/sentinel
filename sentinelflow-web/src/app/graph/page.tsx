@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { DatabaseZap, Info, Network } from "lucide-react"
 
 import { NetworkGraph } from "@/components/dashboard/network-graph"
@@ -66,23 +66,29 @@ function GraphView() {
     void loadOverview()
   }, [loadOverview])
 
+  // A slow answer for an earlier account must not replace the one opened last.
+  const lastAccount = useRef(0)
   const openAccount = useCallback(async (target: string) => {
     const invalid = validateIban(target)
     setIbanError(invalid)
     if (invalid) return
+    const request = ++lastAccount.current
+    const show = (state: Load<AccountNetwork>) => {
+      if (request === lastAccount.current) setAccount({ iban: target, state })
+    }
     setIban(target)
-    setAccount({ iban: target, state: { phase: "loading" } })
+    show({ phase: "loading" })
     try {
-      const value = await fetchAccountNetwork(target)
-      setAccount({ iban: target, state: { phase: "done", value } })
+      show({ phase: "done", value: await fetchAccountNetwork(target) })
     } catch (error) {
-      setAccount({ iban: target, state: { phase: "error", error } })
+      show({ phase: "error", error })
     }
   }, [])
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    void openAccount(iban.trim())
+    // Banks print an IBAN in groups of four.
+    void openAccount(iban.replace(/\s/g, ""))
   }
 
   return (
