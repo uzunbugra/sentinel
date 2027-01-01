@@ -167,13 +167,20 @@ export async function login(username: string, password: string): Promise<User> {
       username,
       password,
     }),
+  }).catch(() => {
+    throw new Error("Sunucuya ulaşılamıyor. Bağlantınızı kontrol edin.")
   })
 
   if (res.status === 429) throw await errorFromResponse(res)
-  if (!res.ok) {
-    const error = await res.json().catch(() => ({ detail: "Login failed" }))
-    throw new Error(error.detail || "Login failed")
+  if (res.status === 401) {
+    const { detail } = await res.json().catch(() => ({ detail: "" }))
+    throw new Error(
+      String(detail).startsWith("Account is")
+        ? "Hesabınız kapalı. Yöneticinize başvurun."
+        : "Kullanıcı adı veya parola yanlış."
+    )
   }
+  if (!res.ok) throw new Error("Giriş yapılamadı. Biraz sonra tekrar deneyin.")
 
   const tokens: AuthTokens = await res.json()
   setTokens(tokens)

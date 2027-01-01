@@ -116,16 +116,13 @@ class AuthService:
         if not user:
             user = self._get_user_by_email(username)
 
-        if not user:
+        # Only someone with the password learns that an account exists or is closed:
+        # neither the message nor the time may differ before it is checked.
+        correct = verify_password(password, user.password_hash if user else None)
+        if not user or not correct:
             raise ValueError("Invalid username or password")
-
-        # Check if account is active
         if user.status != "active":
             raise ValueError(f"Account is {user.status}")
-
-        # Verify password
-        if not verify_password(password, user.password_hash):
-            raise ValueError("Invalid username or password")
         self._lock_if_unchanged(user)
 
         # Update last login
