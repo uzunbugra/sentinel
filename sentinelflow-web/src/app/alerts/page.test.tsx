@@ -475,8 +475,8 @@ describe("Alarmlar sayfası", () => {
 
     await waitFor(() => {
       expect(mockApi).toHaveBeenLastCalledWith(
-        `${config.endpoints.alertDismiss("alert-1")}?reason=Maa%C5%9F+%26+prim`,
-        { method: "POST" }
+        config.endpoints.alertDismiss("alert-1"),
+        { method: "POST", body: JSON.stringify({ reason: "Maaş & prim" }) }
       )
     })
     expect(await screen.findByText("(Reddedildi)")).toBeInTheDocument()
@@ -498,7 +498,9 @@ describe("Alarmlar sayfası", () => {
     mockApi.mockResolvedValueOnce({ ...sampleAlert, ...dismissal, dismissed_reason: null })
     await user.click(screen.getByRole("button", { name: "Reddet (False Positive)" }))
     expect(await screen.findByText("(Reddedildi)")).toBeInTheDocument()
-    expect(mockApi).toHaveBeenLastCalledWith(config.endpoints.alertDismiss("alert-1"), { method: "POST" })
+    expect(mockApi).toHaveBeenLastCalledWith(config.endpoints.alertDismiss("alert-1"), {
+      method: "POST", body: JSON.stringify({ reason: null }),
+    })
   })
 
   it("viewer reddedilmiş alarmda kimin, ne zaman, neden reddettiğini görür", async () => {

@@ -848,7 +848,7 @@ export const apiSchema = {
           "Alerts"
         ],
         "summary": "Dismiss an alert",
-        "description": "Mark an alert as dismissed (false positive).",
+        "description": "Mark an alert as dismissed (false positive). Send the reason in the body: a URL stays in the logs of servers and proxies.",
         "operationId": "dismiss_alert_api_v1_alerts__alert_id__dismiss_post",
         "security": [
           {
@@ -870,13 +870,39 @@ export const apiSchema = {
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "description": "Dismissal reason",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Use the body instead",
+              "deprecated": true,
               "title": "Reason"
             },
-            "description": "Dismissal reason"
+            "description": "Use the body instead",
+            "deprecated": true
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AlertDismissRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2687,6 +2713,26 @@ export const apiSchema = {
         ],
         "title": "Alert",
         "description": "Full alert record with database fields."
+      },
+      "AlertDismissRequest": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Free text, optional"
+          }
+        },
+        "type": "object",
+        "title": "AlertDismissRequest",
+        "description": "Why an alert is closed as a false positive."
       },
       "AlertListResponse": {
         "properties": {

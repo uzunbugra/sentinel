@@ -28,11 +28,14 @@ export function DismissForm({ alertId, onDismissed }: {
     if (sending) return
     setSending(true)
     setError(null)
-    const query = reason.trim() ? `?${new URLSearchParams({ reason: reason.trim() })}` : ""
     try {
       // The answer can hold the earlier dismissal of another analyst.
       const { is_dismissed, dismissed_by, dismissed_at, dismissed_reason } =
-        await apiRequest<Dismissal>(config.endpoints.alertDismiss(alertId) + query, { method: "POST" })
+        await apiRequest<Dismissal>(config.endpoints.alertDismiss(alertId), {
+          method: "POST",
+          // In the body: a URL stays in the logs of servers and proxies.
+          body: JSON.stringify({ reason: reason.trim() || null }),
+        })
       onDismissed({ is_dismissed, dismissed_by, dismissed_at, dismissed_reason })
     } catch (err) {
       setError(err)

@@ -454,3 +454,23 @@ class TestLegacyAlertLinkEndpoint:
     def test_marked_deprecated_in_openapi(self):
         op = app.openapi()["paths"]["/api/v1/alerts/{alert_id}/link-case/{case_id}"]["post"]
         assert op["deprecated"] is True
+
+
+class TestDismissAlert:
+    def _dismiss(self, api, alert_id, **request):
+        url = f"/api/v1/alerts/{alert_id}/dismiss"
+        res = api.post(url, headers=api.headers_for("analyst"), **request)
+        assert res.status_code == 200, res.text
+        return res.json()["dismissed_reason"]
+
+    def test_the_reason_comes_in_the_body(self, api):
+        assert self._dismiss(api, "A1", json={"reason": "Maaş & prim"}) == "Maaş & prim"
+
+    def test_callers_of_the_old_form_still_work(self, api):
+        assert self._dismiss(api, "A1", params={"reason": "Maaş"}) == "Maaş"
+        assert self._dismiss(api, "A2") is None
+
+    def test_a_reason_has_a_limit(self, api):
+        url = "/api/v1/alerts/A1/dismiss"
+        res = api.post(url, headers=api.headers_for("analyst"), json={"reason": "x" * 501})
+        assert res.status_code == 422
