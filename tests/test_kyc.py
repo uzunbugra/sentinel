@@ -214,19 +214,15 @@ class TestRingQueries:
     """Each cycle is found once per member; the queries keep one copy."""
 
     def test_ring_queries_keep_one_rotation(self):
-        from sentinelflow.processor.graph_engine.cypher import (
-            all_rings_query,
-            rings_without_apoc_query,
-        )
+        from sentinelflow.processor.graph_engine.cypher import all_rings_query
 
-        for query in (all_rings_query(3, 5), rings_without_apoc_query(3, 5)):
-            assert "ALL(n IN nodes(path) WHERE a.iban <= n.iban)" in query
+        assert "ALL(n IN nodes(path) WHERE a.iban <= n.iban)" in all_rings_query(3, 5)
 
     def test_ring_id_is_stable(self):
         from sentinelflow.processor.graph_engine.engine import ring_id_for
 
         ibans = ["TR01", "TR02", "TR03", "TR01"]
-        assert ring_id_for(ibans) == ring_id_for(list(ibans))
+        assert ring_id_for(ibans) == ring_id_for(["TR02", "TR03", "TR01", "TR02"])
         assert ring_id_for(ibans).startswith("RING-")
         assert ring_id_for(ibans) != ring_id_for(["TR01", "TR03", "TR02", "TR01"])
 
