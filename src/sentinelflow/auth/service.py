@@ -14,7 +14,7 @@ from typing import cast
 
 import jwt
 from loguru import logger
-from sqlalchemy import CursorResult, select, update
+from sqlalchemy import CursorResult, delete, select, update
 from sqlalchemy.orm import Session
 
 from sentinelflow.auth.config import auth_config
@@ -130,6 +130,8 @@ class AuthService:
 
         # Update last login
         self._update_last_login(user)
+
+        self._delete_expired_sessions(user)
 
         # Create tokens
         access_token = self._create_access_token(user)
@@ -375,6 +377,16 @@ class AuthService:
 
         self._session.add(refresh_model)
         return token
+
+    def _delete_expired_sessions(self, user: UserModel) -> None:
+        """Remove the user's expired tokens: they hold an IP address and have no use."""
+        self._session.execute(
+            delete(RefreshTokenModel).where(
+                RefreshTokenModel.user_id == user.user_id,
+                RefreshTokenModel.expires_at < datetime.now(timezone.utc),
+            ),
+            execution_options={"synchronize_session": False},
+        )
 
     def _hash_token(self, token: str) -> str:
         """Hash refresh token for storage."""
