@@ -20,6 +20,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **The alert and case lists can be downloaded as CSV** by analysts and admins, with the chosen filters and up to the newest 5,000 rows. The file opens in a Turkish Excel; text that Excel would run as a formula is made harmless.
 - **An alert can be dismissed with a reason.** The alerts page also shows who dismissed an alert, when and why.
 - **The alert list can be filtered by open and dismissed alerts,** also in the CSV download.
+- **Alerts can be searched** by a whole alert id, transaction id or IBAN, on the alerts page and with the new `search` parameter of `GET /alerts`.
+- **An alert links to the network of its two accounts** on the graph page (`/graph?iban=…`), and so does an account that is selected in the graph.
 - **The case page shows the details of its alerts:** both parties, time, description and model score. Alerts after the first 20 can be loaded too; they were never visible.
 - **The cases can be filtered by open and by assigned to me,** also in the CSV download.
 
@@ -63,6 +65,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Dismissing an alert again replaced who dismissed it, when and why.** The first dismissal stays.
 - **The API never returned who dismissed an alert, when and why.** The three fields were stored, but the answer was always `null`.
 - **The case list could show the cases of the previous filter** when its answer came late, and the refresh button did not update the counters.
+- **The graph and the screening page could show the result of an earlier account or person** when its answer came late. The account search takes an IBAN in groups of four now.
 - **The sign-in page showed the English messages of the API.** They are in Turkish now.
 - **The main fraud type of a case was chosen at random** when its alerts had several types, and the one sent by the analyst was dropped. It is the type with the most alerts now, or the analyst's choice.
 - **The API key of transaction ingestion** is compared in constant time.
