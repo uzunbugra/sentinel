@@ -265,7 +265,7 @@ export function DetectionEngines() {
           className="max-w-2xl"
         >
           <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-signal">
-            {"// Tespit Motorlari"}
+            {"// Tespit Motorları"}
           </span>
           <h2 className="mt-3 font-display text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
             Dört bağımsız sinyal,

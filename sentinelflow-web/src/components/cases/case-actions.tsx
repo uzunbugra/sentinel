@@ -1,15 +1,18 @@
 "use client"
 
-import { useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import {
   allowedTransitions,
   describeCaseError,
+  listAssignees,
   updateCase,
   type Case,
+  type CaseAssignee,
   type CasePriority,
   type CaseStatus,
   type CaseUpdateRequest,
 } from "@/lib/cases"
+import { useAuth } from "@/contexts/auth-context"
 import { statusConfig } from "./case-labels"
 
 const fieldClass = "mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2"
@@ -146,7 +149,32 @@ function PriorityForm({ item, onUpdated }: ActionProps) {
   )
 }
 
-function AssignmentForm({ item, onUpdated }: ActionProps) {
+type Assignees = { people: CaseAssignee[] | null; error: unknown; retry: () => void }
+
+function useAssignees(): Assignees {
+  const [people, setPeople] = useState<CaseAssignee[] | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    listAssignees().then(
+      (found) => active && setPeople(found),
+      (err: unknown) => active && setError(err),
+    )
+    return () => { active = false }
+  }, [attempt])
+
+  const retry = useCallback(() => {
+    setError(null)
+    setAttempt((n) => n + 1)
+  }, [])
+  return { people, error, retry }
+}
+
+function AssignmentForm({ item, onUpdated, assignees }: ActionProps & { assignees: Assignees }) {
+  const { user } = useAuth()
+  const { people, error, retry } = assignees
   const [username, setUsername] = useState(item.assigned_to ?? "")
   const [team, setTeam] = useState(item.assigned_team ?? "")
   return (
@@ -154,22 +182,39 @@ function AssignmentForm({ item, onUpdated }: ActionProps) {
       caseId={item.case_id}
       title="Atama"
       buttonLabel="Atamayı kaydet"
-      canSubmit={!!username.trim()}
+      canSubmit={!!username}
       patch={() => ({
-        assigned_to: username.trim(),
+        assigned_to: username,
         ...(team.trim() ? { assigned_team: team.trim() } : {}),
       })}
       onUpdated={onUpdated}
     >
       <label className="block">
-        Kullanıcı adı
-        <input
+        Atanacak kişi
+        <select
           className={fieldClass}
           value={username}
           onChange={(event) => setUsername(event.target.value)}
           required
-        />
+        >
+          <option value="">{people || error ? "Kişi seçin" : "Yükleniyor..."}</option>
+          {/* The case may belong to an account that was closed since. */}
+          {item.assigned_to && !people?.some((p) => p.username === item.assigned_to) && (
+            <option value={item.assigned_to}>{item.assigned_to}</option>
+          )}
+          {people?.map((person) => (
+            <option key={person.username} value={person.username}>
+              {person.full_name} ({person.username}){person.username === user?.username && " – siz"}
+            </option>
+          ))}
+        </select>
       </label>
+      {error !== null && (
+        <p role="alert" className="text-red-400">
+          Kişi listesi alınamadı.{" "}
+          <button type="button" onClick={retry} className="underline">Tekrar dene</button>
+        </p>
+      )}
       <label className="block">
         Takım (isteğe bağlı)
         <input
@@ -210,6 +255,7 @@ function NoteForm({ item, onUpdated }: ActionProps) {
 }
 
 export function CaseActions({ item, onUpdated }: ActionProps) {
+  const assignees = useAssignees()
   return (
     <section aria-label="Vaka işlemleri" className="space-y-4">
       <StatusForm key={item.status} item={item} onUpdated={onUpdated} />
@@ -218,6 +264,7 @@ export function CaseActions({ item, onUpdated }: ActionProps) {
         key={`${item.assigned_to}:${item.assigned_team}`}
         item={item}
         onUpdated={onUpdated}
+        assignees={assignees}
       />
       <NoteForm item={item} onUpdated={onUpdated} />
     </section>

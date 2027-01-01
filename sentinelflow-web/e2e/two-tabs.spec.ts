@@ -58,3 +58,19 @@ test("an account that signs in in another tab keeps its session when an old refr
   await expect(other.getByText(/toplam$/)).toBeVisible()
   await expect(other).toHaveURL(/\/cases$/)
 })
+
+test("the other tabs follow a sign-out and the account that signs in next", async ({ page, context }) => {
+  await login(page, "viewer")
+  await page.goto("/cases")
+  const other = await context.newPage()
+  await other.goto("/cases")
+  await expect(other.getByRole("heading", { name: "Vakalar" })).toBeVisible()
+
+  await page.getByRole("button", { name: "Çıkış yap" }).click()
+  await expect(other).toHaveURL(/\/login$/)
+
+  await login(page, "analyst")
+  await expect(other).toHaveURL(/\/dashboard$/)
+  await other.locator('a[href="/cases"]').first().click() // no reload: that would read the account again
+  await expect(other.getByRole("banner").getByText("E2E analyst")).toBeVisible()
+})
