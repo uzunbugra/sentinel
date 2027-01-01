@@ -99,6 +99,18 @@ def test_rings_and_an_unknown_account(client, monkeypatch) -> None:
     assert client.get(URLS[2]).status_code == 404
 
 
+def test_a_query_that_takes_too_long_is_504(client, monkeypatch) -> None:
+    error = RuntimeError("stopped")
+    error.code = "Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration"
+    monkeypatch.setattr(graph, "_graph_engine", FakeEngine(error=error))
+    for url in URLS:
+        response = client.get(url)
+        assert (response.status_code, response.json()["detail"]) == (
+            504,
+            "Graph query took too long",
+        )
+
+
 def test_health_answers_while_a_graph_query_runs(client, monkeypatch) -> None:
     started, release = threading.Event(), threading.Event()
 

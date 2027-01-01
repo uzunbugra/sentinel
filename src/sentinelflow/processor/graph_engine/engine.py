@@ -21,12 +21,12 @@ except ImportError:
     logger = logging.getLogger("sentinelflow.graph_engine")
 
 try:
-    from neo4j import Driver, GraphDatabase, Record, Session
+    from neo4j import Driver, GraphDatabase, Query, Record, Session
     from neo4j.exceptions import Neo4jError, ServiceUnavailable
 
     HAS_NEO4J = True
 except ImportError:
-    Driver = GraphDatabase = Record = Session = Any  # type: ignore
+    Driver = GraphDatabase = Query = Record = Session = Any  # type: ignore
     Neo4jError = ServiceUnavailable = Exception  # type: ignore
     HAS_NEO4J = False
 
@@ -44,6 +44,17 @@ from .cypher import (
     fraud_rings_query,
 )
 from .types import FraudRing, TransactionData
+
+# Neo4j stops a search after this time. The number of paths grows with every payment per
+# account, so a search for rings between busy accounts could otherwise run for hours.
+QUERY_TIMEOUT_SECONDS = 10.0
+# The detector checks every transaction; the ones behind it wait.
+RING_CHECK_TIMEOUT_SECONDS = 5.0
+
+
+def is_query_timeout(error: Exception) -> bool:
+    """Whether Neo4j stopped the query because of its time limit."""
+    return "TransactionTimedOut" in str(getattr(error, "code", ""))
 
 
 def ring_id_for(ibans: list[str]) -> str:
@@ -214,7 +225,7 @@ class GraphEngine:
             Her kayıt bir dict olarak liste halinde döner; boş sonuçta []
         """
         with self._session() as session:
-            result = session.run(cypher, params or {})
+            result = session.run(Query(cypher, timeout=QUERY_TIMEOUT_SECONDS), params or {})
             return [dict(record) for record in result]
 
     def __enter__(self) -> GraphEngine:
@@ -368,7 +379,8 @@ class GraphEngine:
             "transaction_id": transaction_id,
         }
         with self._session() as session:
-            rings = [_ring(r) for r in session.run(fraud_rings_query(min_hops, max_hops), params)]
+            query = Query(fraud_rings_query(min_hops, max_hops), timeout=RING_CHECK_TIMEOUT_SECONDS)
+            rings = [_ring(r) for r in session.run(query, params)]
 
         for ring in rings:
             logger.warning(
@@ -383,6 +395,7 @@ class GraphEngine:
         max_hops: int = 5,
         min_amount: float = 1000.0,
         limit: int = 50,
+        time_window_hours: int = 168,  # like detect_fraud_rings
     ) -> list[FraudRing]:
         """
         Scan the entire graph for fraud rings (batch detection).
@@ -394,13 +407,19 @@ class GraphEngine:
             max_hops: Maximum ring size
             min_amount: Minimum total amount in ring
             limit: Maximum rings to return
+            time_window_hours: Only consider transactions within this window
 
         Returns:
             List of all detected fraud rings
         """
-        params = {"min_amount": min_amount, "limit": limit}
+        params = {
+            "min_amount": min_amount,
+            "limit": limit,
+            "time_window_hours": time_window_hours,
+        }
         with self._session() as session:
-            rings = [_ring(r) for r in session.run(all_rings_query(min_hops, max_hops), params)]
+            query = Query(all_rings_query(min_hops, max_hops), timeout=QUERY_TIMEOUT_SECONDS)
+            rings = [_ring(r) for r in session.run(query, params)]
 
         logger.info(f"Full scan complete: {len(rings)} rings detected")
         return rings
