@@ -39,7 +39,8 @@ export interface FraudRing {
 }
 
 export type GraphOverview =
-  | { kind: "ok"; data: GraphData; rings: FraudRing[] }
+  /** `rings` is null when only the ring search failed, e.g. took too long (504). */
+  | { kind: "ok"; data: GraphData; rings: FraudRing[] | null }
   | { kind: "unavailable" }
 
 export type AccountNetwork =
@@ -53,7 +54,10 @@ export async function fetchGraphOverview(hours = 24, limit = 100): Promise<Graph
   const params = new URLSearchParams({ limit: String(limit), hours: String(hours) })
   try {
     const data = await apiRequest<GraphData>(`${config.endpoints.graphData}?${params}`)
-    const rings = await apiRequest<FraudRing[]>(config.endpoints.graphRings)
+    const rings = await apiRequest<FraudRing[]>(config.endpoints.graphRings).catch((err) => {
+      if (err instanceof ApiError && err.status === 504) return null
+      throw err
+    })
     return { kind: "ok", data, rings }
   } catch (err) {
     if (isUnavailable(err)) return { kind: "unavailable" }

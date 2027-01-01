@@ -110,7 +110,7 @@ export function AiChat() {
       >
         {messages.length === 0 && !isTyping && (
           <p className="text-[12px] text-muted">
-            Dolandırıcılık türleri, MASAK eşikleri veya tespit kuralları hakkında soru sorun.
+            Alarm tipleri, tespit kuralları veya MASAK bildirimi hakkında soru sorun.
           </p>
         )}
         {messages.map((msg, i) => (

@@ -25,6 +25,13 @@ describe("fetchGraphOverview", () => {
     expect(await fetchGraphOverview()).toEqual({ kind: "unavailable" })
   })
 
+  it("keeps the graph when only the ring search took too long", async () => {
+    mockApi
+      .mockResolvedValueOnce(realGraph)
+      .mockRejectedValueOnce(new ApiError(504, "Graph query took too long"))
+    expect(await fetchGraphOverview()).toEqual({ kind: "ok", data: realGraph, rings: null })
+  })
+
   it("returns the graph with its rings", async () => {
     mockApi.mockResolvedValueOnce(realGraph).mockResolvedValueOnce([ring])
     expect(await fetchGraphOverview()).toEqual({ kind: "ok", data: realGraph, rings: [ring] })

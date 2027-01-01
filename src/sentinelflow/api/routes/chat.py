@@ -2,22 +2,14 @@
 # SentinelFlow - AI Chat API Routes
 # =============================================================================
 """
-AI-powered chat interface for fraud analysis assistance.
+Help assistant: fixed answers about the alert types, chosen by keywords.
 
-Provides natural language interface for:
-- Asking about suspicious activities
-- Getting explanations for fraud alerts
-- Querying system statistics
-- Understanding fraud patterns
-
-Note: This is a rule-based chatbot. For production, integrate with:
-- OpenAI GPT-4
-- Local LLM (Llama, Mistral)
-- RAG with fraud knowledge base
+It uses no language model and does not look at transactions or alerts.
 """
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -59,202 +51,219 @@ class ChatResponse(BaseModel):
 # Knowledge Base (Rule-based responses)
 # =============================================================================
 
-FRAUD_KNOWLEDGE = {
+# What the code of this project does; change it together with the detectors.
+FRAUD_KNOWLEDGE: dict[str, dict[str, Any]] = {
     "circular_ring": {
-        "description": "Döngüsel transfer (Circular Ring), paranın A → B → C → A şeklinde döngüsel olarak transfer edilmesidir. Bu, kara para aklama işlemlerinin tipik bir göstergesidir.",
+        "title": "Döngüsel transfer (para halkası)",
+        "description": (
+            "Paranın A → B → C → A gibi bir yoldan ilk hesaba geri dönmesidir. "
+            "Paranın kaynağını gizlemek için kullanılabilir."
+        ),
         "indicators": [
-            "3-6 hesap arasında döngüsel para akışı",
-            "Her transferde %5-10 azalan tutarlar",
-            "Kısa sürede (24-72 saat) tamamlanan döngü",
-            "Hesapların daha önce birbiriyle işlem yapmamış olması",
+            "Neo4j grafiğinde en az 3 transferlik kapalı bir yol aranır",
+            "Tutarların azalması veya işlemlerin arasındaki süre kontrol edilmez",
         ],
-        "action": "Bu tür bir tespit, MASAK'a bildirilmesi gereken Şüpheli İşlem Bildirimi (ŞİB) kapsamındadır.",
+        "action": "Halkadaki hesapları Ağ grafiği sayfasında inceleyin ve alarmdan vaka açın.",
     },
     "impossible_travel": {
-        "description": "İmkansız Seyahat tespiti, fiziksel olarak mümkün olmayan lokasyon değişikliklerini tespit eder. Örneğin, İstanbul'da işlem yapıldıktan 10 dakika sonra Berlin'de işlem yapılması.",
+        "title": "İmkansız seyahat",
+        "description": (
+            "Aynı hesabın iki işlemi, aradaki sürede gidilemeyecek kadar uzak iki şehirden "
+            "gelmiştir. Örnek: Ankara'dan 10 dakika sonra Berlin."
+        ),
         "indicators": [
-            "900 km/h üzerinde hesaplanan seyahat hızı",
-            "Farklı ülkelerden kısa sürede işlemler",
-            "Yeni cihaz/IP adresi kullanımı",
+            "İki şehir arasındaki hız varsayılan olarak 900 km/saati aşarsa alarm oluşur",
+            "Yalnız sistemin tanıdığı şehirler karşılaştırılır",
+            "Cihaz ve IP adresi kontrol edilmez",
         ],
-        "action": "Hesap ele geçirme (Account Takeover) şüphesi ile müşteri ile acil iletişime geçilmelidir.",
+        "action": "Hesap ele geçirilmiş olabilir; müşteriyle iletişime geçin.",
+    },
+    "blacklist_keyword": {
+        "title": "Riskli kelime",
+        "description": "İşlem açıklamasında riskli sayılan bir kelime geçmektedir.",
+        "indicators": [
+            "Bahis ve kumar: bahis, casino, kumar",
+            "Kripto: kripto, bitcoin, usdt",
+            "Gizlilik ve acele: offshore, gizli, acil",
+        ],
+        "action": "Kelime masum bir cümlede de geçebilir; açıklamanın tamamını okuyun.",
+    },
+    "ml_model": {
+        "title": "Fraud modeli",
+        "description": (
+            "Tek bir LightGBM modeli her işleme 0 ile 1 arasında bir skor verir. Model, kara "
+            "para aklama için hazırlanmış yapay SAML-D veri setiyle eğitildi."
+        ),
+        "indicators": [
+            "Tutar, saat, ödeme tipi, ülke ve para birimi",
+            "Hesapların son 24 saat ve 7 gündeki işlemleri",
+            "Skor modelin eşiğine ulaşırsa alarm oluşur",
+        ],
+        "action": (
+            "Alarm detayındaki 5 özellik, skoru en çok neyin etkilediğini gösterir. Skor tek "
+            "başına kanıt değildir."
+        ),
     },
     "structuring": {
-        "description": "Yapılandırma (Structuring/Smurfing), MASAK bildirim eşiğinin (75.000 TL) altında kalacak şekilde işlemlerin parçalara bölünmesidir.",
+        "title": "Yapılandırma (smurfing)",
+        "description": (
+            "Büyük bir tutarın, bildirim veya kimlik tespiti sınırına takılmamak için küçük "
+            "işlemlere bölünmesidir."
+        ),
         "indicators": [
-            "74.000-74.999 TL arası çoklu işlemler",
-            "Aynı gün içinde farklı alıcılara transferler",
-            "Toplam tutar eşiği geçen parçalı işlemler",
+            "SentinelFlow'da buna özel bir kural yoktur",
+            "Fraud modeli hesabın son işlem sayısını ve toplam tutarını dikkate alır",
         ],
-        "action": "MASAK mevzuatı ihlali - Şüpheli İşlem Bildirimi zorunludur.",
+        "action": "Aynı hesabın yakın tarihli işlemlerini birlikte değerlendirin.",
     },
     "ml_ensemble": {
-        "description": "ML Ensemble tespiti, IsolationForest, XGBoost ve AutoEncoder modellerinin birleşik oylama sonucuyla tespit edilmiştir.",
-        "indicators": [
-            "İstatistiksel olarak anormal işlem tutarı",
-            "Kullanıcı davranış profilinden sapma",
-            "Çoklu model tarafından şüpheli olarak işaretlenme",
-        ],
-        "action": "Yapay zeka güvenilirlik skoru %85+ ise manuel inceleme önerilir.",
+        "title": "ML Ensemble (eski alarmlar)",
+        "description": (
+            "Eski bir sürümün alarm tipidir. Yeni alarm üretmez; yerini tek LightGBM modeli aldı."
+        ),
+        "indicators": ["Yalnız eski alarm kayıtlarında görülür"],
+        "action": "Yeni alarmlar için fraud modelini sorun.",
     },
 }
 
-COMMON_RESPONSES = {
-    "greeting": [
-        "Merhaba! SentinelFlow AI asistanıyım. Size fraud tespiti ve uyarılar hakkında yardımcı olabilirim.",
-        "Hoş geldiniz! Şüpheli işlemler veya fraud kalıpları hakkında sorularınızı yanıtlayabilirim.",
-    ],
-    "help": [
-        "Size şu konularda yardımcı olabilirim:\n"
-        "• Fraud türlerini açıklama\n"
-        "• Şüpheli işlem kalıplarını analiz etme\n"
-        "• MASAK uyumluluğu hakkında bilgi\n"
-        "• Alert'ler hakkında detay sağlama\n\n"
-        "Örnek sorular:\n"
-        "- 'Döngüsel transfer nedir?'\n"
-        "- 'Bu işlem neden şüpheli?'\n"
-        "- 'MASAK eşiği ne kadar?'"
-    ],
-    "masak": [
-        "MASAK (Mali Suçları Araştırma Kurulu), Türkiye'nin mali istihbarat birimidir.\n\n"
-        "Önemli eşikler:\n"
-        "• 75.000 TL üzeri nakit işlemler bildirilmelidir\n"
-        "• Şüpheli İşlem Bildirimi (ŞİB) zorunluluğu\n"
-        "• 10 iş günü içinde bildirim yapılmalı\n\n"
-        "SentinelFlow, MASAK uyumlu raporlama desteği sağlar."
-    ],
-    "unknown": [
-        "Üzgünüm, bu konuda kesin bir yanıtım yok. Fraud türleri, MASAK uyumluluğu veya şüpheli işlem kalıpları hakkında sorular sorabilirsiniz.",
-        "Bu soruyu tam anlayamadım. 'yardım' yazarak neler sorabileceğinizi görebilirsiniz.",
-    ],
-}
+GREETING = (
+    "Merhaba! SentinelFlow yardım asistanıyım. Alarm tipleri ve tespit kuralları hakkındaki "
+    "sorulara hazır yanıtlar veririm."
+)
+HELP = (
+    "Şunları sorabilirsiniz:\n"
+    "• Alarm tipleri: döngüsel transfer, imkansız seyahat, riskli kelime, fraud modeli\n"
+    "• Yapılandırma (smurfing) nedir?\n"
+    "• MASAK'a bildirim\n\n"
+    "İşlemlere ve alarmlara bakamam; onlar için Alarmlar sayfasını kullanın."
+)
+# No amounts: the limits change, and a fixed answer would go out of date.
+MASAK = (
+    "MASAK (Mali Suçları Araştırma Kurulu), Türkiye'nin mali istihbarat birimidir.\n\n"
+    "• Şüpheli işlem, tutarı ne olursa olsun bildirilir\n"
+    "• Bildirim süresi, şüphenin oluşmasından itibaren en geç 10 iş günüdür\n"
+    "• Kimlik tespiti sınırları zaman zaman değişir; güncel tutar için masak.hmb.gov.tr "
+    "adresine bakın\n\n"
+    "SentinelFlow MASAK'a bildirim göndermez; bildirimi yetkili kişi yapar."
+)
+STATS = (
+    "Sayılara ben bakamam. İşlem ve alarm sayıları panonun üstündeki kartlarda, vaka sayıları "
+    "Vakalar sayfasında; alarmları tipe göre Alarmlar sayfasında süzebilirsiniz."
+)
+UNKNOWN = "Bu soruya hazır bir yanıtım yok. 'Yardım' yazarak neler sorabileceğinizi görebilirsiniz."
+TYPES_QUESTION = "Hangi alarm tipleri var?"
 
 
 # =============================================================================
 # Intent Detection
 # =============================================================================
 
+# Beginnings of words, without Turkish letters, so that suffixes do not matter.
+_TOPICS: dict[str, tuple[str, ...]] = {
+    "circular_ring": ("dongu", "circular", "halka"),
+    "impossible_travel": ("imkansiz", "seyahat", "travel", "impossible"),
+    "blacklist_keyword": ("kelime", "keyword", "blacklist", "karaliste"),
+    "structuring": ("yapilandirma", "smurf", "structuring", "parcala"),
+    "ml_ensemble": ("ensemble",),
+    "ml_model": ("model", "makine", "yapay", "lightgbm", "skor"),
+}
+
 
 def detect_intent(message: str) -> tuple[str, dict[str, Any]]:
     """Detect user intent from message."""
-    text = fold_text(message).strip()
+    text = fold_text(message)
+    words = re.findall(r"[a-z0-9]+", text)
 
-    if any(w in text for w in ["merhaba", "selam", "hello", "hi"]):
-        return "greeting", {}
-
-    if any(w in text for w in ["yardim", "help", "ne sorabilir", "neler"]):
-        return "help", {}
-
-    if any(w in text for w in ["masak", "bddk", "bildirim", "esik"]):
-        return "masak", {}
+    def starts(*stems: str) -> bool:
+        return any(word.startswith(stems) for word in words)
 
     for fraud_type in FRAUD_KNOWLEDGE:
-        if fraud_type.replace("_", " ") in text or fraud_type in text:
+        if fraud_type in text or fraud_type.replace("_", " ") in text:
             return "fraud_explain", {"fraud_type": fraud_type}
+    for fraud_type, stems in _TOPICS.items():
+        if starts(*stems):
+            return "fraud_explain", {"fraud_type": fraud_type}
+    # Too short to be the beginning of a word: "ai" and "hi" are in many others.
+    if {"ml", "ai", "ring"} & set(words):
+        return "fraud_explain", {"fraud_type": "circular_ring" if "ring" in words else "ml_model"}
 
-    if any(w in text for w in ["dongusel", "circular", "ring", "halka"]):
-        return "fraud_explain", {"fraud_type": "circular_ring"}
-
-    if any(w in text for w in ["imkansiz", "seyahat", "travel", "impossible"]):
-        return "fraud_explain", {"fraud_type": "impossible_travel"}
-
-    if any(w in text for w in ["yapilandirma", "smurfing", "structuring", "parcala"]):
-        return "fraud_explain", {"fraud_type": "structuring"}
-
-    if any(w in text for w in ["ml", "makine", "yapay zeka", "ensemble", "ai"]):
-        return "fraud_explain", {"fraud_type": "ml_ensemble"}
-
-    if any(w in text for w in ["neden supheli", "why suspicious", "neden fraud"]):
+    if starts("masak", "bddk", "bildir", "esik", "esig"):
+        return "masak", {}
+    if "neden" in words or "why" in words:
         return "explain_alert", {}
-
-    if any(w in text for w in ["istatistik", "kac", "toplam", "stat"]):
+    if starts("istatistik", "kac", "toplam", "stat", "oran", "yaygin"):
         return "stats", {}
-
+    if {"tip", "tur"} & set(words) or starts("tipi", "tipl", "turu", "turl"):
+        return "types", {}
+    if starts("yardim", "help", "neler", "sorabil"):
+        return "help", {}
+    if starts("merhaba", "selam", "hello") or "hi" in words:
+        return "greeting", {}
     return "unknown", {}
+
+
+def _explain(fraud_type: str) -> str:
+    knowledge = FRAUD_KNOWLEDGE[fraud_type]
+    indicators = "\n".join(f"• {item}" for item in knowledge["indicators"])
+    return (
+        f"**{knowledge['title']}**\n\n{knowledge['description']}\n\n"
+        f"**Nasıl tespit edilir:**\n{indicators}\n\n"
+        f"**Öneri:**\n{knowledge['action']}"
+    )
 
 
 def generate_response(intent: str, params: dict[str, Any], context: dict[str, Any]) -> ChatResponse:
     """Generate response based on intent."""
-    import random
-
     if intent == "greeting":
-        return ChatResponse(
-            response=random.choice(COMMON_RESPONSES["greeting"]),
-            suggestions=["Fraud türlerini açıkla", "MASAK hakkında bilgi ver", "Yardım"],
-        )
+        return ChatResponse(response=GREETING, suggestions=[TYPES_QUESTION, "Yardım"])
 
     if intent == "help":
         return ChatResponse(
-            response=random.choice(COMMON_RESPONSES["help"]),
-            suggestions=["Döngüsel transfer nedir?", "İmkansız seyahat ne demek?", "MASAK eşiği"],
+            response=HELP,
+            suggestions=["Döngüsel transfer nedir?", "İmkansız seyahat nedir?", "MASAK bildirimi"],
         )
 
     if intent == "masak":
         return ChatResponse(
-            response=random.choice(COMMON_RESPONSES["masak"]),
-            suggestions=["Şüpheli işlem bildirimi nasıl yapılır?", "Fraud türleri"],
+            response=MASAK, suggestions=["Yapılandırma (smurfing) nedir?", TYPES_QUESTION]
         )
 
-    if intent == "fraud_explain":
-        fraud_type = params.get("fraud_type", "")
-        if fraud_type in FRAUD_KNOWLEDGE:
-            knowledge = FRAUD_KNOWLEDGE[fraud_type]
-            indicators_text = "\n".join(f"• {ind}" for ind in knowledge["indicators"])
-
-            response = f"""**{fraud_type.replace('_', ' ').title()}**
-
-{knowledge['description']}
-
-**Göstergeler:**
-{indicators_text}
-
-**Önerilen Aksiyon:**
-{knowledge['action']}"""
-
-            return ChatResponse(
-                response=response,
-                suggestions=["Diğer fraud türleri", "MASAK bildirimi", "İstatistikleri göster"],
-                sources=["SentinelFlow Fraud Knowledge Base"],
-                confidence=0.95,
-            )
+    if intent == "types":
+        names = [
+            f"• {knowledge['title']}"
+            for fraud_type, knowledge in FRAUD_KNOWLEDGE.items()
+            if fraud_type not in ("structuring", "ml_ensemble")
+        ]
+        return ChatResponse(
+            response="SentinelFlow'un ürettiği alarm tipleri:\n" + "\n".join(names),
+            suggestions=["Riskli kelime nedir?", "Fraud modeli nasıl çalışır?"],
+        )
 
     if intent == "explain_alert":
-        alert_context = context.get("alert", {})
-        fraud_type = alert_context.get("fraud_type", context.get("fraud_type", ""))
-        amount = alert_context.get("amount", context.get("amount", 0))
+        alert = context.get("alert") or context
+        params = {"fraud_type": str(alert.get("fraud_type")) if isinstance(alert, dict) else ""}
 
-        if fraud_type and fraud_type in FRAUD_KNOWLEDGE:
-            knowledge = FRAUD_KNOWLEDGE[fraud_type]
-            response = f"""Bu işlem **{fraud_type.replace('_', ' ').title()}** olarak tespit edildi.
-
-{knowledge['description']}
-
-İşlem tutarı: {amount:,.2f} TL
-
-Bu tespitin nedeni, sistemin yukarıdaki kalıpları bu işlemde tespit etmiş olmasıdır."""
-
-            return ChatResponse(
-                response=response,
-                suggestions=["Detaylı analiz", "Benzer vakalar", "Aksiyon öner"],
-                confidence=0.9,
-            )
-
+    if params.get("fraud_type") in FRAUD_KNOWLEDGE:
         return ChatResponse(
-            response="Bu alert için ek bağlam bilgisi gerekiyor. Hangi fraud türü hakkında bilgi istiyorsunuz?",
-            suggestions=list(FRAUD_KNOWLEDGE.keys()),
+            response=_explain(params["fraud_type"]),
+            suggestions=[TYPES_QUESTION, "MASAK bildirimi"],
+            sources=["SentinelFlow Fraud Knowledge Base"],
+            confidence=0.95,
+        )
+
+    if intent == "explain_alert":
+        return ChatResponse(
+            response=(
+                "Tek tek alarmlara bakamam. Alarmın nedeni Alarmlar sayfasındaki detayında yazar. "
+                "Alarmın tipini sorarsanız nasıl tespit edildiğini anlatırım."
+            ),
+            suggestions=[TYPES_QUESTION, "Fraud modeli nasıl çalışır?"],
         )
 
     if intent == "stats":
-        return ChatResponse(
-            response="İstatistikler için dashboard'daki 'System Stats' bölümünü kontrol edebilirsiniz. `/api/v1/system/stats` endpoint'i üzerinden de verilere ulaşabilirsiniz.",
-            suggestions=["Fraud oranı nedir?", "En yaygın fraud türü hangisi?"],
-        )
+        return ChatResponse(response=STATS, suggestions=[TYPES_QUESTION, "Yardım"])
 
-    return ChatResponse(
-        response=random.choice(COMMON_RESPONSES["unknown"]),
-        suggestions=["Yardım", "Fraud türleri", "MASAK bilgisi"],
-        confidence=0.5,
-    )
+    return ChatResponse(response=UNKNOWN, suggestions=["Yardım", TYPES_QUESTION], confidence=0.5)
 
 
 # =============================================================================
@@ -268,8 +277,7 @@ async def chat(message: ChatMessage, _user: User = Depends(require_viewer)) -> C
     """
     Process a chat message and return AI response.
 
-    This is a rule-based chatbot for fraud analysis assistance.
-    For production, integrate with LLM APIs.
+    The answers are fixed texts, chosen by keywords.
     """
     try:
         intent, params = detect_intent(message.message)
@@ -295,8 +303,8 @@ async def get_suggestions(_user: User = Depends(require_viewer)) -> list[str]:
     return [
         "Döngüsel transfer nedir?",
         "İmkansız seyahat tespiti nasıl çalışır?",
+        "Fraud modeli nasıl çalışır?",
         "MASAK bildirimi ne zaman yapılmalı?",
-        "ML modelleri nasıl fraud tespit eder?",
         "Yapılandırma (smurfing) nedir?",
     ]
 

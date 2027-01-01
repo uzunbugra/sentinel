@@ -6,6 +6,7 @@ import type { User } from "@/lib/auth"
 const mocks = vi.hoisted(() => ({
   user: null as User | null,
   wsAlerts: [] as Record<string, unknown>[],
+  isConnected: false,
 }))
 vi.mock("@/lib/auth", async (orig) => ({ ...(await orig()), apiRequest: vi.fn() }))
 vi.mock("@/contexts/auth-context", () => ({
@@ -19,7 +20,7 @@ vi.mock("@/contexts/auth-context", () => ({
   }),
 }))
 vi.mock("@/hooks/use-websocket", () => ({
-  useWebSocket: () => ({ isConnected: false, alerts: mocks.wsAlerts }),
+  useWebSocket: () => ({ isConnected: mocks.isConnected, alerts: mocks.wsAlerts }),
 }))
 vi.mock("@/components/layout/header", () => ({
   Header: () => <header data-testid="mock-header" />,
@@ -90,6 +91,7 @@ const emptyResponse = {
 beforeEach(() => {
   mocks.user = null
   mocks.wsAlerts = []
+  mocks.isConnected = false
   mockApi.mockReset()
 })
 
@@ -282,6 +284,18 @@ describe("Alarmlar sayfası", () => {
     expect(within(nav).getByRole("button", { name: "Sonraki" })).toBeEnabled()
   })
 
+  it("filtre değişince ilk sayfaya döner", async () => {
+    mockApi.mockResolvedValue({ ...listResponse, total: 40 })
+    render(<AlertsPage />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("button", { name: "Sonraki" }))
+    await waitFor(() => expect(mockApi).toHaveBeenLastCalledWith(expect.stringContaining("page=2&")))
+    await user.selectOptions(screen.getByLabelText("Seviye filtresi"), "critical")
+    await waitFor(() =>
+      expect(mockApi).toHaveBeenLastCalledWith(expect.stringMatching(/[?]page=1&.*severity=critical/))
+    )
+  })
+
   it("alarm saatini ve detay tarihini İstanbul saatinde gösterir", async () => {
     mockApi.mockResolvedValue({
       ...listResponse,
@@ -310,6 +324,9 @@ describe("Alarmlar sayfası", () => {
   })
 
   it("WebSocket'ten gelen ML alarmını adları, para birimi ve model değerlendirmesiyle gösterir", async () => {
+    mockApi.mockResolvedValue(emptyResponse)
+    const view = render(<AlertsPage />)
+    await screen.findByText("Alarm bulunamadı")
     mocks.wsAlerts = [
       {
         ...sampleAlert,
@@ -323,8 +340,7 @@ describe("Alarmlar sayfası", () => {
         evidence: [mlEvidence],
       },
     ]
-    mockApi.mockResolvedValue(emptyResponse)
-    render(<AlertsPage />)
+    view.rerender(<AlertsPage />)
 
     await waitFor(() => expect(screen.getByText("1 toplam")).toBeInTheDocument())
     const row = await screen.findByText("Canlı Gönderen → Canlı Alıcı")
@@ -420,6 +436,108 @@ describe("Alarmlar sayfası", () => {
         { method: "POST" }
       )
     })
+    expect(await screen.findByText("(Dismissed)")).toBeInTheDocument()
+  })
+})
+
+describe("Canlı alarmlar", () => {
+  const live = (n: number, severity = "high") => ({
+    ...sampleAlert,
+    alert_id: `live-${n}`,
+    severity,
+    sender_name: `Canlı ${n}`,
+  })
+
+  /** Opens the page on `listResponse` and returns a way to deliver live alerts. */
+  async function openPage(response = listResponse) {
+    mockApi.mockResolvedValue(response)
+    const view = render(<AlertsPage />)
+    await screen.findByText(`${response.total} toplam`)
+    return {
+      user: userEvent.setup(),
+      deliver: (...alerts: ReturnType<typeof live>[]) => {
+        mocks.wsAlerts = [...alerts, ...mocks.wsAlerts].slice(0, config.ui.maxAlertsInFeed)
+        view.rerender(<AlertsPage />)
+      },
+      connect: (connected: boolean) => {
+        mocks.isConnected = connected
+        view.rerender(<AlertsPage />)
+      },
+    }
+  }
+
+  it("bir sayfadan çok canlı alarm sayfayı kilitlemez; liste yeniden yüklenir", async () => {
+    const { deliver } = await openPage()
+    mockApi.mockResolvedValue({ ...listResponse, total: 26 })
+    deliver(...Array.from({ length: 25 }, (_, n) => live(25 - n)))
+    expect(screen.getByText("Canlı 25 → Ayşe Demir")).toBeInTheDocument()
+
+    expect(await screen.findByText("26 toplam", {}, { timeout: 2000 })).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    expect(mockApi).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(["istek sürerken", "yanıttan hemen sonra"])(
+    "2. sayfada, toplamın zaten içerdiği alarm %s gelince iki kez sayılmaz",
+    async (when) => {
+      const { user, deliver } = await openPage({ ...listResponse, total: 40 })
+      let answer: (value: unknown) => void = () => {}
+      mockApi.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+      mockApi.mockResolvedValue({ ...listResponse, page: 2, total: 41 })
+      await user.click(screen.getByRole("button", { name: "Sonraki" }))
+
+      if (when === "istek sürerken") deliver(live(1))
+      await act(async () => answer({ ...listResponse, page: 2, total: 41 }))
+      if (when !== "istek sürerken") deliver(live(1))
+      expect(screen.getByText("41 toplam")).toBeInTheDocument()
+
+      // The page settles with one more request.
+      await waitFor(() => expect(mockApi).toHaveBeenCalledTimes(3), { timeout: 2000 })
+      await new Promise((resolve) => setTimeout(resolve, 1200))
+      expect(screen.getByText("41 toplam")).toBeInTheDocument()
+      expect(mockApi).toHaveBeenCalledTimes(3)
+    }
+  )
+
+  it("filtreye uymayan canlı alarmı listeye ve toplama eklemez", async () => {
+    const { user, deliver } = await openPage()
+    await user.selectOptions(screen.getByLabelText("Seviye filtresi"), "critical")
+    await waitFor(() => expect(mockApi).toHaveBeenCalledTimes(2))
+    deliver(live(1, "low"), live(2, "critical"))
+
+    expect(await screen.findByText("Canlı 2 → Ayşe Demir")).toBeInTheDocument()
+    expect(screen.queryByText("Canlı 1 → Ayşe Demir")).toBeNull()
+    expect(screen.getByText("2 toplam")).toBeInTheDocument()
+  })
+
+  it("bağlantı koptuktan sonra geri gelince listeyi yeniden yükler", async () => {
+    const { connect } = await openPage()
+    connect(true)
+    connect(false)
+    expect(mockApi).toHaveBeenCalledTimes(1)
+    mockApi.mockResolvedValue({ ...listResponse, total: 5 })
+    connect(true)
+    expect(await screen.findByText("5 toplam")).toBeInTheDocument()
+  })
+
+  it("önceki filtrenin geç gelen yanıtı yeni listeyi değiştirmez", async () => {
+    const { user } = await openPage()
+    let answerLate: (value: unknown) => void = () => {}
+    mockApi.mockReturnValueOnce(new Promise((resolve) => { answerLate = resolve }))
+    await user.selectOptions(screen.getByLabelText("Seviye filtresi"), "low")
+    mockApi.mockResolvedValue({ ...listResponse, total: 7 })
+    await user.selectOptions(screen.getByLabelText("Seviye filtresi"), "critical")
+    await screen.findByText("7 toplam")
+    await act(async () => answerLate({ ...listResponse, total: 3 }))
+    expect(screen.getByText("7 toplam")).toBeInTheDocument()
+  })
+
+  it("canlı gelen alarm reddedilince satırı güncellenir", async () => {
+    mocks.user = analyst
+    const { user, deliver } = await openPage()
+    deliver(live(1))
+    await user.click(await screen.findByText("Canlı 1 → Ayşe Demir"))
+    await user.click(screen.getByRole("button", { name: "Reddet (False Positive)" }))
     expect(await screen.findByText("(Dismissed)")).toBeInTheDocument()
   })
 })

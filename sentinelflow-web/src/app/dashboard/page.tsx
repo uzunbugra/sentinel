@@ -94,6 +94,19 @@ function toSeverity(value: unknown): Severity {
   return (SEVERITIES as string[]).includes(s) ? (s as Severity) : "medium"
 }
 
+function formatAmount(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("tr-TR", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount)
+  } catch {
+    // Not a three-letter code; one such alert must not take the page down.
+    return `${Math.round(amount).toLocaleString("tr-TR")} ${currency}`
+  }
+}
+
 function toRow(a: Alert3D): AlertRowData {
   return {
     id: a.alert_id,
@@ -101,11 +114,7 @@ function toRow(a: Alert3D): AlertRowData {
     engine: a.fraud_type,
     severity: toSeverity(a.severity),
     detail: a.description || fraudLabel(a.fraud_type),
-    amount: new Intl.NumberFormat("tr-TR", {
-      style: "currency",
-      currency: a.currency || "TRY",
-      maximumFractionDigits: 0,
-    }).format(a.amount ?? 0),
+    amount: formatAmount(a.amount ?? 0, a.currency || "TRY"),
   }
 }
 
@@ -214,7 +223,7 @@ function AlertRow({ a }: { a: AlertRowData }) {
 const MOTORS = [
   { n: "Circular Ring", t: "Neo4j" },
   { n: "Impossible Travel", t: "Redis Geo" },
-  { n: "NLP Blacklist", t: "scikit-learn" },
+  { n: "Kelime Listesi", t: "Python" },
   { n: "ML Fraud Model", t: "LightGBM" },
 ]
 

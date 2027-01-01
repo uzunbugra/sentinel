@@ -34,16 +34,16 @@ def parse_args() -> argparse.Namespace:
         "--topic-in",
         "-i",
         type=str,
-        default="transactions",
-        help="Input topic for transactions",
+        default=None,
+        help="Input topic for transactions (overrides config)",
     )
 
     parser.add_argument(
         "--topic-out",
         "-o",
         type=str,
-        default="alerts",
-        help="Output topic for fraud alerts",
+        default=None,
+        help="Output topic for fraud alerts (overrides config)",
     )
 
     parser.add_argument(
