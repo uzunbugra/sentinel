@@ -169,15 +169,26 @@ class CaseRepository:
         # Calculate aggregates
         # Several alerts of one transaction: its amount counts once.
         total_amount = sum({a.transaction_id: a.amount for a in alerts}.values())
-        fraud_types = list({a.fraud_type for a in alerts})
-        involved_accounts = list(
-            set([a.sender_iban for a in alerts] + [a.receiver_iban for a in alerts])
+        involved_accounts = sorted(
+            {a.sender_iban for a in alerts} | {a.receiver_iban for a in alerts}
         )
-        involved_txns = list({a.transaction_id for a in alerts})
+        involved_txns = sorted({a.transaction_id for a in alerts})
 
         # Determine max severity
         severity_order = {"low": 1, "medium": 2, "high": 3, "critical": 4}
         max_sev = max(alerts, key=lambda a: severity_order.get(a.severity, 0)).severity
+
+        # Most alerts first, then the most severe; the name decides the rest.
+        ranks: dict[str, tuple[int, int]] = {}
+        for a in alerts:
+            count, severity = ranks.get(a.fraud_type, (0, 0))
+            ranks[a.fraud_type] = (count + 1, max(severity, severity_order.get(a.severity, 0)))
+        fraud_types = sorted(ranks, key=lambda t: (-ranks[t][0], -ranks[t][1], t))
+        # The one that the analyst chose, or that the case already had, stays.
+        case = self._session.get(CaseModel, case_id)
+        primary = case.primary_fraud_type if case else None
+        if primary not in ranks:
+            primary = fraud_types[0]
 
         avg_conf = sum(a.confidence for a in alerts) / len(alerts)
 
@@ -198,7 +209,7 @@ class CaseRepository:
                 involved_transactions=involved_txns,
                 first_alert_at=first_alert,
                 last_alert_at=last_alert,
-                primary_fraud_type=fraud_types[0] if fraud_types else None,
+                primary_fraud_type=primary,
                 updated_at=datetime.now(timezone.utc),
             )
         )
