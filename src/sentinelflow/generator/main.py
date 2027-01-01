@@ -21,10 +21,10 @@ import random
 import signal
 import sys
 import time
+from contextlib import nullcontext
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
-from uuid import uuid4
 
 from confluent_kafka import KafkaError, KafkaException, Producer
 from loguru import logger
@@ -32,6 +32,7 @@ from rich.console import Console
 
 # Windows compatibility: disable rich formatting if needed
 WINDOWS_SAFE = os.name == "nt"
+from rich.layout import Layout
 from rich.live import Live
 from rich.panel import Panel
 from rich.table import Table
@@ -39,6 +40,9 @@ from rich.table import Table
 from sentinelflow.config import get_settings
 from sentinelflow.generator.models import FraudType, Transaction
 from sentinelflow.generator.patterns import FraudPatternMixer
+
+QUEUE_WAIT_SECONDS = 10.0
+WHALE_RATIO = 0.01  # normal payments that get an unusually high amount
 
 # =============================================================================
 # Kafka Producer Setup
@@ -60,7 +64,8 @@ class TransactionProducer:
     ):
         self.topic = topic
         self.stats = {
-            "sent": 0,
+            "generated": 0,
+            "sent": 0,  # taken by the queue of the producer
             "delivered": 0,
             "failed": 0,
             "fraud_count": 0,
@@ -91,6 +96,20 @@ class TransactionProducer:
         else:
             self.stats["delivered"] += 1
 
+    def _produce(self, key: bytes, value: bytes) -> None:
+        """Queue a message. While the queue is full, wait for Kafka, at most QUEUE_WAIT_SECONDS."""
+        deadline = time.monotonic() + QUEUE_WAIT_SECONDS
+        while True:
+            try:
+                self.producer.produce(
+                    topic=self.topic, key=key, value=value, callback=self._delivery_callback
+                )
+                return
+            except BufferError:
+                if time.monotonic() >= deadline:
+                    raise
+                self.producer.poll(0.5)
+
     def send(self, transaction: Transaction) -> None:
         """Send a transaction to Kafka."""
         try:
@@ -100,13 +119,7 @@ class TransactionProducer:
             # Use sender_account_id as key for partitioning
             key = str(transaction.sender_account_id).encode("utf-8")
 
-            # Produce message
-            self.producer.produce(
-                topic=self.topic,
-                key=key,
-                value=value,
-                callback=self._delivery_callback,
-            )
+            self._produce(key, value)
 
             self.stats["sent"] += 1
             if transaction.fraud_type != FraudType.NONE:
@@ -123,10 +136,14 @@ class TransactionProducer:
         """Wait for all messages to be delivered."""
         self.producer.flush(timeout)
 
-    def close(self) -> None:
-        """Clean shutdown."""
+    def close(self) -> int:
+        """Clean shutdown; returns how many generated transactions Kafka did not confirm.
+
+        Also those that the queue never took: they have no delivery callback.
+        """
         self.flush()
         logger.info(f"Producer closed. Stats: {self.stats}")
+        return self.stats["generated"] - self.stats["delivered"]
 
 
 # =============================================================================
@@ -189,6 +206,18 @@ def create_sample_panel(transaction: Transaction) -> Panel:
 # =============================================================================
 
 
+def _as_whale(tx: Transaction) -> Transaction:
+    """The same payment with an unusually high amount."""
+    return tx.model_copy(
+        update={
+            "amount": round(Decimal(str(random.uniform(150000.0, 500000.0))), 2),
+            "description": "Yüksek değerli transfer",
+            "fraud_type": FraudType.HIGH_VALUE_ANOMALY,
+            "pattern_label": "whale_transaction",
+        }
+    )
+
+
 def run_generator(
     producer: TransactionProducer,
     mixer: FraudPatternMixer,
@@ -225,100 +254,33 @@ def run_generator(
 
     logger.info(f"Starting generator: batch_size={batch_size}, delay={delay}s")
 
-    if show_dashboard:
-        with Live(console=console, refresh_per_second=2) as live:
-            while running and (max_batches is None or batch_count < max_batches):
-                # Generate batch
-                batch = mixer.generate_batch(batch_size)
-
-                # Send to Kafka
-                for tx in batch:
-                    # === WHALE TRANSACTION INJECTION (1% chance) ===
-                    if random.random() < 0.01:
-                        # Inject a high-value anomaly for AI detector testing
-                        whale_amount = Decimal(str(random.uniform(150000.0, 500000.0)))
-                        tx = Transaction(
-                            transaction_id=uuid4(),
-                            sender_account_id=tx.sender_account_id,
-                            sender_iban=tx.sender_iban,
-                            sender_name=tx.sender_name,
-                            sender_city=tx.sender_city,
-                            receiver_account_id=tx.receiver_account_id,
-                            receiver_iban=tx.receiver_iban,
-                            receiver_name=tx.receiver_name,
-                            receiver_city=tx.receiver_city,
-                            amount=round(whale_amount, 2),
-                            description="Yüksek değerli transfer",
-                            timestamp=tx.timestamp,
-                            fraud_type=FraudType.HIGH_VALUE_ANOMALY,
-                            pattern_label="whale_transaction",
-                        )
-                        producer.stats["whale_count"] += 1
-                        console.print(
-                            f"[bold magenta][!] INJECTING ANOMALY: {float(whale_amount):,.2f} TL[/bold magenta]"
-                        )
-
-                    producer.send(tx)
-                    last_tx = tx
-
-                batch_count += 1
-
-                # Update display
-                stats_table = create_stats_table(producer, batch_count, start_time)
-                if last_tx:
-                    sample_panel = create_sample_panel(last_tx)
-                    from rich.layout import Layout
-
-                    layout = Layout()
-                    layout.split_column(
-                        Layout(stats_table, name="stats"),
-                        Layout(sample_panel, name="sample"),
-                    )
-                    live.update(layout)
-                else:
-                    live.update(stats_table)
-
-                # Wait before next batch
-                time.sleep(delay)
-    else:
+    display = Live(console=console, refresh_per_second=2) if show_dashboard else nullcontext()
+    with display as live:
         while running and (max_batches is None or batch_count < max_batches):
             batch = mixer.generate_batch(batch_size)
-
+            producer.stats["generated"] += len(batch)
             for tx in batch:
-                # === WHALE TRANSACTION INJECTION (1% chance) ===
-                if random.random() < 0.01:
-                    # Inject a high-value anomaly for AI detector testing
-                    whale_amount = Decimal(str(random.uniform(150000.0, 500000.0)))
-                    tx = Transaction(
-                        transaction_id=uuid4(),
-                        sender_account_id=tx.sender_account_id,
-                        sender_iban=tx.sender_iban,
-                        sender_name=tx.sender_name,
-                        sender_city=tx.sender_city,
-                        receiver_account_id=tx.receiver_account_id,
-                        receiver_iban=tx.receiver_iban,
-                        receiver_name=tx.receiver_name,
-                        receiver_city=tx.receiver_city,
-                        amount=round(whale_amount, 2),
-                        description="Yüksek değerli transfer",
-                        timestamp=tx.timestamp,
-                        fraud_type=FraudType.HIGH_VALUE_ANOMALY,
-                        pattern_label="whale_transaction",
-                    )
+                if tx.fraud_type == FraudType.NONE and random.random() < WHALE_RATIO:
+                    tx = _as_whale(tx)
                     producer.stats["whale_count"] += 1
-                    logger.warning(f"[!] INJECTING ANOMALY: {float(whale_amount):,.2f} TL")
-
+                    logger.debug(f"[!] INJECTING ANOMALY: {tx.amount:,.2f} TL")
                 producer.send(tx)
+                last_tx = tx
 
             batch_count += 1
 
-            if batch_count % 10 == 0:
+            if live is not None:
+                layout = Layout()
+                layout.split_column(
+                    Layout(create_stats_table(producer, batch_count, start_time), name="stats"),
+                    *([Layout(create_sample_panel(last_tx), name="sample")] if last_tx else []),
+                )
+                live.update(layout)
+            elif batch_count % 10 == 0:
                 logger.info(f"Batch {batch_count}: {producer.stats['sent']} total sent")
 
             time.sleep(delay)
 
-    # Final flush
-    producer.flush()
     logger.info(f"Generator stopped. Total batches: {batch_count}")
 
 
@@ -458,11 +420,20 @@ def main() -> None:
             max_batches=args.max_batches,
             show_dashboard=not args.no_dashboard,
         )
+    except BufferError:
+        logger.error(f"Kafka took no message for {QUEUE_WAIT_SECONDS:.0f} seconds")
     except Exception as e:
         logger.exception(f"Generator error: {e}")
-        sys.exit(1)
-    finally:
         producer.close()
+        sys.exit(1)
+
+    undelivered = producer.close()
+    if undelivered:
+        logger.error(
+            f"{undelivered} of {producer.stats['generated']} transactions did not reach Kafka "
+            f"at {kafka_servers}"
+        )
+        sys.exit(1)
 
     console.print("\n[green][+] Generator completed successfully![/green]")
 
