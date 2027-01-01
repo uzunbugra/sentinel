@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import userEvent from "@testing-library/user-event"
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import type { User } from "@/lib/auth"
 
 const mocks = vi.hoisted(() => ({
@@ -98,6 +98,18 @@ describe("CasesPage", () => {
     const nav = await screen.findByRole("navigation", { name: "Sayfalama" })
     expect(within(nav).getByRole("button", { name: "Önceki" })).toBeDisabled()
     expect(within(nav).getByRole("button", { name: "Sonraki" })).toBeEnabled()
+  })
+
+  it("filtre değişince ilk sayfaya döner", async () => {
+    mockApi.mockImplementation(async (endpoint) =>
+      endpoint.includes("/stats") ? statsResponse : { ...casesResponse, total: 40 }
+    )
+    const lists = () => mockApi.mock.calls.map(([url]) => url).filter((url) => url.includes("page="))
+    render(<CasesPage />)
+    fireEvent.click(await screen.findByRole("button", { name: "Sonraki" }))
+    await waitFor(() => expect(lists().at(-1)).toContain("page=2&"))
+    fireEvent.change(screen.getByLabelText("Öncelik filtresi"), { target: { value: "P1" } })
+    await waitFor(() => expect(lists().at(-1)).toMatch(/[?]page=1&.*priority=P1/))
   })
 
   it("shows the loading state while the list is being fetched", () => {
