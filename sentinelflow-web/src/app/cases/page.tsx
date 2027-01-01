@@ -117,7 +117,7 @@ export default function CasesPage() {
               <select
                 aria-label="Durum filtresi"
                 value={statusFilter || ""}
-                onChange={(e) => setStatusFilter(e.target.value || null)}
+                onChange={(e) => { setStatusFilter(e.target.value || null); setPage(1) }}
                 className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Tüm Durumlar</option>
@@ -135,7 +135,7 @@ export default function CasesPage() {
               <select
                 aria-label="Öncelik filtresi"
                 value={priorityFilter || ""}
-                onChange={(e) => setPriorityFilter(e.target.value || null)}
+                onChange={(e) => { setPriorityFilter(e.target.value || null); setPage(1) }}
                 className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Tüm Öncelikler</option>

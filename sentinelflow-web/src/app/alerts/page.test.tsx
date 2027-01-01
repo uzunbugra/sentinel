@@ -284,6 +284,18 @@ describe("Alarmlar sayfası", () => {
     expect(within(nav).getByRole("button", { name: "Sonraki" })).toBeEnabled()
   })
 
+  it("filtre değişince ilk sayfaya döner", async () => {
+    mockApi.mockResolvedValue({ ...listResponse, total: 40 })
+    render(<AlertsPage />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("button", { name: "Sonraki" }))
+    await waitFor(() => expect(mockApi).toHaveBeenLastCalledWith(expect.stringContaining("page=2&")))
+    await user.selectOptions(screen.getByLabelText("Seviye filtresi"), "critical")
+    await waitFor(() =>
+      expect(mockApi).toHaveBeenLastCalledWith(expect.stringMatching(/[?]page=1&.*severity=critical/))
+    )
+  })
+
   it("alarm saatini ve detay tarihini İstanbul saatinde gösterir", async () => {
     mockApi.mockResolvedValue({
       ...listResponse,

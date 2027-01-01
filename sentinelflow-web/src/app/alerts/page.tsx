@@ -230,7 +230,7 @@ export default function AlertsPage() {
               <select
                 aria-label="Seviye filtresi"
                 value={severityFilter || ""}
-                onChange={(e) => setSeverityFilter(e.target.value || null)}
+                onChange={(e) => { setSeverityFilter(e.target.value || null); setPage(1) }}
                 className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Tüm Seviyeler</option>
@@ -244,7 +244,7 @@ export default function AlertsPage() {
               <select
                 aria-label="Tip filtresi"
                 value={fraudTypeFilter || ""}
-                onChange={(e) => setFraudTypeFilter(e.target.value || null)}
+                onChange={(e) => { setFraudTypeFilter(e.target.value || null); setPage(1) }}
                 className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Tüm Tipler</option>

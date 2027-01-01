@@ -17,6 +17,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - **The alerts page ran in a loop after 20 live alerts.** It added the same alerts again and again, and the total kept rising. Live alerts also ignored the chosen filters, and alerts raised while the connection was down did not appear until a reload. The page now counts each alert once, applies the filters and loads the list again after a reconnect.
+- **A filter chosen on a later page of the alerts or cases showed "not found".** The page number stayed; the list now starts at its first page.
+- **One alert with an unknown currency code such as `$` broke the dashboard for everyone.** Its amount is shown with the code as it is.
 - **Prometheus never read the API's metrics.** `/metrics` returned the text as one JSON string; it is plain text now. The alert rules were not mounted into the Prometheus container, so none was ever loaded. `HighErrorRate` compared errors per second with a limit meant per minute.
 - **A Redis outage looked like a quiet detector.** Failed location reads were logged and treated as "no earlier location"; they now count as detector errors, and so do transactions that could not be stored for the account history.
 - **People who sign in together are no longer refused.** A login held one of the 10 places of its address until its password was checked, so with 15 correct logins at the same moment 5 got `429` and "60 seconds". They now wait for the ones before them. Failed logins are limited as before, parallel ones too.

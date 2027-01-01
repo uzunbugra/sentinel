@@ -175,6 +175,13 @@ describe("DashboardPage gercek veri", () => {
     )
   })
 
+  it("bilinmeyen para birimi kodu panoyu dusurmez", async () => {
+    alertsResult = [{ ...REST_ALERT, amount: 5000, currency: "$" }]
+    routeApi(STATS)
+    render(<DashboardPage />)
+    expect(await screen.findByText("5.000 $")).toBeInTheDocument()
+  })
+
   it("alarm yoksa bos durum gosterir", async () => {
     routeApi({ ...STATS, alerts_created: 0 })
 
