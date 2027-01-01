@@ -219,28 +219,36 @@ export async function fetchCurrentUser(): Promise<User> {
 
 // Refresh tokens are single-use (the backend rotates them), so concurrent 401s
 // must share one refresh request instead of racing with the same token.
-let refreshInFlight: Promise<AuthTokens | null> | null = null
+let refreshInFlight: Promise<string | null> | null = null
+
+// The tabs of a browser share the tokens, and their access token expires for all of them
+// at the same moment. The lock lets one tab refresh; the others then use its tokens.
+async function oneTabAtATime<T>(run: () => Promise<T>): Promise<T> {
+  // Only browsers on https or localhost have locks.
+  return navigator.locks ? await navigator.locks.request("sentinelflow-refresh", run) : run()
+}
 
 /**
- * Exchange the refresh token for a new token pair.
+ * Exchange the refresh token for a new token pair; resolves to the access token.
  * Resolves to null (and clears tokens) when the backend rejects the refresh
  * token; throws ApiError("network") when the backend cannot be reached and
  * ApiError("rate_limited") on 429, so neither logs the user out.
  */
-export function refreshTokens(): Promise<AuthTokens | null> {
+export function refreshTokens(): Promise<string | null> {
   if (!refreshInFlight) {
-    refreshInFlight = doRefresh().finally(() => {
+    const refreshToken = getRefreshToken()
+    refreshInFlight = oneTabAtATime(() => doRefresh(refreshToken)).finally(() => {
       refreshInFlight = null
     })
   }
   return refreshInFlight
 }
 
-async function doRefresh(): Promise<AuthTokens | null> {
-  const refreshToken = getRefreshToken()
+async function doRefresh(refreshToken: string | null): Promise<string | null> {
   if (!refreshToken) {
     return null
   }
+  if (getRefreshToken() !== refreshToken) return getToken() // another tab was first
 
   let res: Response
   try {
@@ -256,6 +264,7 @@ async function doRefresh(): Promise<AuthTokens | null> {
   // The token was not looked at and is still valid.
   if (res.status === 429) throw await errorFromResponse(res)
   if (!res.ok) {
+    if (getRefreshToken() !== refreshToken) return getToken()
     clearTokens()
     return null
   }
@@ -267,7 +276,7 @@ async function doRefresh(): Promise<AuthTokens | null> {
     return null
   }
   setTokens(tokens)
-  return tokens
+  return tokens.access_token
 }
 
 /** Ends the session on the server too; otherwise its refresh token works for days. */
@@ -316,7 +325,7 @@ async function send(endpoint: string, options: RequestInit, token: string | null
 export async function renewAccessToken(rejected: string | null): Promise<string | null> {
   const current = getToken()
   if (current && current !== rejected) return current
-  return (await refreshTokens())?.access_token ?? null
+  return refreshTokens()
 }
 
 /**
