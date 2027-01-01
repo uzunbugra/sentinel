@@ -158,8 +158,11 @@ function DemoResult({ state }: { state: FormState }) {
       {alertId && (
         <p>
           Alarm <span className="font-mono">{alertId}</span> canlı akışa gönderildi.{" "}
-          <Link href="/alerts" className="text-signal underline">
-            Alarmlara git
+          <Link
+            href={`/alerts?alert=${encodeURIComponent(alertId)}`}
+            className="text-signal underline"
+          >
+            Alarmı aç
           </Link>
         </p>
       )}

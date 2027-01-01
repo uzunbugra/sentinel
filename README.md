@@ -348,6 +348,7 @@ Key configuration parameters (set in `.env`):
 | `NEO4J_USER` | Neo4j database user | `neo4j` |
 | `REDIS_HOST` | Redis cache host | `localhost` |
 | `IMPOSSIBLE_TRAVEL_MAX_SPEED_KMH` | Max travel speed threshold ($km/h$) | `900` |
+| `IMPOSSIBLE_TRAVEL_MIN_DISTANCE_KM` | Closer cities raise no travel alert ($km$) | `150` |
 | `CIRCULAR_TRANSACTION_MIN_DEPTH` | Minimum money ring cycle length | `3` |
 | `JWT_SECRET_KEY` | Secret key for auth tokens | *Configurable* |
 

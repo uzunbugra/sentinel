@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import userEvent from "@testing-library/user-event"
-import { render, screen, within } from "@testing-library/react"
+import { act, render, screen, within } from "@testing-library/react"
 import type { User } from "@/lib/auth"
 import type { GraphData } from "@/lib/graph"
 
-const mocks = vi.hoisted(() => ({ user: null as User | null }))
+const mocks = vi.hoisted(() => ({ user: null as User | null, query: "" }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.query) }))
 vi.mock("@/lib/auth", async (orig) => ({ ...(await orig()), apiRequest: vi.fn() }))
 vi.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({
@@ -19,6 +20,9 @@ vi.mock("@/contexts/auth-context", () => ({
 vi.mock("@/hooks/use-websocket", () => ({
   useWebSocket: () => ({ isConnected: false, alerts: [] }),
 }))
+vi.mock("@/components/graph/account-payments", () => ({
+  AccountPayments: ({ iban }: { iban: string }) => <p>{iban} işlemleri</p>,
+}))
 // The force graph needs a canvas; the page test only checks what it is given.
 vi.mock("@/components/dashboard/network-graph", () => ({
   NetworkGraph: ({ data, title }: { data: GraphData; title?: string }) => (
@@ -30,13 +34,14 @@ vi.mock("@/components/dashboard/network-graph", () => ({
 
 import { apiRequest, ApiError } from "@/lib/auth"
 import { config } from "@/lib/config"
-import { realGraph, ring, RING_B } from "@/test/graph-fixtures"
+import { realGraph, ring, RING_A, RING_B } from "@/test/graph-fixtures"
 import GraphPage from "./page"
 
 const mockApi = vi.mocked(apiRequest)
 const neo4jDown = new ApiError(503, "Graph database not available")
 
 beforeEach(() => {
+  mocks.query = ""
   mocks.user = {
     user_id: "u1",
     username: "viewer",
@@ -90,6 +95,22 @@ describe("GraphPage", () => {
     expect(screen.getByText("Döngüsel transfer bulunmadı.")).toBeInTheDocument()
   })
 
+  it("opens the account named in the address", async () => {
+    mocks.query = `iban=${RING_B}`
+    mockApi.mockImplementation(async (endpoint) => endpoint.includes("/rings") ? [ring] : realGraph)
+    render(<GraphPage />)
+    expect(await screen.findByTestId("account-summary")).toHaveTextContent(RING_B)
+    expect(mockApi.mock.calls.filter(([url]) => url.includes("/graph/account/"))).toHaveLength(1)
+  })
+
+  it("does not ask the API for a broken IBAN in the address", async () => {
+    mocks.query = "iban=abc"
+    mockApi.mockRejectedValueOnce(neo4jDown)
+    render(<GraphPage />)
+    expect(await screen.findByText(/Geçerli bir IBAN/)).toBeInTheDocument()
+    expect(mockApi).toHaveBeenCalledTimes(1)
+  })
+
   it("validates the IBAN before calling the API", async () => {
     mockApi.mockRejectedValueOnce(neo4jDown)
     render(<GraphPage />)
@@ -98,6 +119,32 @@ describe("GraphPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Göster" }))
     expect(screen.getByRole("alert")).toHaveTextContent(/Geçerli bir IBAN/)
     expect(mockApi).toHaveBeenCalledTimes(1)
+  })
+
+  it("accepts an IBAN in groups of four", async () => {
+    mockApi.mockRejectedValueOnce(neo4jDown)
+    render(<GraphPage />)
+    await screen.findByText(/çalışmıyor/)
+    await userEvent.type(screen.getByLabelText("IBAN"), ` ${RING_B.replace(/(.{4})/g, "$1 ")}`)
+    mockApi.mockResolvedValueOnce(realGraph)
+    await userEvent.click(screen.getByRole("button", { name: "Göster" }))
+    expect(await screen.findByTestId("account-summary")).toHaveTextContent(RING_B)
+    expect(mockApi.mock.lastCall![0]).toContain(`/graph/account/${RING_B}?`)
+  })
+
+  it("keeps the account opened last when an earlier one answers late", async () => {
+    mockApi.mockResolvedValueOnce(realGraph).mockResolvedValueOnce([ring])
+    render(<GraphPage />)
+    const open = async (iban: string) =>
+      userEvent.click(await screen.findByRole("button", { name: `${iban} komşuluğunu göster` }))
+    let answerFirst!: (value: unknown) => void
+    mockApi.mockReturnValueOnce(new Promise((done) => { answerFirst = done }))
+    await open(RING_A)
+    mockApi.mockResolvedValueOnce(realGraph)
+    await open(RING_B)
+    expect(await screen.findByTestId("account-summary")).toHaveTextContent(RING_B)
+    await act(async () => { answerFirst({ nodes: [], links: [] }) })
+    expect(screen.getByTestId("account-summary")).toHaveTextContent(`${RING_B}: 3 hesap`)
   })
 
   it("explains a missing account and a stopped graph database", async () => {
@@ -113,6 +160,7 @@ describe("GraphPage", () => {
     mockApi.mockRejectedValueOnce(neo4jDown)
     await userEvent.click(screen.getByRole("button", { name: "Göster" }))
     expect(await screen.findByText(/hesap komşuluğu gösterilemiyor/)).toBeInTheDocument()
+    expect(screen.getByText(`${RING_B} işlemleri`)).toBeInTheDocument()
   })
 
   it("shows a readable error when the overview fails", async () => {

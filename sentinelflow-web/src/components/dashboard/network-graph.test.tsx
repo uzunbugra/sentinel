@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import userEvent from "@testing-library/user-event"
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 
 // Capture the props the graph stub receives so we can assert data flow.
-const graphProps: { graphData?: { nodes: unknown[]; links: unknown[] } } = {}
+const graphProps: {
+  graphData?: { nodes: unknown[]; links: unknown[] }
+  onNodeClick?: (node: unknown, event: MouseEvent) => void
+} = {}
 vi.mock("next/dynamic", () => ({
   default: () => {
     const Stub = (props: Record<string, unknown>) => {
       graphProps.graphData = props.graphData as { nodes: unknown[]; links: unknown[] }
+      graphProps.onNodeClick = props.onNodeClick as typeof graphProps.onNodeClick
       return <div data-testid="force-graph-stub" />
     }
     return Stub
@@ -44,6 +48,15 @@ describe("NetworkGraph", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Yenile" }))
     expect(onRefresh).toHaveBeenCalledOnce()
+  })
+
+  it("opens the neighbourhood of the selected account", async () => {
+    const onAccount = vi.fn()
+    render(<NetworkGraph data={realGraph} onAccount={onAccount} />)
+    act(() => graphProps.onNodeClick!(realGraph.nodes[1], new MouseEvent("click")))
+    await userEvent.click(screen.getByRole("button", { name: "Komşuluğunu göster" }))
+    expect(onAccount).toHaveBeenCalledWith(realGraph.nodes[1].id)
+    expect(screen.queryByRole("button", { name: "Komşuluğunu göster" })).toBeNull()
   })
 
   it("shows the empty state when there is no data and skips the graph", () => {
