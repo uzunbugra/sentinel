@@ -49,6 +49,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **One alert with an unknown currency code such as `$` broke the dashboard for everyone.** Its amount is shown with the code as it is.
 - **Two open tabs signed the user out.** When the access token expired, both tabs used the same single-use refresh token; the one that came second ended the session for both. Now one tab refreshes and the others use its tokens.
 - **Signing out in the web did not end the session.** Only the browser forgot it; its refresh token still worked for up to 7 days. The web now ends it on the server as well. `POST /auth/logout` takes the refresh token in the body and then needs no access token; in the URL, where it ends up in logs, it is deprecated. Other devices of the same account stay signed in.
+- **A tab kept the account it was opened with.** After a sign-out and another sign-in in a second tab, it still showed the first account, while its requests were sent in the name of the second. Every tab follows now.
+- **The amounts of a money ring were added together whatever their currency,** and shown without a unit. The graph stores the currency now; the API has `amounts_by_currency` for rings and accounts. Payments stored before count as TRY.
+- **A page of alerts or cases could repeat or skip a row** when several had the same time, also in the CSV download.
+- **KYC scored a customer without an occupation as a politician.**
+- **The API key of transaction ingestion** is compared in constant time.
 - **Prometheus never read the API's metrics.** `/metrics` returned the text as one JSON string; it is plain text now. The alert rules were not mounted into the Prometheus container, so none was ever loaded. `HighErrorRate` compared errors per second with a limit meant per minute.
 - **A Redis outage looked like a quiet detector.** Failed location reads were logged and treated as "no earlier location"; they now count as detector errors, and so do transactions that could not be stored for the account history.
 - **People who sign in together are no longer refused.** A login held one of the 10 places of its address until its password was checked, so with 15 correct logins at the same moment 5 got `429` and "60 seconds". They now wait for the ones before them. Failed logins are limited as before, parallel ones too.
