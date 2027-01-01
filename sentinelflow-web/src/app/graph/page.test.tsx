@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import userEvent from "@testing-library/user-event"
-import { render, screen, within } from "@testing-library/react"
+import { act, render, screen, within } from "@testing-library/react"
 import type { User } from "@/lib/auth"
 import type { GraphData } from "@/lib/graph"
 
@@ -30,7 +30,7 @@ vi.mock("@/components/dashboard/network-graph", () => ({
 
 import { apiRequest, ApiError } from "@/lib/auth"
 import { config } from "@/lib/config"
-import { realGraph, ring, RING_B } from "@/test/graph-fixtures"
+import { realGraph, ring, RING_A, RING_B } from "@/test/graph-fixtures"
 import GraphPage from "./page"
 
 const mockApi = vi.mocked(apiRequest)
@@ -98,6 +98,32 @@ describe("GraphPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Göster" }))
     expect(screen.getByRole("alert")).toHaveTextContent(/Geçerli bir IBAN/)
     expect(mockApi).toHaveBeenCalledTimes(1)
+  })
+
+  it("accepts an IBAN in groups of four", async () => {
+    mockApi.mockRejectedValueOnce(neo4jDown)
+    render(<GraphPage />)
+    await screen.findByText(/çalışmıyor/)
+    await userEvent.type(screen.getByLabelText("IBAN"), ` ${RING_B.replace(/(.{4})/g, "$1 ")}`)
+    mockApi.mockResolvedValueOnce(realGraph)
+    await userEvent.click(screen.getByRole("button", { name: "Göster" }))
+    expect(await screen.findByTestId("account-summary")).toHaveTextContent(RING_B)
+    expect(mockApi.mock.lastCall![0]).toContain(`/graph/account/${RING_B}?`)
+  })
+
+  it("keeps the account opened last when an earlier one answers late", async () => {
+    mockApi.mockResolvedValueOnce(realGraph).mockResolvedValueOnce([ring])
+    render(<GraphPage />)
+    const open = async (iban: string) =>
+      userEvent.click(await screen.findByRole("button", { name: `${iban} komşuluğunu göster` }))
+    let answerFirst!: (value: unknown) => void
+    mockApi.mockReturnValueOnce(new Promise((done) => { answerFirst = done }))
+    await open(RING_A)
+    mockApi.mockResolvedValueOnce(realGraph)
+    await open(RING_B)
+    expect(await screen.findByTestId("account-summary")).toHaveTextContent(RING_B)
+    await act(async () => { answerFirst({ nodes: [], links: [] }) })
+    expect(screen.getByTestId("account-summary")).toHaveTextContent(`${RING_B}: 3 hesap`)
   })
 
   it("explains a missing account and a stopped graph database", async () => {
