@@ -115,6 +115,7 @@ export function describeCaseError(err: unknown): string {
     case "resolution_required": return "Bu durum için çözüm açıklaması zorunlu."
     case "resolution_not_allowed":
       return "Çözüm açıklaması yalnızca çözülmüş vakalarda değiştirilebilir."
+    case "unknown_assignee": return "Seçilen kişi artık vaka alamıyor. Sayfayı yenileyip başka birini seçin."
     case "unsupported_field": return "Bu alan bu ekrandan değiştirilemez."
     default: return describeError(err)
   }
@@ -181,6 +182,16 @@ export function updateCase(id: string, patch: CaseUpdateRequest): Promise<Case> 
     method: "PATCH",
     body: JSON.stringify(patch),
   })
+}
+
+export interface CaseAssignee {
+  username: string
+  full_name: string
+}
+
+/** Active analysts and admins; the backend refuses everybody else. */
+export function listAssignees(): Promise<CaseAssignee[]> {
+  return apiRequest<CaseAssignee[]>(config.endpoints.caseAssignees)
 }
 
 const openStatuses: CaseStatus[] = [

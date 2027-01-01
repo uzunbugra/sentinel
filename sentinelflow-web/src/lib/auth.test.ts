@@ -261,6 +261,20 @@ describe("login", () => {
 
     await expect(login("analyst", "wrong")).rejects.toThrow("42 saniye sonra")
   })
+
+  it.each([
+    [401, "Invalid username or password", "Kullanıcı adı veya parola yanlış."],
+    [401, "Account is inactive", "Hesabınız kapalı. Yöneticinize başvurun."],
+    [500, "boom", "Giriş yapılamadı. Biraz sonra tekrar deneyin."],
+  ])("explains a %i answer (%s) in Turkish", async (status, detail, message) => {
+    mockFetch(() => json(status, { detail }))
+    await expect(login("analyst", "x")).rejects.toThrow(message)
+  })
+
+  it("says that the server does not answer", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch") }))
+    await expect(login("analyst", "x")).rejects.toThrow("Sunucuya ulaşılamıyor.")
+  })
 })
 
 describe("apiRequest", () => {
