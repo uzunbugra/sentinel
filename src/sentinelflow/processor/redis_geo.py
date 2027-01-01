@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 try:
@@ -60,6 +60,9 @@ class UserLocation:
     longitude: float
     timestamp: datetime
     transaction_id: str | None = None
+    # The one before, so that a transaction which Kafka delivers again is compared with
+    # the same place as the first time and not with itself
+    previous: UserLocation | None = None
 
     def to_dict(self) -> dict:
         """Serialize to dictionary for Redis storage."""
@@ -70,6 +73,7 @@ class UserLocation:
             "longitude": self.longitude,
             "timestamp": self.timestamp.isoformat(),
             "transaction_id": self.transaction_id,
+            "previous": self.previous.to_dict() if self.previous else None,
         }
 
     @classmethod
@@ -85,6 +89,7 @@ class UserLocation:
             longitude=float(data["longitude"]),
             timestamp=timestamp,
             transaction_id=data.get("transaction_id"),
+            previous=cls.from_dict(data["previous"]) if data.get("previous") else None,
         )
 
 
@@ -312,6 +317,10 @@ class RedisGeoClient:
         if stored is not None and timestamp < stored.timestamp <= latest:
             logger.debug(f"Older location ignored: {iban[:12]}... -> {city}")
             return
+        if stored is not None:
+            if transaction_id and stored.transaction_id == transaction_id:
+                return
+            location.previous = replace(stored, previous=None)
 
         key = f"{self.LOCATION_PREFIX}{iban}"
 
@@ -356,6 +365,7 @@ class RedisGeoClient:
         new_longitude: float,
         new_timestamp: datetime,
         max_speed_kmh: float = 900.0,
+        transaction_id: str | None = None,
     ) -> tuple[bool, dict | None]:
         """
         Check if travel from last location is physically possible.
@@ -367,6 +377,7 @@ class RedisGeoClient:
             new_longitude: New longitude
             new_timestamp: New transaction timestamp
             max_speed_kmh: Maximum realistic speed (default: 900 km/h = fast jet)
+            transaction_id: The new transaction, which may be here for the second time
 
         Returns:
             (is_impossible, details_dict)
@@ -374,6 +385,8 @@ class RedisGeoClient:
             - details: Dict with distance, time, speed info (or None)
         """
         last_location = self.get_last_location(iban)
+        if last_location and transaction_id and last_location.transaction_id == transaction_id:
+            last_location = last_location.previous
 
         if last_location is None:
             # First transaction for this user, no prior location

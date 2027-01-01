@@ -181,6 +181,7 @@ class DetectionChecksMixin(DetectorBase):
                 new_longitude=longitude,
                 new_timestamp=timestamp,
                 max_speed_kmh=self.settings.fraud.max_travel_speed_kmh,
+                transaction_id=tx_data.get("transaction_id"),
             )
 
             # Update location for future checks; a failure must not drop the alert.

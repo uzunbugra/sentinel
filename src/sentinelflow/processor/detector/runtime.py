@@ -10,7 +10,7 @@ import signal
 import time
 from typing import Any
 
-from confluent_kafka import KafkaError
+from confluent_kafka import KafkaError, KafkaException, Message, TopicPartition
 from loguru import logger
 from rich.live import Live
 from rich.panel import Panel
@@ -19,6 +19,11 @@ from rich.table import Table
 from .checks import DetectionChecksMixin
 from .publishing import AlertPublishingMixin
 from .types import FraudAlert
+
+
+def _position(msg: Message, *, after: bool = False) -> TopicPartition:
+    """The place of a message in its topic, or the one after it."""
+    return TopicPartition(msg.topic(), msg.partition(), msg.offset() + after)
 
 
 class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
@@ -184,16 +189,25 @@ class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
             self.console.print("\n[green][+] Detector service stopped gracefully[/green]")
 
     def _handle_next_message(self) -> None:
-        """Wait briefly for one Kafka message and process it."""
-        if self._alert_writer:
-            self._alert_writer.save_waiting()
-        msg = self._consumer.poll(timeout=0.1)
+        """Wait briefly for one Kafka message and process it.
+
+        The position in the topic moves on when the alerts of a message are in the
+        database. Until then nothing else is read: the topic keeps the transactions,
+        and after a crash this one is read again.
+        """
+        if self._held:
+            self._release_held()
+        msg = self._consumer.poll(timeout=0.1)  # also paused: Kafka must see the consumer
         if msg is None:
             return
         if msg.error():
             if msg.error().code() != KafkaError._PARTITION_EOF:
                 logger.error(f"Kafka error: {msg.error()}")
                 self.stats.errors += 1
+            return
+        if self._held:  # Kafka assigned the partitions again, without the pause
+            self._consumer.seek(_position(msg))
+            self._consumer.pause(self._consumer.assignment())
             return
         try:
             tx_data = json.loads(msg.value().decode("utf-8"))
@@ -205,6 +219,32 @@ class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
         except Exception as e:
             logger.error(f"Processing error: {e}")
             self.stats.errors += 1
+
+        if self._alert_writer and self._alert_writer.waiting:
+            logger.warning("No transactions are read until the database stores the alerts")
+            self._held = msg
+            self._consumer.pause(self._consumer.assignment())
+            # A new consumer group has no position yet and would start at the end.
+            self._store_position(_position(msg))
+        else:
+            self._store_position(_position(msg, after=True))
+
+    def _release_held(self, *, now: bool = False) -> None:
+        """Read on when the database has stored the alerts that wait."""
+        if self._alert_writer:
+            self._alert_writer.save_waiting(now=now)
+            if self._alert_writer.waiting:
+                return
+        self._store_position(_position(self._held, after=True))
+        self._held = None
+        self._consumer.resume(self._consumer.assignment())
+
+    def _store_position(self, position: TopicPartition) -> None:
+        """Let the consumer commit where the detector starts to read after a restart."""
+        try:
+            self._consumer.store_offsets(offsets=[position])
+        except KafkaException as e:  # the partition belongs to another detector now
+            logger.warning(f"Position in Kafka not stored: {e}")
 
     def _run_with_dashboard(self) -> None:
         """Run with real-time stats dashboard."""

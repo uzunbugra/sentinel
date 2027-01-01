@@ -7,6 +7,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from confluent_kafka import TopicPartition
 from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
@@ -15,7 +16,6 @@ from sqlalchemy.pool import StaticPool
 from sentinelflow.api import alert_stream
 from sentinelflow.database.models import Base
 from sentinelflow.ml.serving import build_scorer
-from sentinelflow.processor import alert_writer
 from sentinelflow.processor.alert_writer import AlertWriter
 from sentinelflow.processor.detector import FraudDetectorService
 from sentinelflow.processor.detector.types import FraudAlert, FraudType
@@ -57,6 +57,52 @@ class Database:
         return {alert.transaction_id: alert.alert_id for alert in alerts}
 
 
+class Topic:
+    """One Kafka partition and its consumer; a new consumer starts at ``committed``."""
+
+    def __init__(self, *ids: str) -> None:
+        self.values = [json.dumps({**TX, "transaction_id": i}).encode() for i in ids]
+        self.committed: int | None = None
+        self.start()
+
+    def start(self) -> None:
+        # Without a committed position the detector starts at the end (``latest``).
+        self.position = len(self.values) if self.committed is None else self.committed
+        self.paused = False
+
+    def poll(self, timeout: float) -> SimpleNamespace | None:
+        if self.paused or self.position >= len(self.values):
+            return None
+        offset = self.position
+        self.position += 1
+        return SimpleNamespace(
+            value=lambda: self.values[offset],
+            error=lambda: None,
+            topic=lambda: "transactions",
+            partition=lambda: 0,
+            offset=lambda: offset,
+        )
+
+    def assignment(self) -> list[TopicPartition]:
+        return [TopicPartition("transactions", 0)]
+
+    def pause(self, partitions: list[TopicPartition]) -> None:
+        self.paused = True
+
+    def resume(self, partitions: list[TopicPartition]) -> None:
+        self.paused = False
+
+    def seek(self, position: TopicPartition) -> None:
+        self.position = position.offset
+
+    def store_offsets(self, offsets: list[TopicPartition]) -> None:
+        (position,) = offsets
+        self.committed = position.offset
+
+    def close(self) -> None:
+        pass
+
+
 @pytest.fixture()
 def database() -> Database:
     return Database()
@@ -64,6 +110,10 @@ def database() -> Database:
 
 @pytest.fixture()
 def detector(tmp_path, database) -> FraudDetectorService:
+    return _detector(tmp_path, database)
+
+
+def _detector(tmp_path, database) -> FraudDetectorService:
     """The keyword rule fires; alerts go to SQLite and to a list instead of Kafka."""
     service = FraudDetectorService(scorer=build_scorer(tmp_path))
     service._alert_writer = AlertWriter(enable_postgres=True, enable_kafka=False)
@@ -83,24 +133,84 @@ def _process(detector: FraudDetectorService, *ids: str) -> None:
         detector._process_transaction({**TX, "transaction_id": transaction_id})
 
 
-def test_alerts_of_an_outage_are_stored_when_the_database_is_back(detector, database, monkeypatch):
+def _read(detector: FraudDetectorService, topic: Topic, times: int = 10) -> None:
+    detector._consumer = topic
+    for _ in range(times):
+        detector._handle_next_message()
+
+
+def test_nothing_more_is_read_until_the_database_has_the_alert(detector, database, monkeypatch):
+    topic = Topic("T-1", "T-2", "T-3")
+    topic.committed = 0
+    topic.start()
     database.up = False
-    _process(detector, "T-1", "T-2", "T-3")
+    _read(detector, topic)
     writer = detector._alert_writer
-    assert database.attempts == 1  # the others do not wait for a timeout
-    assert writer.stats["alerts_waiting"] == 3
-    assert detector.sent == []  # nobody could look them up yet
+    assert database.attempts == 1  # the next one is too early
+    assert writer.stats["alerts_waiting"] == 1
+    assert detector.sent == []  # nobody could look it up yet
+    assert topic.committed == 0
 
     database.up = True
-    detector._handle_next_message()  # too early for the next attempt
-    assert database.alerts() == {}
     monkeypatch.setattr(writer, "_next_attempt", 0.0)
-    detector._handle_next_message()
-
+    _read(detector, topic)
     # Kafka got the same ids.
     assert database.alerts() == {m["transaction_id"]: m["alert_id"] for m in detector.sent}
-    assert len(detector.sent) == 3
+    assert [m["transaction_id"] for m in detector.sent] == ["T-1", "T-2", "T-3"]
     assert writer.stats["alerts_waiting"] == 0
+    assert topic.committed == 3
+
+
+@pytest.mark.parametrize("stop", ["killed", "closed"])
+def test_a_detector_that_stops_in_an_outage_loses_no_alert(tmp_path, database, stop):
+    topic = Topic()
+    topic.values = [json.dumps({**TX, "transaction_id": f"T-{n}"}).encode() for n in range(5)]
+    topic.position = 0  # a new consumer group, which was there before the transactions
+    database.up = False
+    first = _detector(tmp_path, database)
+    _read(first, topic)
+    if stop == "closed":
+        first._close_connections()
+    assert first.sent == []
+    assert database.alerts() == {}
+
+    database.up = True
+    topic.start()
+    second = _detector(tmp_path, database)
+    _read(second, topic)
+    assert set(database.alerts()) == {f"T-{n}" for n in range(5)}
+    assert len(second.sent) == 5
+
+
+def test_a_waiting_alert_is_stored_at_shutdown(detector, database):
+    topic = Topic("T-1", "T-2")
+    topic.position = 0
+    database.up = False
+    _read(detector, topic)
+    database.up = True
+    detector._close_connections()
+    assert set(database.alerts()) == {"T-1"}
+    assert len(detector.sent) == 1
+    assert topic.committed == 1
+
+
+def test_the_pause_survives_a_new_assignment_of_the_partitions(detector, database):
+    topic = Topic("T-1", "T-2", "T-3")
+    topic.position = 0
+    database.up = False
+    _read(detector, topic)
+    topic.paused = False  # as Kafka does
+    _read(detector, topic)
+    assert (topic.paused, topic.position, topic.committed) == (True, 1, 0)
+
+
+def test_a_message_that_cannot_be_read_is_not_read_again(detector, database):
+    topic = Topic("T-1")
+    topic.values.insert(0, b"{")
+    topic.position = 0
+    _read(detector, topic)
+    assert topic.committed == 2
+    assert set(database.alerts()) == {"T-1"}
 
 
 def test_an_alert_of_an_outage_reaches_the_live_stream(detector, database, monkeypatch):
@@ -151,24 +261,6 @@ def test_waiting_alerts_keep_their_time_of_detection(detector, database):
     assert stored.detected_at.replace(tzinfo=None) == waiting.replace(tzinfo=None)
 
 
-def test_waiting_alerts_are_stored_at_shutdown(detector, database):
-    database.up = False
-    _process(detector, "T-1")
-    database.up = True
-    detector._close_connections()
-    assert set(database.alerts()) == {"T-1"}
-    assert len(detector.sent) == 1
-
-
-def test_alerts_that_cannot_be_stored_at_shutdown_are_still_published(detector, database):
-    database.up = False
-    _process(detector, "T-1")
-    flushed = []
-    detector._producer.flush = lambda timeout: flushed.append(len(detector.sent))
-    detector._close_connections()
-    assert flushed == [1]  # published before Kafka is closed
-
-
 def test_an_alert_that_can_never_be_stored_does_not_block_the_others(detector, database):
     database.up = False
     _process(detector, "T-1", "T-2")
@@ -178,16 +270,6 @@ def test_an_alert_that_can_never_be_stored_does_not_block_the_others(detector, d
     assert set(database.alerts()) == {"T-2"}
     assert [m["transaction_id"] for m in detector.sent] == ["T-1", "T-2"]
     assert detector._alert_writer.stats == {"alerts_written": 2, "alerts_waiting": 0, "errors": 2}
-
-
-def test_the_number_of_waiting_alerts_is_limited(detector, database, monkeypatch):
-    monkeypatch.setattr(alert_writer, "MAX_UNSAVED", 2)
-    database.up = False
-    _process(detector, "T-1", "T-2", "T-3")
-    database.up = True
-    detector._alert_writer.save_waiting(now=True)
-    assert set(database.alerts()) == {"T-2", "T-3"}
-    assert [m["transaction_id"] for m in detector.sent] == ["T-1", "T-2", "T-3"]
 
 
 def test_text_longer_than_its_column_is_cut(detector, database):

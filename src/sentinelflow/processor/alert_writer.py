@@ -37,8 +37,7 @@ from sentinelflow.database.models import AlertModel
 # The database does not answer. Any other error would only happen again.
 _UNAVAILABLE = (InterfaceError, OperationalError, TimeoutError, ConnectionError)
 
-# Alerts kept while the database does not answer, and the pause between attempts.
-MAX_UNSAVED = 10_000
+# Pause between two attempts to store the alerts that wait for the database.
 RETRY_SECONDS = 10.0
 
 if TYPE_CHECKING:
@@ -179,6 +178,9 @@ class AlertWriter:
             answer, the alert is kept and stored by ``save_waiting`` under the
             returned id. It is announced after that: a reader of the announcement
             looks the alert up in the database.
+
+            It is kept in memory only. Its transaction must stay uncommitted in Kafka
+            as long as ``waiting`` is true.
         """
         announce = announce or self._announce
         start_time = time.perf_counter()
@@ -245,12 +247,12 @@ class AlertWriter:
         if not self._unsaved:
             self._next_attempt = time.monotonic() + RETRY_SECONDS
         self._unsaved.append((alert, announce))
-        if len(self._unsaved) > MAX_UNSAVED:
-            dropped, announce_dropped = self._unsaved.popleft()
-            logger.error(f"AlertWriter: too many waiting alerts, not stored: {dropped.alert_id}")
-            self._errors += 1
-            announce_dropped(dropped)  # Kafka at least has it
         return alert
+
+    @property
+    def waiting(self) -> bool:
+        """Whether an alert is not in the database yet."""
+        return bool(self._unsaved)
 
     def save_waiting(self, *, now: bool = False) -> None:
         """Store the alerts that wait for the database, every ``RETRY_SECONDS`` or ``now``."""
@@ -345,12 +347,8 @@ class AlertWriter:
 
     def close(self) -> None:
         """Close connections."""
-        self.save_waiting(now=True)
         if self._unsaved:
-            logger.error(f"AlertWriter: {len(self._unsaved)} alerts could not be stored")
-        while self._unsaved:
-            alert, announce = self._unsaved.popleft()
-            announce(alert)
+            logger.warning(f"AlertWriter: closed with {len(self._unsaved)} alerts not stored")
 
         if self._kafka_producer:
             self._kafka_producer.flush(timeout=10)

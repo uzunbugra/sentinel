@@ -41,7 +41,16 @@ class Consumer:
         if not self._values:
             return None
         value = self._values.pop(0)
-        return SimpleNamespace(error=lambda: None, value=lambda: value)
+        return SimpleNamespace(
+            error=lambda: None,
+            value=lambda: value,
+            topic=lambda: "transactions",
+            partition=lambda: 0,
+            offset=lambda: 0,
+        )
+
+    def store_offsets(self, offsets: list) -> None:
+        pass
 
 
 @pytest.fixture()

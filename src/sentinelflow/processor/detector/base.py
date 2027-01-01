@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from confluent_kafka import Consumer, Producer
+    from confluent_kafka import Consumer, Message, Producer
     from rich.console import Console
 
     from sentinelflow.config.settings import Settings
@@ -36,6 +36,7 @@ class DetectorBase:
 
         _running: bool
         _consumer: Consumer | None
+        _held: Message | None
         _producer: Producer | None
         _graph_engine: GraphEngine | None
         _redis_client: RedisGeoClient | None
@@ -51,3 +52,4 @@ class DetectorBase:
         def _init_history(self) -> None: ...
         def _init_fraud_model(self) -> None: ...
         def _close_connections(self) -> None: ...
+        def _release_held(self, *, now: bool = False) -> None: ...

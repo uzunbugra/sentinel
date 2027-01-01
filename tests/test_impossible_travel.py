@@ -105,3 +105,13 @@ def test_a_location_from_the_future_does_not_block_the_next_ones(detector):
 def test_a_transaction_without_a_time_happened_now(detector):
     now = datetime.now(timezone.utc).isoformat()
     assert _alerts(detector, ("Ankara", now), ("Berlin", None)) == [False, True]
+
+
+def test_a_transaction_that_is_read_again_raises_the_same_alert(detector):
+    """After a crash Kafka delivers it again, and its city is already the last location."""
+    tx = {"sender_iban": IBAN, "sender_city": "Ankara", "timestamp": "2026-12-01T12:00:00"}
+    detector._check_impossible_travel({**tx, "transaction_id": "T-1"})
+    berlin = {"transaction_id": "T-2", "sender_city": "Berlin", "timestamp": "2026-12-01T12:10:00"}
+    first, second, third = (detector._check_impossible_travel({**tx, **berlin}) for _ in range(3))
+    assert first.evidence == second.evidence == third.evidence
+    assert first.evidence["from_city"] == "Ankara"
