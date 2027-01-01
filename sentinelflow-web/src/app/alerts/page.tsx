@@ -5,6 +5,7 @@ import Link from "next/link"
 import { LinkCaseDialog } from "@/components/alerts/link-case-dialog"
 import { ModelEvaluation } from "@/components/alerts/model-evaluation"
 import { keyboardFocusWithin } from "@/components/ui/keyboard-focus"
+import { AccountIban } from "@/components/alerts/account-iban"
 import { Header } from "@/components/layout/header"
 import { CsvButton } from "@/components/ui/csv-button"
 import { useWebSocket } from "@/hooks/use-websocket"
@@ -119,6 +120,8 @@ export default function AlertsPage() {
   // Filters
   const [severityFilter, setSeverityFilter] = useState<string | null>(null)
   const [fraudTypeFilter, setFraudTypeFilter] = useState<string | null>(null)
+  // The value of `is_dismissed`
+  const [dismissedFilter, setDismissedFilter] = useState<string | null>(null)
   
   // Selected alert for detail view
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null)
@@ -145,6 +148,7 @@ export default function AlertsPage() {
     })
     if (severityFilter) params.append("severity", severityFilter)
     if (fraudTypeFilter) params.append("fraud_type", fraudTypeFilter)
+    if (dismissedFilter) params.append("is_dismissed", dismissedFilter)
 
     const load = async () => {
       setLoading(true)
@@ -152,6 +156,10 @@ export default function AlertsPage() {
       try {
         const data = await apiRequest<AlertsResponse>(`${config.endpoints.alerts}?${params}`)
         if (!current) return
+        // The last alert of this page is no longer in the list: show the page before it.
+        if (data.alerts.length === 0 && page > 1) {
+          setPage(Math.min(page - 1, Math.max(1, Math.ceil(data.total / pageSize))))
+        }
         setLoaded({ alerts: data.alerts, total: data.total, known })
       } catch (e) {
         if (current) setListError(e)
@@ -164,7 +172,7 @@ export default function AlertsPage() {
     return () => {
       current = false
     }
-  }, [page, pageSize, severityFilter, fraudTypeFilter, reloads])
+  }, [page, pageSize, severityFilter, fraudTypeFilter, dismissedFilter, reloads])
 
   // Live alerts since the last load that belong in this list
   const arrived = useMemo(() => {
@@ -174,19 +182,25 @@ export default function AlertsPage() {
         !loaded.known.has(a.alert_id) &&
         !listed.has(a.alert_id) &&
         (!severityFilter || a.severity === severityFilter) &&
-        (!fraudTypeFilter || a.fraud_type === fraudTypeFilter)
+        (!fraudTypeFilter || a.fraud_type === fraudTypeFilter) &&
+        (!dismissedFilter || String(a.is_dismissed ?? false) === dismissedFilter)
     )
-  }, [wsAlerts, loaded, severityFilter, fraudTypeFilter])
+  }, [wsAlerts, loaded, severityFilter, fraudTypeFilter, dismissedFilter])
 
-  const alerts = useMemo(() => {
-    const rows = page === 1 ? [...arrived.map(fromLive), ...loaded.alerts] : loaded.alerts
-    return rows.slice(0, pageSize).map((a) => ({ ...a, ...changes[a.alert_id] }))
+  const rows = useMemo(() => {
+    const all = page === 1 ? [...arrived.map(fromLive), ...loaded.alerts] : loaded.alerts
+    return all.slice(0, pageSize).map((a) => ({ ...a, ...changes[a.alert_id] }))
   }, [arrived, loaded, changes, page, pageSize])
+  // An alert that was dismissed here leaves the list of the open ones.
+  const alerts = useMemo(
+    () => rows.filter((a) => !dismissedFilter || String(a.is_dismissed) === dismissedFilter),
+    [rows, dismissedFilter]
+  )
 
   // Only the API knows the total: the last answer can already count an alert that the
   // stream delivers later. So live alerts are never added up, the page loads again.
   const total = Math.max(loaded.total, alerts.length)
-  const outdated = arrived.length > 0
+  const outdated = arrived.length > 0 || alerts.length < rows.length
   useEffect(() => {
     if (!outdated) return
     const timer = setTimeout(reload, RELOAD_DELAY_MS)
@@ -260,6 +274,18 @@ export default function AlertsPage() {
                 ))}
               </select>
               
+              {/* Open or dismissed */}
+              <select
+                aria-label="Durum filtresi"
+                value={dismissedFilter || ""}
+                onChange={(e) => { setDismissedFilter(e.target.value || null); setPage(1) }}
+                className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Tüm Durumlar</option>
+                <option value="false">Açık</option>
+                <option value="true">Reddedilmiş</option>
+              </select>
+              
               <button
                 aria-label="Yenile"
                 disabled={loading}
@@ -268,7 +294,7 @@ export default function AlertsPage() {
               >
                 <RefreshCw className={cn("h-5 w-5", loading && "animate-spin")} />
               </button>
-              <CsvButton list="alerts" filters={{ severity: severityFilter, fraud_type: fraudTypeFilter }} />
+              <CsvButton list="alerts" filters={{ severity: severityFilter, fraud_type: fraudTypeFilter, is_dismissed: dismissedFilter }} />
             </div>
           </div>
           
@@ -424,7 +450,7 @@ export default function AlertsPage() {
                       <dt className="text-xs text-zinc-500 block">Gönderen</dt>
                       <dd>
                         <p className="text-sm text-white">{selectedAlert.sender_name}</p>
-                        <p className="text-xs text-zinc-500 font-mono">{selectedAlert.sender_iban}</p>
+                        <AccountIban iban={selectedAlert.sender_iban} />
                         {selectedAlert.sender_city && (
                           <p className="text-xs text-zinc-500 flex items-center gap-1 mt-1">
                             <MapPin className="h-3 w-3" />
@@ -438,7 +464,7 @@ export default function AlertsPage() {
                       <dt className="text-xs text-zinc-500 block">Alıcı</dt>
                       <dd>
                         <p className="text-sm text-white">{selectedAlert.receiver_name}</p>
-                        <p className="text-xs text-zinc-500 font-mono">{selectedAlert.receiver_iban}</p>
+                        <AccountIban iban={selectedAlert.receiver_iban} />
                         {selectedAlert.receiver_city && (
                           <p className="text-xs text-zinc-500 flex items-center gap-1 mt-1">
                             <MapPin className="h-3 w-3" />
