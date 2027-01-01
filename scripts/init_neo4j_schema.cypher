@@ -3,63 +3,30 @@
 // =============================================================================
 // Docker Compose runs this via neo4j-init after Neo4j is healthy (safe to rerun).
 // Manual rerun: docker compose run --rm neo4j-init
+//
+// The detector creates the same schema when it starts
+// (src/sentinelflow/processor/graph_engine/cypher.py); a test compares the two.
+//
+// Model: (:User {iban, name, city})-[:SENT {transaction_id, amount, currency, timestamp}]->(:User)
 
-// -----------------------------------------------------------------------------
-// Constraints - Ensure data integrity
-// -----------------------------------------------------------------------------
+CREATE CONSTRAINT user_iban_unique IF NOT EXISTS
+FOR (u:User) REQUIRE u.iban IS UNIQUE;
 
-// Unique account IDs
-CREATE CONSTRAINT account_id_unique IF NOT EXISTS
-FOR (a:Account) REQUIRE a.account_id IS UNIQUE;
+CREATE INDEX user_name_index IF NOT EXISTS
+FOR (u:User) ON (u.name);
 
-// Unique transaction IDs
-CREATE CONSTRAINT transaction_id_unique IF NOT EXISTS
-FOR (t:Transaction) REQUIRE t.transaction_id IS UNIQUE;
+CREATE INDEX user_city_index IF NOT EXISTS
+FOR (u:User) ON (u.city);
 
-// Unique customer IDs
-CREATE CONSTRAINT customer_id_unique IF NOT EXISTS
-FOR (c:Customer) REQUIRE c.customer_id IS UNIQUE;
+CREATE INDEX sent_timestamp_index IF NOT EXISTS
+FOR ()-[r:SENT]-() ON (r.timestamp);
 
-// -----------------------------------------------------------------------------
-// Indexes - Optimize query performance
-// -----------------------------------------------------------------------------
-
-// Index on account IBAN for fast lookups
-CREATE INDEX account_iban_index IF NOT EXISTS
-FOR (a:Account) ON (a.iban);
-
-// Index on transaction timestamp for time-range queries
-CREATE INDEX transaction_timestamp_index IF NOT EXISTS
-FOR ()-[t:TRANSACTION]-() ON (t.timestamp);
-
-// Index on transaction amount for threshold queries
-CREATE INDEX transaction_amount_index IF NOT EXISTS
-FOR ()-[t:TRANSACTION]-() ON (t.amount);
-
-// Index on customer name for search
-CREATE INDEX customer_name_index IF NOT EXISTS
-FOR (c:Customer) ON (c.name);
-
-// Composite index for fraud detection queries
-CREATE INDEX transaction_fraud_index IF NOT EXISTS
-FOR ()-[t:TRANSACTION]-() ON (t.is_flagged, t.fraud_type);
-
-// -----------------------------------------------------------------------------
-// Sample Query Templates (for reference)
-// -----------------------------------------------------------------------------
-
-// Detect circular transactions (depth 3-6)
-// MATCH path = (a:Account)-[:TRANSACTION*3..6]->(a)
-// WHERE ALL(r IN relationships(path) WHERE r.timestamp > datetime() - duration('P7D'))
-// RETURN path, length(path) as cycle_length
-// ORDER BY cycle_length DESC
-// LIMIT 100;
-
-// Find high-value transaction chains
-// MATCH path = (a:Account)-[t:TRANSACTION*2..4]->(b:Account)
-// WHERE ALL(r IN relationships(path) WHERE r.amount > 10000)
-// RETURN a, b, path;
-
-// Get account transaction summary
-// MATCH (a:Account {account_id: $account_id})-[t:TRANSACTION]-(other:Account)
-// RETURN a, collect(t) as transactions, collect(other) as connected_accounts;
+// Until v2.5.0 this file made a schema for labels that nothing ever wrote.
+DROP CONSTRAINT account_id_unique IF EXISTS;
+DROP CONSTRAINT transaction_id_unique IF EXISTS;
+DROP CONSTRAINT customer_id_unique IF EXISTS;
+DROP INDEX account_iban_index IF EXISTS;
+DROP INDEX transaction_timestamp_index IF EXISTS;
+DROP INDEX transaction_amount_index IF EXISTS;
+DROP INDEX customer_name_index IF EXISTS;
+DROP INDEX transaction_fraud_index IF EXISTS;
