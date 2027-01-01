@@ -75,7 +75,7 @@ describe("Vaka detayı", () => {
     expect(summary).toHaveTextContent("13.10.2026 00:30")
     const alerts = screen.getByRole("region", { name: "Bağlı alarmlar" })
     expect(await within(alerts).findByText("ML Model")).toBeInTheDocument()
-    expect(within(alerts).getByText("İmkansız Seyahat")).toBeInTheDocument()
+    expect(within(alerts).getByText("İmkânsız Seyahat")).toBeInTheDocument()
     expect(within(alerts).queryByText("Alarm ALT-1")).toBeNull()
     const timeline = screen.getByRole("region", { name: "İşlem geçmişi" })
     expect(timeline).toHaveTextContent("analyst1")
@@ -106,7 +106,7 @@ describe("Vaka detayı", () => {
     const alerts = screen.getByRole("region", { name: "Bağlı alarmlar" })
     expect(await within(alerts).findByText("ML Model")).toBeInTheDocument()
     expect(within(alerts).getByText("ALT-2")).toBeInTheDocument()
-    expect(within(alerts).queryByText("İmkansız Seyahat")).toBeNull()
+    expect(within(alerts).queryByText("İmkânsız Seyahat")).toBeNull()
     expect(screen.queryByRole("alert")).toBeNull()
   })
 

@@ -9,7 +9,7 @@ import { listAsCsv, MAX_CSV_ROWS, toCsv } from "./csv"
 const mockApi = vi.mocked(apiRequest)
 beforeEach(() => mockApi.mockReset())
 
-const alert = (n: number) => ({ alert_id: `ALERT-${n}`, detected_at: "2026-10-12T21:30:00+00:00", amount: 1234.5 })
+const alert = (n: number) => ({ alert_id: `ALERT-${n}`, severity: "high", detected_at: "2026-10-12T21:30:00+00:00", amount: 1234.5 })
 
 describe("toCsv", () => {
   const cell = (value: string | number | boolean | null) => toCsv([["X", () => value]], [1]).split("\r\n")[1]
@@ -53,7 +53,7 @@ describe("listAsCsv", () => {
     const { text, count } = await listAsCsv("alerts", { severity: "high", fraud_type: null })
     expect(count).toBe(101)
     expect(text.trim().split("\r\n")).toHaveLength(102)
-    expect(text).toContain('"ALERT-100";"13.10.2026 00:30";')
+    expect(text).toContain('"ALERT-100";"13.10.2026 00:30";"Bilinmeyen tip";"Yüksek";')
     expect(mockApi.mock.calls.map(([url]) => url)).toEqual([
       "/api/v1/alerts?page_size=100&severity=high&page=1",
       "/api/v1/alerts?page_size=100&severity=high&page=2",

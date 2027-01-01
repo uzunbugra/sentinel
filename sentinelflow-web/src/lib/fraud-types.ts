@@ -3,7 +3,7 @@
 // ("Ml Model Detected" gibi) gosterilmez.
 export const fraudTypeLabels: Record<string, string> = {
   circular_ring: "Döngüsel Transfer",
-  impossible_travel: "İmkansız Seyahat",
+  impossible_travel: "İmkânsız Seyahat",
   blacklist_keyword: "Kara Liste",
   mule_account: "Mule Hesap",
   structuring: "Yapılandırma",

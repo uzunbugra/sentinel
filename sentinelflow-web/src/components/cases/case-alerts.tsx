@@ -5,6 +5,7 @@ import { apiRequest } from "@/lib/auth"
 import { config } from "@/lib/config"
 import { EmptyState, LoadingState } from "@/components/ui/request-state"
 import { fraudTypeLabel } from "@/lib/fraud-types"
+import { severityLabel } from "@/lib/severity"
 
 interface LinkedAlert {
   alert_id: string
@@ -47,7 +48,7 @@ export function CaseAlerts({ alertIds }: { alertIds: string[] }) {
               <p className="break-all font-mono text-zinc-400">{id}</p>
               {items[index] && <>
                 <p>{fraudTypeLabel(items[index].fraud_type)}</p>
-                <p>{items[index].severity.toUpperCase()} · {items[index].amount.toLocaleString("tr-TR")} {items[index].currency}</p>
+                <p>{severityLabel(items[index].severity)} · {items[index].amount.toLocaleString("tr-TR")} {items[index].currency}</p>
               </>}
             </li>
           ))}

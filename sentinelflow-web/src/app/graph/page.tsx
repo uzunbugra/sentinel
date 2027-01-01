@@ -19,6 +19,7 @@ import {
   type GraphOverview,
 } from "@/lib/graph"
 import { config } from "@/lib/config"
+import { severityLabel } from "@/lib/severity"
 import { cn } from "@/lib/utils"
 
 type Load<T> = { phase: "loading" } | { phase: "error"; error: unknown } | { phase: "done"; value: T }
@@ -200,7 +201,7 @@ function RingList({ rings, onAccount }: { rings: FraudRing[] | null; onAccount: 
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-sm text-zinc-200">{ring.ring_id}</span>
                 <span className={cn("rounded border px-2 py-0.5 text-xs", severityStyle[ring.severity] ?? "border-zinc-700 text-zinc-400")}>
-                  {ring.severity === "critical" ? "Kritik" : ring.severity === "high" ? "Yüksek" : ring.severity}
+                  {severityLabel(ring.severity)}
                 </span>
               </div>
               <p className="text-xs text-zinc-500">

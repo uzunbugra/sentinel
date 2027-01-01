@@ -17,6 +17,7 @@ import {
   Bell,
   ArrowLeft,
   CircleDot,
+  LogOut,
 } from "lucide-react"
 import Link from "next/link"
 import { AnimatePresence, motion } from "motion/react"
@@ -28,8 +29,10 @@ import { apiRequest, canWrite, hasRole } from "@/lib/auth"
 import { useAuth } from "@/contexts/auth-context"
 import { describeError } from "@/components/ui/request-state"
 import { cn } from "@/lib/utils"
-import { fraudLabel, type Alert3D } from "@/components/3d/types"
+import type { Alert3D } from "@/components/3d/types"
+import { fraudTypeLabel } from "@/lib/fraud-types"
 import { SEVERITY_META } from "@/lib/landing-data"
+import { severityLabel } from "@/lib/severity"
 import { NetworkGraph } from "@/components/landing/NetworkGraph"
 import { ActiveModelCard } from "@/components/dashboard/active-model-card"
 import { DemoTransactionForm } from "@/components/dashboard/demo-transaction-form"
@@ -70,7 +73,7 @@ const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"]
 
 const SEV_META: Record<Severity, { label: string; color: string }> = {
   ...SEVERITY_META,
-  low: { label: "Low", color: "#7d8ba1" },
+  low: { label: severityLabel("low"), color: "#7d8ba1" },
 }
 
 interface AlertRowData {
@@ -118,9 +121,9 @@ function toRow(a: Alert3D): AlertRowData {
   return {
     id: a.alert_id,
     ts: formatTime(a.detected_at),
-    engine: a.fraud_type,
+    engine: fraudTypeLabel(a.fraud_type),
     severity: toSeverity(a.severity),
-    detail: a.description || fraudLabel(a.fraud_type),
+    detail: a.description || fraudTypeLabel(a.fraud_type),
     amount: formatAmount(a.amount ?? 0, a.currency || "TRY"),
   }
 }
@@ -232,10 +235,10 @@ function AlertRow({ a }: { a: AlertRowData }) {
 }
 
 const MOTORS = [
-  { n: "Circular Ring", t: "Neo4j" },
-  { n: "Impossible Travel", t: "Redis Geo" },
-  { n: "Kelime Listesi", t: "Python" },
-  { n: "ML Fraud Model", t: "LightGBM" },
+  { n: fraudTypeLabel("circular_ring"), t: "Neo4j" },
+  { n: fraudTypeLabel("impossible_travel"), t: "Redis Geo" },
+  { n: fraudTypeLabel("blacklist_keyword"), t: "Python" },
+  { n: fraudTypeLabel("ml_model"), t: "LightGBM" },
 ]
 
 export default function DashboardPage() {
@@ -337,9 +340,9 @@ function DashboardHeader({
   backendUp: boolean
   statsError: unknown
 }) {
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   return (
-    <header className="sticky top-0 z-40 h-14 border-b border-line bg-base/80 backdrop-blur-md flex items-center justify-between px-5">
+    <header className="sticky top-0 z-40 min-h-14 border-b border-line bg-base/80 backdrop-blur-md flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-2">
       <div className="flex items-center gap-4">
         <Link
           href="/"
@@ -356,7 +359,7 @@ function DashboardHeader({
           {"// soc console"}
         </span>
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         {statsError !== null && (
           <span
             role="alert"
@@ -426,7 +429,18 @@ function DashboardHeader({
           </Link>
         )}
         {user && (
-          <ChangePasswordButton className="p-1 text-muted hover:text-ink transition-colors" />
+          <div className="flex items-center gap-2 border-l border-line pl-3">
+            <span className="hidden xl:inline text-[12px] text-ink">{user.full_name}</span>
+            <ChangePasswordButton className="p-1 text-muted hover:text-ink transition-colors" />
+            <button
+              onClick={logout}
+              className="p-1 text-muted hover:text-alarm transition-colors"
+              title="Çıkış"
+              aria-label="Çıkış yap"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
         )}
       </div>
     </header>
@@ -558,7 +572,8 @@ function GraphStatsSection({
                 className="flex items-center justify-between text-[11px]"
               >
                 <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-signal animate-subtle-pulse" />
+                  {/* Liste sabittir; yesil nokta motorun calistigini soylerdi. */}
+                  <span className="w-1.5 h-1.5 rounded-full bg-muted/50" />
                   <span className="text-ink/90">{m.n}</span>
                 </div>
                 <span className="font-mono text-muted text-[10px]">{m.t}</span>

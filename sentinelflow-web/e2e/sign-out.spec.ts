@@ -18,3 +18,11 @@ test("signing out ends the session on the server", async ({ page, request }) => 
   })
   expect(refreshed.status()).toBe(401)
 })
+
+test("the dashboard can be left by signing out", async ({ page }) => {
+  await login(page, "analyst")
+  const header = page.getByRole("banner")
+  await expect(header).toContainText("E2E analyst")
+  await header.getByRole("button", { name: "Çıkış yap" }).click()
+  await expect(page).toHaveURL(/\/login$/)
+})
