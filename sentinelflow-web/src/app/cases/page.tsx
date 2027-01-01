@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react"
 import { Header } from "@/components/layout/header"
+import { CsvButton } from "@/components/ui/csv-button"
 import { useWebSocket } from "@/hooks/use-websocket"
 import { apiRequest } from "@/lib/auth"
 import {
@@ -153,6 +154,7 @@ export default function CasesPage() {
               >
                 <RefreshCw className={cn("h-5 w-5", loading && "animate-spin")} />
               </button>
+              <CsvButton list="cases" filters={{ status: statusFilter, priority: priorityFilter }} />
             </div>
           </div>
           

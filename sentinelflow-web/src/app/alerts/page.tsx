@@ -6,6 +6,7 @@ import { LinkCaseDialog } from "@/components/alerts/link-case-dialog"
 import { ModelEvaluation } from "@/components/alerts/model-evaluation"
 import { keyboardFocusWithin } from "@/components/ui/keyboard-focus"
 import { Header } from "@/components/layout/header"
+import { CsvButton } from "@/components/ui/csv-button"
 import { useWebSocket } from "@/hooks/use-websocket"
 import { 
   ShieldAlert, 
@@ -266,6 +267,7 @@ export default function AlertsPage() {
               >
                 <RefreshCw className={cn("h-5 w-5", loading && "animate-spin")} />
               </button>
+              <CsvButton list="alerts" filters={{ severity: severityFilter, fraud_type: fraudTypeFilter }} />
             </div>
           </div>
           
