@@ -65,6 +65,33 @@ describe("Vaka timeline", () => {
     expect(screen.getByRole("option", { name: label })).toBeInTheDocument()
   })
 
+  it.each([
+    ["case_created", "Case created", null],
+    ["case_resolution_updated", "Resolution updated", null],
+    ["alert_linked_to_case", "Alert ALERT-1 linked to case", null],
+    ["alert_unlinked_from_case", "Alert ALERT-1 moved to case CASE-9", "Yeni vakası: CASE-9"],
+    ["case_status_changed", "Status changed from new to triage", null],
+    ["case_priority_changed", "Priority changed from P2 to P1", null],
+    ["case_assigned", "Case assigned to analyst", null],
+    ["case_assigned", "Case assigned to analyst (L2)", "Ekip: L2"],
+  ] as const)("%s: API'nin İngilizce cümlesini tekrar etmez (%s)", async (eventType, text, shown) => {
+    mockApi.mockResolvedValue({ ...sampleEvents, events: [
+      { ...sampleEvent, event_type: eventType, description: text },
+    ] })
+    render(<CaseTimeline caseId="CASE-001" revision={0} />)
+    await screen.findByRole("listitem")
+    expect(screen.queryByText(text)).toBeNull()
+    if (shown) expect(screen.getByText(shown)).toBeInTheDocument()
+  })
+
+  it("notu yazıldığı gibi gösterir", async () => {
+    mockApi.mockResolvedValue({ ...sampleEvents, events: [
+      { ...sampleEvent, event_type: "note_added", description: "Case created" },
+    ] })
+    render(<CaseTimeline caseId="CASE-001" revision={0} />)
+    expect(await screen.findByText("Case created")).toBeInTheDocument()
+  })
+
   it("tanımadığı olay türünü ham adıyla gösterir", async () => {
     mockApi.mockResolvedValue({ ...sampleEvents, events: [
       { ...sampleEvent, event_type: "case_escalated" as never },
@@ -82,7 +109,7 @@ describe("Vaka timeline", () => {
     await screen.findByText("Son olay")
     const items = screen.getAllByRole("listitem")
     expect(items[0]).toHaveTextContent("Son olay")
-    expect(items[0]).toHaveTextContent("— → investigating")
+    expect(items[0]).toHaveTextContent("— → İnceleniyor")
     expect(items[1]).toHaveTextContent("İlk olay")
   })
 

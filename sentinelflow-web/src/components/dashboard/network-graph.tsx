@@ -45,9 +45,11 @@ interface NetworkGraphProps {
     title?: string
     /** The parent owns fetching; without this the refresh button is off. */
     onRefresh?: () => void
+    /** Opens the selected account; without this the panel has no button for it. */
+    onAccount?: (iban: string) => void
 }
 
-export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh }: NetworkGraphProps) {
+export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh, onAccount }: NetworkGraphProps) {
     const fgRef = useRef<any>(null)
     const containerRef = useRef<HTMLDivElement>(null)
     const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
@@ -186,7 +188,21 @@ export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh }: Netwo
                                 Alarmlı
                             </span>
                         )}
+                        {onAccount && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSelectedNode(null)
+                                    onAccount(selectedNode.id)
+                                }}
+                                className="ml-auto mr-3 text-xs text-blue-400 underline"
+                            >
+                                Komşuluğunu göster
+                            </button>
+                        )}
                         <button 
+                            type="button"
+                            aria-label="Hesap bilgisini kapat"
                             onClick={() => setSelectedNode(null)}
                             className="text-zinc-500 hover:text-white"
                         >

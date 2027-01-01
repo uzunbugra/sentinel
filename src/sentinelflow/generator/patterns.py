@@ -22,6 +22,7 @@ from sentinelflow.generator.models import (
     FraudType,
     Transaction,
 )
+from sentinelflow.geo import haversine_distance
 
 # =============================================================================
 # Turkish Geographic Data
@@ -245,6 +246,10 @@ def generate_turkish_name() -> str:
     return f"{first_name} {last_name}"
 
 
+def _distance_km(a: City, b: City) -> float:
+    return haversine_distance(a.latitude, a.longitude, b.latitude, b.longitude)
+
+
 def generate_account(city: City | None = None) -> Account:
     """Generate a random Turkish bank account."""
     if city is None:
@@ -362,7 +367,7 @@ class ImpossibleTravelGenerator:
         if random.random() < 0.7:
             city2 = random.choice(FOREIGN_CITIES)
         else:
-            city2 = random.choice([c for c in TURKISH_CITIES if c.name != city1.name])
+            city2 = random.choice([c for c in TURKISH_CITIES if _distance_km(city1, c) >= 300])
         receiver2 = generate_account(city2)
 
         base_time = datetime.now(timezone.utc) - timedelta(
