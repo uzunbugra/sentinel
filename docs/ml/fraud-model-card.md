@@ -27,7 +27,7 @@ Tüm ADR 0003 §7–§8 hedefleri ve tipoloji recall'u: `reports/ml04/report.md`
 
 - Skor ham LightGBM olasılığıdır; eğitimde negatifler alt örneklendiği için gerçek olasılık olarak **yorumlanmamalıdır** — yalnız eşikle karşılaştırılır.
 - Veri sentetiktir; tipolojiler simülatörün kurallarını yansıtır, gerçek trafiğe genelleme doğrulanmamıştır. Para birimi/ülke dönüşümleri etiketlidir (veri kartı §2).
-- Servis yeniden başlayınca hesap geçmişi boştur (cold-start); ilk işlemlerde geçmiş özellikleri 0 olur ve skor eğitimdeki dağılımdan sapabilir.
+- Yeni kurulumda hesap geçmişi boştur (cold-start); ilk işlemlerde geçmiş özellikleri 0 olur ve skor eğitimdeki dağılımdan sapabilir.
 - Model insan incelemesine alarm üretir; tek başına işlem engelleme kararı için kullanılmaz. Kural motorlarının yerine geçmez.
 - Recall'u 0.5'in altında kalan tipolojiler (destek ≥ 30): Behavioural_Change_1 (0.42), Cycle (0.22), Fan_Out (0.33), Gather-Scatter (0.46), Layered_Fan_Out (0.27), Single_large (0.41).
 
