@@ -11,7 +11,7 @@ import importlib.util
 from pathlib import Path
 
 import pytest
-from case_db import make_engine, make_session
+from case_db import add_alert, make_engine, make_session
 
 from sentinelflow.contracts import AlertCreate, UserCreate
 from sentinelflow.contracts.alert import Evidence
@@ -195,3 +195,21 @@ def test_seed_admin_default_email_is_valid():
         full_name="SentinelFlow Admin",
     )
     assert user.email == "admin@example.com"
+
+
+def test_the_first_dismissal_stays(session):
+    """Who closed the alert, when and why is the audit trail; a second click must not replace it."""
+    add_alert(session, "A-1")
+    repository = AlertRepository(session)
+    repository.dismiss("A-1", dismissed_by="ayse", reason="Maaş ödemesi")
+    session.commit()
+    first = session.get(AlertModel, "A-1").dismissed_at
+
+    again = repository.dismiss("A-1", dismissed_by="mehmet")
+    session.commit()
+    session.expire_all()
+    alert = session.get(AlertModel, "A-1")
+    assert again is not None and again.is_dismissed
+    assert (alert.dismissed_by, alert.dismissed_reason) == ("ayse", "Maaş ödemesi")
+    assert alert.dismissed_at == first
+    assert repository.dismiss("A-2", dismissed_by="ayse") is None

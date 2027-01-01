@@ -185,7 +185,7 @@ class AlertRepository:
         total = self._session.execute(count_stmt).scalar() or 0
 
         # Apply ordering and pagination
-        stmt = stmt.order_by(desc(AlertModel.detected_at))
+        stmt = stmt.order_by(desc(AlertModel.detected_at), desc(AlertModel.alert_id))
         stmt = stmt.offset((page - 1) * page_size).limit(page_size)
 
         result = self._session.execute(stmt)
@@ -204,10 +204,10 @@ class AlertRepository:
         dismissed_by: str,
         reason: str | None = None,
     ) -> Alert | None:
-        """Dismiss an alert (sync)."""
+        """Dismiss an alert (sync); one that is already dismissed stays as it is."""
         stmt = (
             update(AlertModel)
-            .where(AlertModel.alert_id == alert_id)
+            .where(AlertModel.alert_id == alert_id, AlertModel.is_dismissed.is_not(True))
             .values(
                 is_dismissed=True,
                 dismissed_by=dismissed_by,
@@ -219,7 +219,7 @@ class AlertRepository:
         )
         result = self._session.execute(stmt)
         model = result.scalar_one_or_none()
-        return Alert.model_validate(model.to_dict()) if model else None
+        return Alert.model_validate(model.to_dict()) if model else self.get_by_id(alert_id)
 
     # =========================================================================
     # Stats Operations

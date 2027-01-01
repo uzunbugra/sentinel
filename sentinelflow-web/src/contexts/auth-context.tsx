@@ -93,6 +93,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     checkAuth()
   }, [pathname, isPublicPath, router, authEnabled])
   
+  // The tabs of a browser share one session: when another tab signs out or in, this one
+  // follows, so that it never works for an account other than the one it shows.
+  useEffect(() => {
+    const onStorage = () => {
+      const stored = getStoredUser()
+      if (!authEnabled || stored?.user_id === user?.user_id) return
+      setUser(stored)
+      if (!stored) {
+        if (!isPublicPath) router.push("/login")
+      } else if (pathname !== "/") {
+        router.push(HOME_PATH)
+      }
+    }
+    window.addEventListener("storage", onStorage)
+    return () => window.removeEventListener("storage", onStorage)
+  }, [user, pathname, isPublicPath, router, authEnabled])
+
   const login = useCallback(async (username: string, password: string) => {
     const loggedInUser = await authLogin(username, password)
     setUser(loggedInUser)
