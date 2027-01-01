@@ -13,14 +13,17 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
+from typing import cast
 
 from loguru import logger
 
 from sentinelflow.ml.features import FeatureInputError
 from sentinelflow.ml.serving import model_evidence, model_severity
+from sentinelflow.processor.graph_engine import TransactionData
 from sentinelflow.processor.redis_geo import get_city_coordinates
 from sentinelflow.text import fold_case
 
+from .base import DetectorBase
 from .types import BLACKLIST_KEYWORDS, FraudAlert, FraudType
 
 # Short words that are also part of other ones ("Hacılar", "bacılar") count only at the
@@ -41,7 +44,7 @@ def _find_keywords(description: str) -> list[str]:
     ]
 
 
-class DetectionChecksMixin:
+class DetectionChecksMixin(DetectorBase):
     """The four fraud detection engines (graph, geo, blacklist, ML)."""
 
     def _check_circular_ring(self, tx_data: dict) -> FraudAlert | None:
@@ -62,7 +65,7 @@ class DetectionChecksMixin:
 
         try:
             # Step 1: Add transaction to graph
-            self._graph_engine.add_transaction(tx_data)
+            self._graph_engine.add_transaction(cast(TransactionData, tx_data))
 
             # Step 2: Check for rings starting from this sender
             rings = self._graph_engine.detect_fraud_rings(

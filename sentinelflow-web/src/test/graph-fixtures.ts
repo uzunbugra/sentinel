@@ -15,10 +15,8 @@ export const realGraph: GraphData = {
     { source: RING_B, target: RING_C, amount: 14500 },
     { source: RING_C, target: RING_A, amount: 14000 },
   ],
-  metadata: { is_mock: false, node_count: 3, edge_count: 3 },
+  metadata: { total_nodes: 3, total_edges: 3 },
 }
-
-export const mockGraph: GraphData = { nodes: realGraph.nodes, links: realGraph.links, metadata: { is_mock: true } }
 
 export const ring: FraudRing = {
   ring_id: "RING-0001",

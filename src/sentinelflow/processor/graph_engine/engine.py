@@ -17,7 +17,7 @@ try:
 except ImportError:
     import logging
 
-    logger = logging.getLogger("sentinelflow.graph_engine")
+    logger = logging.getLogger("sentinelflow.graph_engine")  # type: ignore[assignment]
 
 try:
     from neo4j import Driver, GraphDatabase, Session
@@ -251,7 +251,7 @@ class GraphEngine:
             ...     "timestamp": "2026-01-16T12:00:00"
             ... })
         """
-        params = {
+        params: dict[str, Any] = {
             "sender_iban": transaction_data.get("sender_iban"),
             "sender_name": transaction_data.get("sender_name", "Unknown"),
             "sender_city": transaction_data.get("sender_city", "Unknown"),
