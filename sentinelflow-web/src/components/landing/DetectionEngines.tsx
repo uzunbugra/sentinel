@@ -70,7 +70,7 @@ function TravelAnimation() {
         <animate attributeName="opacity" values="0;1;0" dur="2.2s" repeatCount="indefinite" />
       </circle>
       <text x="50" y="34" textAnchor="middle" fontSize="8" fill="#ffb020" fontFamily="monospace">
-        9.000 km/h
+        10.400 km/h
       </text>
       <text x="18" y="68" textAnchor="middle" fontSize="6.5" fill="#7d8aa0" fontFamily="monospace">IST</text>
       <text x="82" y="68" textAnchor="middle" fontSize="6.5" fill="#7d8aa0" fontFamily="monospace">BER</text>
@@ -80,7 +80,7 @@ function TravelAnimation() {
 
 function NlpAnimation() {
   // kelimelerden biri bayraklanır (yanıp söner)
-  const words = ["fatura", "kredı", "ödeme", "transfer", "geri"]
+  const words = ["fatura", "casino", "ödeme", "transfer", "geri"]
   const flagIdx = 1
   return (
     <svg viewBox="0 0 100 100" className="w-full h-full">
@@ -123,7 +123,7 @@ function NlpAnimation() {
         )
       })}
       <text x="50" y="86" textAnchor="middle" fontSize="6" fill="#ffb020" fontFamily="monospace">
-        match: loan_laundering
+        casino
       </text>
     </svg>
   )
@@ -236,7 +236,7 @@ function EngineCard({ engine, index }: { engine: DetectionEngine; index: number 
         {/* örnek */}
         <div className="mt-4 rounded-lg border border-line bg-base/60 p-3">
           <div className="text-[10px] font-mono uppercase tracking-wider text-muted/70">
-            {"// ornek tespit"}
+            {"// örnek tespit"}
           </div>
           <div
             className="mt-1.5 font-mono text-[12px] break-all"
