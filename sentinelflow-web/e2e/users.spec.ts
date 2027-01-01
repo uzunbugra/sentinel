@@ -54,7 +54,7 @@ test("admin opens an analyst account, resets its password and closes it", async 
     await analyst.goto("/cases")
     await expect(analyst).toHaveURL(/\/login$/)
     await signIn(analyst, username, PASSWORD)
-    await expect(analyst.getByText("Account is inactive")).toBeVisible()
+    await expect(analyst.getByText("Hesabınız kapalı. Yöneticinize başvurun.")).toBeVisible()
   } finally {
     await other.close()
     seed("cleanup", "--tag", tag)

@@ -26,6 +26,7 @@ from sentinelflow.contracts import EventType, User
 from sentinelflow.contracts.case import (
     ApiErrorResponse,
     CaseAlertLink,
+    CaseAssignee,
     CaseEventListResponse,
 )
 from sentinelflow.services import CaseService, CaseServiceError
@@ -99,6 +100,19 @@ def get_case_stats(
     return repo.get_stats()
 
 
+@router.get(
+    "/assignees",
+    response_model=list[CaseAssignee],
+    summary="Users that a case can be assigned to",
+)
+def list_assignees(
+    session=Depends(get_db_session),
+    _user: User = Depends(require_analyst),
+):
+    """Active analysts and admins, by name."""
+    return CaseService(session).list_assignees()
+
+
 @router.post(
     "",
     response_model=Case,
@@ -168,7 +182,7 @@ def update_case(
     "/{case_id}/assign",
     response_model=Case,
     summary="Assign case",
-    responses={**_NOT_FOUND},
+    responses={**_NOT_FOUND, **_RULE},
 )
 def assign_case(
     case_id: str,

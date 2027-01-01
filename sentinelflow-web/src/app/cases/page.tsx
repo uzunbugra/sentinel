@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Header } from "@/components/layout/header"
 import { CsvButton } from "@/components/ui/csv-button"
+import { useAuth } from "@/contexts/auth-context"
 import { useWebSocket } from "@/hooks/use-websocket"
 import { apiRequest } from "@/lib/auth"
 import {
@@ -41,8 +42,12 @@ interface CaseStats {
 
 import { config } from "@/lib/config"
 
+// The status filter value for every case that is not resolved or closed
+const OPEN = "open"
+
 export default function CasesPage() {
   const { isConnected } = useWebSocket()
+  const username = useAuth().user?.username
   
   const [cases, setCases] = useState<Case[]>([])
   const [loading, setLoading] = useState(true)
@@ -54,12 +59,22 @@ export default function CasesPage() {
   // Filters
   const [statusFilter, setStatusFilter] = useState<string | null>(null)
   const [priorityFilter, setPriorityFilter] = useState<string | null>(null)
+  const [onlyMine, setOnlyMine] = useState(false)
+  const filters = useMemo(() => ({
+    status: statusFilter === OPEN ? null : statusFilter,
+    is_open: statusFilter === OPEN ? "true" : null,
+    priority: priorityFilter,
+    assigned_to: onlyMine && username ? username : null,
+  }), [statusFilter, priorityFilter, onlyMine, username])
   
   // Stats
   const [stats, setStats] = useState<CaseStats | null>(null)
   const [statsError, setStatsError] = useState<unknown>(null)
   
+  // A slow answer for the previous filter or page must not replace the next one.
+  const lastRequest = useRef(0)
   const fetchCases = useCallback(async () => {
+    const request = ++lastRequest.current
     setLoading(true)
     setListError(null)
     try {
@@ -68,18 +83,18 @@ export default function CasesPage() {
         page_size: pageSize.toString(),
       })
       
-      if (statusFilter) params.append("status", statusFilter)
-      if (priorityFilter) params.append("priority", priorityFilter)
+      for (const [name, value] of Object.entries(filters)) if (value) params.append(name, value)
       
       const data = await apiRequest<CasesResponse>(`${config.endpoints.cases}?${params}`)
+      if (request !== lastRequest.current) return
       setCases(data.cases)
       setTotal(data.total)
     } catch (e) {
-      setListError(e)
+      if (request === lastRequest.current) setListError(e)
     } finally {
-      setLoading(false)
+      if (request === lastRequest.current) setLoading(false)
     }
-  }, [page, pageSize, statusFilter, priorityFilter])
+  }, [page, pageSize, filters])
   
   const fetchStats = useCallback(async () => {
     setStatsError(null)
@@ -90,10 +105,11 @@ export default function CasesPage() {
     }
   }, [])
   
-  useEffect(() => {
-    fetchCases()
-    fetchStats()
+  const reload = useCallback(() => {
+    void fetchCases()
+    void fetchStats()
   }, [fetchCases, fetchStats])
+  useEffect(reload, [reload])
   
   const totalPages = Math.ceil(total / pageSize)
   
@@ -122,6 +138,7 @@ export default function CasesPage() {
                 className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Tüm Durumlar</option>
+                <option value={OPEN}>Açık olanlar</option>
                 <option value="new">Yeni</option>
                 <option value="triage">Triage</option>
                 <option value="investigating">İnceleniyor</option>
@@ -146,15 +163,25 @@ export default function CasesPage() {
                 <option value="P4">P4 - Low</option>
               </select>
               
+              <label className="flex items-center gap-2 whitespace-nowrap text-sm text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={onlyMine}
+                  onChange={(e) => { setOnlyMine(e.target.checked); setPage(1) }}
+                  className="h-4 w-4"
+                />
+                Bana atanan
+              </label>
+              
               <button
                 aria-label="Yenile"
                 disabled={loading}
-                onClick={fetchCases}
+                onClick={reload}
                 className="p-2 bg-zinc-900 border border-zinc-800 rounded-lg text-zinc-400 hover:text-white transition-colors disabled:cursor-not-allowed"
               >
                 <RefreshCw className={cn("h-5 w-5", loading && "animate-spin")} />
               </button>
-              <CsvButton list="cases" filters={{ status: statusFilter, priority: priorityFilter }} />
+              <CsvButton list="cases" filters={filters} />
             </div>
           </div>
           
