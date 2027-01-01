@@ -30,10 +30,11 @@ vi.mock("@/components/dashboard/network-graph", () => ({
 
 import { apiRequest, ApiError } from "@/lib/auth"
 import { config } from "@/lib/config"
-import { mockGraph, realGraph, ring, RING_B } from "@/test/graph-fixtures"
+import { realGraph, ring, RING_B } from "@/test/graph-fixtures"
 import GraphPage from "./page"
 
 const mockApi = vi.mocked(apiRequest)
+const neo4jDown = new ApiError(503, "Graph database not available")
 
 beforeEach(() => {
   mocks.user = {
@@ -49,8 +50,8 @@ beforeEach(() => {
 })
 
 describe("GraphPage", () => {
-  it("says Neo4j is not running instead of showing sample data", async () => {
-    mockApi.mockResolvedValueOnce(mockGraph)
+  it("says Neo4j is not running instead of drawing a graph", async () => {
+    mockApi.mockRejectedValueOnce(neo4jDown)
     render(<GraphPage />)
     expect(await screen.findByText(/Neo4j\) bu ortamda çalışmıyor/)).toBeInTheDocument()
     expect(screen.queryByTestId("network-graph")).not.toBeInTheDocument()
@@ -73,14 +74,14 @@ describe("GraphPage", () => {
   })
 
   it("shows empty states when there is no traffic", async () => {
-    mockApi.mockResolvedValueOnce({ nodes: [], links: [], metadata: { is_mock: false } }).mockResolvedValueOnce([])
+    mockApi.mockResolvedValueOnce({ nodes: [], links: [] }).mockResolvedValueOnce([])
     render(<GraphPage />)
     expect(await screen.findByText("Son 24 saatte grafikte işlem yok.")).toBeInTheDocument()
     expect(screen.getByText("Döngüsel transfer bulunmadı.")).toBeInTheDocument()
   })
 
   it("validates the IBAN before calling the API", async () => {
-    mockApi.mockResolvedValueOnce(mockGraph)
+    mockApi.mockRejectedValueOnce(neo4jDown)
     render(<GraphPage />)
     await screen.findByText(/çalışmıyor/)
     await userEvent.type(screen.getByLabelText("IBAN"), "abc")
@@ -90,7 +91,7 @@ describe("GraphPage", () => {
   })
 
   it("explains a missing account and a stopped graph database", async () => {
-    mockApi.mockResolvedValueOnce(mockGraph)
+    mockApi.mockRejectedValueOnce(neo4jDown)
     render(<GraphPage />)
     await screen.findByText(/çalışmıyor/)
     await userEvent.type(screen.getByLabelText("IBAN"), RING_B)
@@ -99,7 +100,7 @@ describe("GraphPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Göster" }))
     expect(await screen.findByText(`${RING_B} için grafikte işlem bulunamadı.`)).toBeInTheDocument()
 
-    mockApi.mockRejectedValueOnce(new ApiError(503, "Graph database not available"))
+    mockApi.mockRejectedValueOnce(neo4jDown)
     await userEvent.click(screen.getByRole("button", { name: "Göster" }))
     expect(await screen.findByText(/hesap komşuluğu gösterilemiyor/)).toBeInTheDocument()
   })

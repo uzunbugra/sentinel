@@ -25,14 +25,12 @@ from sentinelflow.processor.graph_engine import GraphEngine
 from sentinelflow.processor.redis_geo import RedisGeoClient
 from sentinelflow.repository.transaction_repository import persist_history
 
-from .checks import DetectionChecksMixin
 from .metrics import DetectorMetrics
-from .publishing import AlertPublishingMixin
 from .runtime import RuntimeMixin
 from .types import DetectorStats
 
 
-class FraudDetectorService(RuntimeMixin, AlertPublishingMixin, DetectionChecksMixin):
+class FraudDetectorService(RuntimeMixin):
     """
     The main fraud detection service.
 

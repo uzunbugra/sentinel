@@ -14,7 +14,7 @@ from typing import Optional
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_ENV_FILE_CONFIG = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
+_ENV_FILE_CONFIG = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
 
 class KafkaSettings(BaseSettings):
