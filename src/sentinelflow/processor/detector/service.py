@@ -221,6 +221,10 @@ class FraudDetectorService(RuntimeMixin, AlertPublishingMixin, DetectionChecksMi
             self._producer.flush(timeout=10)
             self._producer = None
 
+        if self._alert_writer:
+            self._alert_writer.close()
+            self._alert_writer = None
+
         if self._graph_engine:
             self._graph_engine.close()
             self._graph_engine = None

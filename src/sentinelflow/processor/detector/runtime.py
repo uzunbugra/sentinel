@@ -77,7 +77,10 @@ class RuntimeMixin:
         for alert in alerts:
             self.stats.fraud_detected += 1
             self._publish_alert(alert)
-            self._print_alert(alert)
+            try:
+                self._print_alert(alert)
+            except Exception as e:  # text of a transaction must not hide its other alerts
+                logger.error(f"Alert {alert.alert_id} could not be printed: {e}")
 
     def _create_stats_table(self) -> Table:
         """Create a rich table with detector statistics."""
@@ -180,6 +183,8 @@ class RuntimeMixin:
 
     def _handle_next_message(self) -> None:
         """Wait briefly for one Kafka message and process it."""
+        if self._alert_writer:
+            self._alert_writer.save_waiting()
         msg = self._consumer.poll(timeout=0.1)
         if msg is None:
             return

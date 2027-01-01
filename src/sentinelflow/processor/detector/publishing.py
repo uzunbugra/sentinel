@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import json
 
-from confluent_kafka import KafkaException
 from loguru import logger
+from rich.markup import escape
 from rich.panel import Panel
 
 from .types import FraudAlert
@@ -78,7 +78,7 @@ class AlertPublishingMixin:
 
             logger.debug(f"Alert published to Kafka: {alert.alert_id}")
 
-        except KafkaException as e:
+        except Exception as e:  # also BufferError, when Kafka is away and the queue is full
             logger.error(f"Failed to publish alert to Kafka: {e}")
             self.stats.errors += 1
 
@@ -101,13 +101,13 @@ class AlertPublishingMixin:
 [bold]Severity:[/bold] [{color}]{alert.severity.upper()}[/{color}]
 [bold]Confidence:[/bold] {alert.confidence * 100:.0f}%
 
-[bold]Transaction:[/bold] {alert.transaction_id[:12]}...
-[bold]Sender:[/bold] {alert.sender_name} ({alert.sender_iban[:12]}...)
-[bold]Receiver:[/bold] {alert.receiver_name} ({alert.receiver_iban[:12]}...)
+[bold]Transaction:[/bold] {escape(alert.transaction_id[:12])}...
+[bold]Sender:[/bold] {escape(alert.sender_name)} ({escape(alert.sender_iban[:12])}...)
+[bold]Receiver:[/bold] {escape(alert.receiver_name)} ({escape(alert.receiver_iban[:12])}...)
 [bold]Amount:[/bold] {alert.amount:,.2f} TRY
 
 [bold]Description:[/bold]
-{alert.description}
+{escape(alert.description)}
 """
 
         self.console.print(

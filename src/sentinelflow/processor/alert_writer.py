@@ -20,9 +20,11 @@ from __future__ import annotations
 import json
 import os
 import time
+from collections import deque
 from typing import Any, Callable
 
 from loguru import logger
+from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
 
 from sentinelflow.contracts import (
     Alert,
@@ -31,6 +33,14 @@ from sentinelflow.contracts import (
     Severity,
 )
 from sentinelflow.contracts.alert import Evidence
+from sentinelflow.database.models import AlertModel
+
+# The database does not answer. Any other error would only happen again.
+_UNAVAILABLE = (InterfaceError, OperationalError, TimeoutError, ConnectionError)
+
+# Alerts kept while the database does not answer, and the pause between attempts.
+MAX_UNSAVED = 10_000
+RETRY_SECONDS = 10.0
 
 
 class AlertWriter:
@@ -74,8 +84,11 @@ class AlertWriter:
 
         # Metrics
         self._alerts_written = 0
-        self._alerts_deduplicated = 0
         self._errors = 0
+
+        # Alerts that wait for the database, oldest first
+        self._unsaved: deque[Alert] = deque()
+        self._next_attempt = 0.0
 
         # Callbacks for WebSocket broadcast
         self._broadcast_callbacks: list[Callable[[Alert], None]] = []
@@ -157,7 +170,9 @@ class AlertWriter:
             tx_data: Original transaction data (for context)
 
         Returns:
-            Created Alert or None if deduplicated/failed
+            The alert, or None if it cannot be stored. While the database does not
+            answer, the alert is kept and stored by ``save_waiting`` under the
+            returned id.
         """
         start_time = time.perf_counter()
 
@@ -169,14 +184,20 @@ class AlertWriter:
 
         # Step 1: Write to PostgreSQL (idempotent)
         if self._enable_postgres and self._db_session_factory:
-            try:
-                alert = self._write_to_postgres(alert_data)
-                if alert is None:
-                    self._alerts_deduplicated += 1
-                    return None
-            except Exception as e:
-                logger.error(f"AlertWriter: Postgres write failed: {e}")
-                self._errors += 1
+            new = Alert.from_create(alert_data)
+            if self._unsaved:
+                # Trying now would hold up the detector for every alert of an outage.
+                alert = self._keep(new)
+            else:
+                try:
+                    alert = self._write_to_postgres(new)
+                except _UNAVAILABLE as e:
+                    logger.error(f"AlertWriter: database not available, alert kept: {e}")
+                    self._errors += 1
+                    alert = self._keep(new)
+                except Exception as e:
+                    logger.error(f"AlertWriter: Postgres write failed: {e}")
+                    self._errors += 1
         else:
             # Create alert without DB (for testing/degraded mode)
             alert = Alert.from_create(alert_data)
@@ -208,16 +229,52 @@ class AlertWriter:
 
         return alert
 
-    def _write_to_postgres(self, alert_data: AlertCreate) -> Alert | None:
+    def _keep(self, alert: Alert) -> Alert:
+        """Keep an alert until the database answers again."""
+        if not self._unsaved:
+            self._next_attempt = time.monotonic() + RETRY_SECONDS
+        self._unsaved.append(alert)
+        if len(self._unsaved) > MAX_UNSAVED:
+            dropped = self._unsaved.popleft()
+            logger.error(f"AlertWriter: too many waiting alerts, lost: {dropped.alert_id}")
+            self._errors += 1
+        return alert
+
+    def save_waiting(self, *, now: bool = False) -> None:
+        """Store the alerts that wait for the database, every ``RETRY_SECONDS`` or ``now``."""
+        if not self._unsaved or not (now or time.monotonic() >= self._next_attempt):
+            return
+        saved = 0
+        while self._unsaved:
+            alert = self._unsaved[0]
+            try:
+                self._write_to_postgres(alert)
+                saved += 1
+            except _UNAVAILABLE as e:
+                self._next_attempt = time.monotonic() + RETRY_SECONDS
+                logger.warning(f"AlertWriter: {len(self._unsaved)} alerts still wait: {e}")
+                break
+            except Exception as e:
+                logger.error(f"AlertWriter: alert {alert.alert_id} cannot be stored: {e}")
+                self._errors += 1
+            self._unsaved.popleft()
+        if saved:
+            logger.info(f"AlertWriter: stored {saved} waiting alerts")
+
+    def _write_to_postgres(self, alert: Alert) -> Alert:
         """Write alert to PostgreSQL (idempotent)."""
         from sentinelflow.repository import AlertRepository
 
         session = self._db_session_factory()
         try:
             repo = AlertRepository(session)
-            alert = repo.create(alert_data)
+            stored = repo.create(
+                AlertCreate(**alert.model_dump(include=set(AlertCreate.model_fields))),
+                alert_id=alert.alert_id,
+                detected_at=alert.detected_at,
+            )
             session.commit()
-            return alert
+            return stored
         except Exception:
             session.rollback()
             raise
@@ -263,8 +320,8 @@ class AlertWriter:
     def stats(self) -> dict[str, int]:
         """Get writer statistics."""
         return {
+            "alerts_waiting": len(self._unsaved),
             "alerts_written": self._alerts_written,
-            "alerts_deduplicated": self._alerts_deduplicated,
             "errors": self._errors,
         }
 
@@ -274,6 +331,10 @@ class AlertWriter:
 
     def close(self) -> None:
         """Close connections."""
+        self.save_waiting(now=True)
+        if self._unsaved:
+            logger.error(f"AlertWriter: {len(self._unsaved)} alerts could not be stored")
+
         if self._kafka_producer:
             self._kafka_producer.flush(timeout=10)
             self._kafka_producer = None
@@ -303,17 +364,23 @@ def create_alert_from_detection(
     ft = fraud_type if isinstance(fraud_type, FraudType) else FraudType(fraud_type)
     sev = severity if isinstance(severity, Severity) else Severity(severity)
 
+    def text(field: str) -> str:
+        """Cut to its column: Kafka messages are not length-checked, and an alert
+        with a cut name is better than none."""
+        length = getattr(AlertModel.__table__.c[field].type, "length", None)
+        return str(tx_data.get(field) or "")[:length]
+
     return AlertCreate(
         fraud_type=ft,
         severity=sev,
         confidence=confidence,
-        transaction_id=tx_data.get("transaction_id", ""),
-        sender_iban=tx_data.get("sender_iban", ""),
-        sender_name=tx_data.get("sender_name", ""),
-        sender_city=tx_data.get("sender_city", ""),
-        receiver_iban=tx_data.get("receiver_iban", ""),
-        receiver_name=tx_data.get("receiver_name", ""),
-        receiver_city=tx_data.get("receiver_city", ""),
+        transaction_id=text("transaction_id"),
+        sender_iban=text("sender_iban"),
+        sender_name=text("sender_name"),
+        sender_city=text("sender_city"),
+        receiver_iban=text("receiver_iban"),
+        receiver_name=text("receiver_name"),
+        receiver_city=text("receiver_city"),
         amount=float(tx_data.get("amount", 0)),
         currency=tx_data.get("currency", "TRY"),
         title=f"{ft.value.replace('_', ' ').title()} Detected",
