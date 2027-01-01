@@ -25,6 +25,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **The alerts of the dashboard open with their details** (`/alerts?alert=<id>`), and so does the alert that the demo form raised.
 - **The case page shows the details of its alerts:** both parties, time, description and model score. Alerts after the first 20 can be loaded too; they were never visible.
 - **The cases can be filtered by open and by assigned to me,** also in the CSV download.
+- **The graph page lists the payments of an account** with the model score, also without Neo4j (`GET /transactions?iban=…`).
 
 ### Changed
 - **The CI type check is blocking.** `mypy` reported 110 errors that nobody saw because the step could not fail. They are fixed; unused async methods of `AlertRepository` were removed.
@@ -74,6 +75,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Prometheus never read the API's metrics.** `/metrics` returned the text as one JSON string; it is plain text now. The alert rules were not mounted into the Prometheus container, so none was ever loaded. `HighErrorRate` compared errors per second with a limit meant per minute.
 - **A Redis outage looked like a quiet detector.** Failed location reads were logged and treated as "no earlier location"; they now count as detector errors, and so do transactions that could not be stored for the account history.
 - **People who sign in together are no longer refused.** A login held one of the 10 places of its address until its password was checked, so with 15 correct logins at the same moment 5 got `429` and "60 seconds". They now wait for the ones before them. Failed logins are limited as before, parallel ones too.
+- **Only 15 provinces were known to the travel check;** a payment from any other was not checked. It knows all 81 and 21 foreign cities now. Cities that are less than 150 km apart (`IMPOSSIBLE_TRAVEL_MIN_DISTANCE_KM`) raise no alert any more: only the centre of a city is known, and the border of two provinces is crossed within minutes.
+- **The graph page read every payment ever made** to show the last 24 hours. Neo4j finds them by their time now. A payment without names no longer replaces the known names of an account by "Unknown".
+- **A case could be assigned to a name that does not exist.** Only active analysts and admins are accepted (`422 unknown_assignee`), and the web offers them in a list (`GET /cases/assignees`).
 
 ### Removed
 - **SF-609 — the unused `mlops/` package.** Nothing in the application imported it (about 4,000 lines); only its own tests did. Its last version is in the `v2.4.0` tag. The model in use is described by its artifact and `docs/ml/README.md`.
