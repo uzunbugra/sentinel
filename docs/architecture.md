@@ -111,11 +111,12 @@ Eğitim ve servise alma kılavuzu: [`docs/ml/README.md`](ml/README.md).
 
 ## 5. Graf Analizi (Neo4j)
 
-Gerçek şema (bkz. `scripts/init_neo4j_schema.cypher`, compose'da ilk açılışta
-otomatik yüklenir):
+Kısıt ve indeksler `scripts/init_neo4j_schema.cypher` ile compose açılışında, aynıları
+detector başlarken kurulur:
 
-- Düğümler: `:User {iban}` — ayrıca `:Account`, `:Transaction`, `:Customer` indeksleri
-- İlişki: `(a:User)-[:TRANSACTION]->(b:User)` / motor `:SENT` kenarlarıyla yazar
+- Düğüm: `(:User {iban, name, city})`; `iban` tekildir
+- İlişki: `(:User)-[:SENT {transaction_id, amount, currency, timestamp}]->(:User)`; `timestamp` indekslidir
+- Yalnız Cypher kullanılır; APOC veya GDS eklentisi gerekmez
 - Döngü tespiti: `processor/graph_engine/engine.py` içinde `detect_fraud_rings()` (saf Cypher).
   Halkada her hesap bir kez geçer ve detector yalnız yeni işlemin kapattığı halkaya alarm üretir
 
