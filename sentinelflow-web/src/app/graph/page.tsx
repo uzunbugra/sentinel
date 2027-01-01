@@ -7,6 +7,7 @@ import { NetworkGraph } from "@/components/dashboard/network-graph"
 import { Header } from "@/components/layout/header"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/request-state"
 import { useWebSocket } from "@/hooks/use-websocket"
+import { formatAmounts } from "@/lib/cases"
 import { formatDateTime } from "@/lib/datetime"
 import {
   fetchAccountNetwork,
@@ -205,7 +206,7 @@ function RingList({ rings, onAccount }: { rings: FraudRing[] | null; onAccount: 
               </div>
               <p className="text-xs text-zinc-500">
                 {ring.transaction_count} işlem ·{" "}
-                {ring.total_amount.toLocaleString("tr-TR", { maximumFractionDigits: 0 })} toplam ·{" "}
+                toplam {formatAmounts(ring)} ·{" "}
                 {formatDateTime(ring.detected_at)}
               </p>
               <div className="flex flex-wrap items-center gap-1">

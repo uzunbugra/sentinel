@@ -9,6 +9,7 @@ export interface GraphNode {
   label: string
   group: number
   amount_total?: number
+  amounts_by_currency?: Record<string, number>
   tx_count?: number
   city?: string | null
   is_fraud?: boolean
@@ -18,6 +19,7 @@ export interface GraphEdge {
   source: string
   target: string
   amount: number
+  currency?: string
   timestamp?: string
   color?: string
   is_fraud?: boolean
@@ -33,6 +35,7 @@ export interface FraudRing {
   ring_id: string
   accounts: string[]
   total_amount: number
+  amounts_by_currency: Record<string, number>
   transaction_count: number
   detected_at: string
   severity: string
