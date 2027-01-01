@@ -38,7 +38,7 @@ import { ChangePasswordButton } from "@/components/layout/change-password-dialog
 
 const GlobeScene = dynamic(() => import("@/components/3d/GlobeScene"), {
   ssr: false,
-  loading: () => <PanelLoader label="Kure yukleniyor..." />,
+  loading: () => <PanelLoader label="Küre yükleniyor..." />,
 })
 
 function PanelLoader({ label }: { label: string }) {
@@ -56,9 +56,8 @@ function PanelLoader({ label }: { label: string }) {
 
 // --- Backend istatistikleri (/api/v1/system/stats) ---------------------------
 interface Stats {
-  transactions_processed: number
-  fraud_detected: number
-  fraud_rate: number
+  transactions_24h?: number | null
+  alerts_24h?: number | null
   uptime_seconds: number
   alerts_created?: number
   by_severity?: Record<string, number>
@@ -105,6 +104,14 @@ function formatAmount(amount: number, currency: string): string {
     // Not a three-letter code; one such alert must not take the page down.
     return `${Math.round(amount).toLocaleString("tr-TR")} ${currency}`
   }
+}
+
+/** "12 dk", "3 sa 5 dk" or "2 gün 4 sa". */
+function formatUptime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+  const hours = Math.floor(minutes / 60)
+  if (hours >= 24) return `${Math.floor(hours / 24)} gün ${hours % 24} sa`
+  return hours > 0 ? `${hours} sa ${minutes % 60} dk` : `${minutes} dk`
 }
 
 function toRow(a: Alert3D): AlertRowData {
@@ -236,9 +243,6 @@ export default function DashboardPage() {
   const isLive = isConnected
 
   const [stats, setStats] = useState<Stats>({
-    transactions_processed: 0,
-    fraud_detected: 0,
-    fraud_rate: 0,
     uptime_seconds: 0,
   })
   const [recentAlerts, setRecentAlerts] = useState<Alert3D[]>([])
@@ -290,17 +294,12 @@ export default function DashboardPage() {
   }, [alertsCreated])
 
   const placeholder = "---"
-  const txValue = backendUp
-    ? stats.transactions_processed.toLocaleString("tr-TR")
-    : placeholder
-  const fraudValue = backendUp ? stats.fraud_detected.toLocaleString("tr-TR") : placeholder
-  const alertsValue =
-    backendUp && stats.alerts_created !== undefined
-      ? stats.alerts_created.toLocaleString("tr-TR")
-      : placeholder
-  const uptimeValue = backendUp
-    ? `${Math.floor(stats.uptime_seconds / 60)}m`
-    : placeholder
+  const count = (value?: number | null) =>
+    backendUp && typeof value === "number" ? value.toLocaleString("tr-TR") : placeholder
+  const txValue = count(stats.transactions_24h)
+  const newAlertsValue = count(stats.alerts_24h)
+  const alertsValue = count(stats.alerts_created)
+  const uptimeValue = backendUp ? formatUptime(stats.uptime_seconds) : placeholder
 
   const alertList = useMemo(
     () => mergeAlerts(wsAlerts as Alert3D[], recentAlerts),
@@ -316,7 +315,7 @@ export default function DashboardPage() {
       />
       <DashboardBody
         txValue={txValue}
-        fraudValue={fraudValue}
+        newAlertsValue={newAlertsValue}
         alertsValue={alertsValue}
         uptimeValue={uptimeValue}
         backendUp={backendUp}
@@ -347,7 +346,7 @@ function DashboardHeader({
           className="flex items-center gap-2 text-muted hover:text-signal transition-colors text-[13px]"
         >
           <ArrowLeft className="w-4 h-4" />
-          Landing
+          Ana sayfa
         </Link>
         <span className="h-4 w-px bg-line" />
         <span className="font-display font-semibold text-[14px]">
@@ -379,7 +378,7 @@ function DashboardHeader({
             )}
           />
           <span className="text-[10px] font-mono uppercase tracking-wider text-muted">
-            {isLive ? "live" : backendUp ? "rest" : "offline"}
+            {isLive ? "canlı" : backendUp ? "yenileniyor" : "çevrimdışı"}
           </span>
         </div>
         <Link
@@ -436,7 +435,7 @@ function DashboardHeader({
 
 function DashboardBody({
   txValue,
-  fraudValue,
+  newAlertsValue,
   alertsValue,
   uptimeValue,
   backendUp,
@@ -446,7 +445,7 @@ function DashboardBody({
   motors,
 }: {
   txValue: string
-  fraudValue: string
+  newAlertsValue: string
   alertsValue: string
   uptimeValue: string
   backendUp: boolean
@@ -459,7 +458,7 @@ function DashboardBody({
     <main className="flex-1 overflow-y-auto">
       <GraphStatsSection
         txValue={txValue}
-        fraudValue={fraudValue}
+        newAlertsValue={newAlertsValue}
         alertsValue={alertsValue}
         uptimeValue={uptimeValue}
         backendUp={backendUp}
@@ -478,14 +477,14 @@ function DashboardBody({
 
 function GraphStatsSection({
   txValue,
-  fraudValue,
+  newAlertsValue,
   alertsValue,
   uptimeValue,
   backendUp,
   motors,
 }: {
   txValue: string
-  fraudValue: string
+  newAlertsValue: string
   alertsValue: string
   uptimeValue: string
   backendUp: boolean
@@ -493,7 +492,7 @@ function GraphStatsSection({
 }) {
   return (
     <section className="relative grid grid-cols-1 lg:grid-cols-3 gap-px bg-line border-b border-line">
-      <div className="lg:col-span-2 relative h-[340px] sm:h-[400px] bg-base-2/40 overflow-hidden">
+      <div className="lg:col-span-2 relative min-h-[340px] sm:min-h-[400px] bg-base-2/40 overflow-hidden">
         <NetworkGraph
           className="absolute inset-0 w-full h-full opacity-90"
           nodeCount={14}
@@ -503,54 +502,54 @@ function GraphStatsSection({
         <div className="absolute top-4 left-4 flex items-center gap-2">
           <CircleDot className="w-3.5 h-3.5 text-signal" />
           <span className="text-[11px] font-mono uppercase tracking-wider text-signal">
-            transaction graph {"// temsili gorsel"}
+            işlem ağı {"// temsili görsel"}
           </span>
         </div>
         <div className="absolute top-4 right-4 px-2.5 py-1 rounded-md border border-line bg-base/70 backdrop-blur-sm">
           <span className="text-[9px] font-mono text-muted/70 uppercase tracking-wider">
-            kirmizi = aklama halkasi
+            kırmızı = aklama halkası
           </span>
         </div>
         <div className="absolute bottom-4 left-4 right-4">
           <p className="text-[10px] font-mono text-muted/70 uppercase tracking-wider">
-            animasyon gercek islem verisini gostermez
+            animasyon gerçek işlem verisini göstermez
           </p>
         </div>
       </div>
 
       <div className="bg-base-2/40 p-4 grid grid-cols-2 gap-3 content-start">
         <StatCard
-          title="Islem"
+          title="İşlem"
           value={txValue}
           icon={CreditCard}
           accent="signal"
-          sub={backendUp ? "api acilisindan beri" : "veri yok"}
+          sub={txValue === "---" ? "veri yok" : "son 24 saat"}
         />
         <StatCard
-          title="Dolandiricilik"
-          value={fraudValue}
+          title="Yeni alarm"
+          value={newAlertsValue}
           icon={ShieldAlert}
           accent="alarm"
-          sub={backendUp ? "tespit edildi" : "veri yok"}
+          sub={newAlertsValue === "---" ? "veri yok" : "son 24 saat"}
         />
         <StatCard
-          title="Alarm"
+          title="Tüm alarmlar"
           value={alertsValue}
           icon={Bell}
           accent="signal"
-          sub={backendUp ? "kayitli alarm" : "veri yok"}
+          sub={alertsValue === "---" ? "veri yok" : "kayıtlı"}
         />
         <StatCard
-          title="Calisma"
+          title="Çalışma süresi"
           value={uptimeValue}
           icon={Activity}
           accent="signal"
-          sub="sistem sagligi"
+          sub={backendUp ? "API açılışından beri" : "veri yok"}
         />
 
         <div className="col-span-2 rounded-lg border border-line bg-base/60 p-3">
           <div className="text-[10px] font-mono uppercase tracking-wider text-muted mb-2.5">
-            tespit motorlari
+            tespit motorları
           </div>
           <div className="space-y-1.5">
             {motors.map((m) => (
@@ -602,7 +601,7 @@ function AlertConsoleSection({
             <div className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-signal animate-subtle-pulse" />
               <span className="text-[10px] font-mono uppercase tracking-wider text-muted">
-                live_alerts {"// ws://sentinelflow"}
+                canlı alarmlar
               </span>
             </div>
             <span className="text-[10px] font-mono text-signal">
@@ -612,7 +611,7 @@ function AlertConsoleSection({
           <div className="px-2 py-2 h-[420px] overflow-y-auto">
             {alertList.length === 0 ? (
               <p className="px-3 py-6 text-center text-[11px] font-mono text-muted">
-                {alertsLoaded ? "Henuz alarm yok" : "Alarmlar yukleniyor..."}
+                {alertsLoaded ? "Henüz alarm yok" : "Alarmlar yükleniyor..."}
               </p>
             ) : (
               <AnimatePresence initial={false}>
@@ -629,7 +628,7 @@ function AlertConsoleSection({
         <div className="rounded-lg border border-line bg-base/60 overflow-hidden flex-1 min-h-[260px] relative">
           <div className="flex items-center justify-between px-4 h-9 border-b border-line">
             <span className="text-[10px] font-mono uppercase tracking-wider text-muted">
-              cografi aktivite {"// kaydir + zoomla"}
+              coğrafi aktivite {"// kaydır + yakınlaştır"}
             </span>
             <span className="text-[10px] font-mono text-muted">temsili</span>
           </div>
@@ -644,18 +643,18 @@ function AlertConsoleSection({
             </div>
             <div className="flex items-center gap-1.5 text-[9px] font-mono">
               <span className="w-2 h-0.5 bg-amber/60" />
-              <span className="text-muted">supheli</span>
+              <span className="text-muted">şüpheli</span>
             </div>
             <div className="flex items-center gap-1.5 text-[9px] font-mono">
               <span className="w-2 h-0.5 bg-alarm animate-subtle-pulse" />
-              <span className="text-alarm">imkansiz seyahat</span>
+              <span className="text-alarm">imkânsız seyahat</span>
             </div>
           </div>
         </div>
 
         <div className="rounded-lg border border-line bg-base/60 p-3">
           <div className="text-[10px] font-mono uppercase tracking-wider text-muted mb-2.5">
-            siddet dagilimi
+            şiddet dağılımı
           </div>
           <div className="space-y-2">
             {SEVERITIES.map((s) => {

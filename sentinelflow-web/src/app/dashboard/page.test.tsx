@@ -72,7 +72,11 @@ const REST_ALERT = {
 // Aktif model karti /ml/models'i, alarm konsolu /alerts'i ayri ister;
 // istatistik cevaplari sirayla verilir.
 type StatsResult =
-  | (typeof STATS & { alerts_created?: number; by_severity?: Record<string, number> })
+  | (Partial<typeof STATS> & {
+      uptime_seconds: number
+      alerts_created?: number
+      by_severity?: Record<string, number>
+    })
   | Error
 
 function routeApi(...statsResults: StatsResult[]) {
@@ -87,11 +91,9 @@ function routeApi(...statsResults: StatsResult[]) {
   })
 }
 
-// Kucuk degerler: yerel bicimleme onemsenmez (42 -> "42", 125 sn -> "2m").
 const STATS = {
-  transactions_processed: 42,
-  fraud_detected: 7,
-  fraud_rate: 0.1,
+  transactions_24h: 42 as number | null,
+  alerts_24h: 7 as number | null,
   uptime_seconds: 125,
 }
 
@@ -113,8 +115,18 @@ describe("DashboardPage stats", () => {
 
     expect(await screen.findByText("42")).toBeInTheDocument()
     expect(screen.getByText("7")).toBeInTheDocument()
-    expect(screen.getByText("2m")).toBeInTheDocument()
+    expect(screen.getByText("2 dk")).toBeInTheDocument()
     expect(mockApi).toHaveBeenCalledWith(config.endpoints.stats)
+  })
+
+  it("veritabani cevap vermezse sayi yerine veri yok der", async () => {
+    routeApi({ transactions_24h: null, alerts_24h: null, uptime_seconds: 2 * 86400 + 3 * 3600 })
+
+    render(<DashboardPage />)
+
+    expect(await screen.findByText("2 gün 3 sa")).toBeInTheDocument()
+    expect(screen.getAllByText("---")).toHaveLength(3)
+    expect(screen.getAllByText("veri yok")).toHaveLength(3)
   })
 
   it("polling hatasi onceki degerleri korur ve hata gostergesi cikar", async () => {
@@ -139,7 +151,7 @@ describe("DashboardPage stats", () => {
     // Eski degerler ekranda kalmali.
     expect(screen.getByText("42")).toBeInTheDocument()
     expect(screen.getByText("7")).toBeInTheDocument()
-    expect(screen.getByText("2m")).toBeInTheDocument()
+    expect(screen.getByText("2 dk")).toBeInTheDocument()
 
     // Hata gostergesi Turkish aciklamayi icermeli.
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -158,7 +170,7 @@ describe("DashboardPage gercek veri", () => {
     expect(screen.getAllByText("---")).toHaveLength(4)
     expect(screen.queryByText(/^ALERT-/)).not.toBeInTheDocument()
     expect(screen.queryByText("99.4%")).not.toBeInTheDocument()
-    expect(screen.getByText("offline")).toBeInTheDocument()
+    expect(screen.getByText("çevrimdışı")).toBeInTheDocument()
   })
 
   it("son alarmlari REST'ten listeler ve kayitli alarm sayisini gosterir", async () => {
@@ -171,7 +183,7 @@ describe("DashboardPage gercek veri", () => {
     expect(screen.getByRole("link", { name: /ALERT-REST00000001/ }))
       .toHaveAttribute("href", "/alerts?alert=ALERT-REST00000001")
     expect(screen.getByText("3")).toBeInTheDocument()
-    expect(screen.getByText("kayitli alarm")).toBeInTheDocument()
+    expect(screen.getByText("kayıtlı")).toBeInTheDocument()
     expect(mockApi).toHaveBeenCalledWith(
       `${config.endpoints.alerts}?page=1&page_size=12`,
     )
@@ -189,7 +201,7 @@ describe("DashboardPage gercek veri", () => {
 
     render(<DashboardPage />)
 
-    expect(await screen.findByText("Henuz alarm yok")).toBeInTheDocument()
+    expect(await screen.findByText("Henüz alarm yok")).toBeInTheDocument()
   })
 })
 

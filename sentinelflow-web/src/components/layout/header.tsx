@@ -28,7 +28,7 @@ export function Header({ isConnected = false }: { isConnected?: boolean }) {
   }, [])
 
   return (
-    <header className="min-h-14 flex-wrap gap-3 p-4 xl:h-14 xl:flex-nowrap xl:gap-0 xl:px-6 xl:py-0 border-b border-zinc-800 bg-zinc-900/50 backdrop-blur-sm flex items-center justify-between">
+    <header className="min-h-14 flex-wrap gap-3 p-4 xl:h-14 xl:flex-nowrap xl:gap-4 xl:px-6 xl:py-0 border-b border-zinc-800 bg-zinc-900/50 backdrop-blur-sm flex items-center justify-between">
       {/* Logo & Nav */}
       <div className="flex min-w-0 flex-wrap items-center gap-3 xl:flex-nowrap xl:gap-6">
         <Link href="/" className="flex items-center gap-3">
@@ -44,11 +44,11 @@ export function Header({ isConnected = false }: { isConnected?: boolean }) {
         {isAuthenticated && (
           <nav aria-label="Ana gezinme" className="flex flex-wrap items-center gap-1 xl:flex-nowrap">
             <Link
-              href="/"
+              href="/dashboard"
               className="flex items-center gap-1.5 px-2 py-1.5 whitespace-nowrap text-sm text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors"
             >
               <LayoutDashboard className="w-4 h-4 shrink-0" />
-              Dashboard
+              Pano
             </Link>
             <Link
               href="/alerts"

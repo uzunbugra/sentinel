@@ -178,8 +178,10 @@ class HealthResponse(BaseModel):
 class StatsResponse(BaseModel):
     """System statistics response."""
 
-    transactions_processed: int = 0
-    fraud_detected: int = 0
+    transactions_processed: int = Field(
+        default=0, description="Scored by this API process; the detector's are not counted"
+    )
+    fraud_detected: int = Field(default=0, description="Of these, the ones with an alert")
     alerts_created: int = 0
     cases_open: int = 0
     cases_resolved: int = 0
@@ -202,6 +204,10 @@ class StatsResponse(BaseModel):
     # Rates
     fraud_rate: float = Field(default=0.0, description="Fraud detection rate (percentage)")
     alerts_per_minute: float = 0.0
+
+    # Everything in the database, whoever processed it; null when it does not answer
+    transactions_24h: int | None = Field(default=None, description="Payments of the last 24 hours")
+    alerts_24h: int | None = Field(default=None, description="Alerts raised in the last 24 hours")
 
 
 # =============================================================================
