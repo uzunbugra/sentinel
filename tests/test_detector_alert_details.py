@@ -37,7 +37,13 @@ TRAVEL = {
     "time_elapsed_minutes": 10.0,
     "required_speed_kmh": 12000.0,
 }
-RING = {"ring_id": "RING-1", "path": ["A", "B", "C"], "total_amount": 9.0, "transaction_count": 3}
+RING = {
+    "ring_id": "RING-1",
+    "path": ["A", "B", "C"],
+    "total_amount": 9.0,
+    "amounts_by_currency": {"TRY": 4.0, "USD": 5.0},
+    "transaction_count": 3,
+}
 
 
 @pytest.fixture()
@@ -83,6 +89,7 @@ def test_stored_alerts_keep_currency_cities_and_evidence(detector) -> None:
         assert alert.evidence[0].summary == alert.description
     details = {kind: alert.evidence[0].details for kind, alert in stored.items()}
     assert details["circular_ring"]["ring_path"] == ["A", "B", "C"]
+    assert details["circular_ring"]["amounts_by_currency"] == {"TRY": 4.0, "USD": 5.0}
     assert details["impossible_travel"]["from_city"] == "Berlin"
     assert details["blacklist_keyword"]["keywords_found"] == ["casino"]
     assert stored["circular_ring"].evidence[0].detector_type == "graph_analysis"

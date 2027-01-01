@@ -179,6 +179,25 @@ class TestGraphEngine:
         (ring,) = pay("C", "A", amount=50.0)
         assert ring["total_amount"] == 450.0
 
+    def test_ring_amounts_are_kept_apart_by_currency(self, engine, pay):
+        pay("A", "B", amount=1.0, currency="EUR")  # smaller than the next one
+        pay("A", "B", amount=1e12, currency="USD")
+        pay("B", "C", amount=30.0)
+        (alert,) = pay("C", "A", amount=20.0, currency="USD")
+        assert alert["amounts_by_currency"] == {"USD": 1e12 + 20, "TRY": 30.0}
+        listed = {ring["ring_id"]: ring for ring in engine.detect_all_rings(limit=5)}
+        assert listed[alert["ring_id"]]["amounts_by_currency"] == alert["amounts_by_currency"]
+        assert listed[alert["ring_id"]]["total_amount"] == 1e12 + 50
+
+    def test_payments_stored_without_a_currency_are_lira(self, engine, pay):
+        pay("A", "B", amount=5.0)
+        engine.query(
+            "MATCH (:User {iban: $iban})-[r:SENT]->() REMOVE r.currency", {"iban": pay.ibans["A"]}
+        )
+        pay("B", "C", amount=5.0)
+        (ring,) = pay("C", "A", amount=5.0)
+        assert ring["amounts_by_currency"] == {"TRY": 15.0}
+
     def test_ring_list_and_alert_agree(self, engine, pay):
         # Not in the order of the IBANs: the list used to sort the accounts.
         pay("A", "C")

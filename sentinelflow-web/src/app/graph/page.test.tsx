@@ -63,6 +63,7 @@ describe("GraphPage", () => {
     render(<GraphPage />)
     expect(await screen.findByLabelText("İşlem ağı (son 24 saat)")).toHaveTextContent("3 düğüm")
     const item = screen.getByRole("listitem", { name: "RING-0001" })
+    expect(item).toHaveTextContent("toplam 29.500 TRY + 14.000 USD")
     expect(item).toHaveTextContent("Kritik")
     expect(within(item).getAllByRole("button")).toHaveLength(3)
 

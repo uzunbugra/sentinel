@@ -71,6 +71,7 @@ ON MATCH SET
 MERGE (sender)-[r:SENT {transaction_id: $transaction_id}]->(receiver)
 ON CREATE SET
     r.amount = $amount,
+    r.currency = $currency,
     r.timestamp = datetime($timestamp),
     r.description = $description,
     r.fraud_type = $fraud_type,
@@ -92,6 +93,7 @@ ON CREATE SET receiver.name = tx.receiver_name, receiver.city = tx.receiver_city
 MERGE (sender)-[r:SENT {transaction_id: tx.transaction_id}]->(receiver)
 ON CREATE SET
     r.amount = tx.amount,
+    r.currency = tx.currency,
     r.timestamp = datetime(tx.timestamp),
     r.description = tx.description,
     r.fraud_type = tx.fraud_type,
@@ -103,6 +105,14 @@ RETURN count(*) AS created
 # -----------------------------------------------------------------------------
 # Fraud Ring Detection
 # -----------------------------------------------------------------------------
+
+
+# [total, [[amount, currency], ...]] of the payments ``rels``. Lists are compared from
+# their first item, so max() keeps the payments of the largest total.
+_AMOUNTS = """[
+        REDUCE(total = 0.0, r IN rels | total + r.amount),
+        [r IN rels | [r.amount, coalesce(r.currency, 'TRY')]]
+    ]"""
 
 
 def _distinct(nodes: str) -> str:
@@ -124,10 +134,10 @@ def fraud_rings_query(min_hops: int, max_hops: int) -> str:
     )
       AND {_distinct("nodes(rest)")}
 
-    // Repeated payments between the same accounts are one ring
-    WITH [start.iban] + [n IN nodes(rest) | n.iban] AS ibans,
-         REDUCE(total = first.amount, r IN others | total + r.amount) AS amount
-    RETURN ibans, max(amount) AS total_amount, size(ibans) - 1 AS ring_size
+    // Repeated payments between the same accounts are one ring: the largest one
+    WITH [start.iban] + [n IN nodes(rest) | n.iban] AS ibans, [first] + others AS rels
+    WITH ibans, max({_AMOUNTS}) AS largest
+    RETURN ibans, largest[0] AS total_amount, largest[1] AS amounts, size(ibans) - 1 AS ring_size
     ORDER BY total_amount DESC
     LIMIT 100
     """
@@ -145,12 +155,10 @@ def all_rings_query(min_hops: int, max_hops: int) -> str:
       AND ALL(n IN nodes(path) WHERE a.iban <= n.iban)
       AND {_distinct("nodes(path)[1..]")}
 
-    // Repeated payments between the same accounts are one ring
-    WITH [n IN nodes(path) | n.iban] AS ibans,
-         REDUCE(total = 0.0, r IN rels | total + r.amount) AS amount
-    WITH ibans, max(amount) AS total_amount
-    WHERE total_amount >= $min_amount
-    RETURN ibans, total_amount, size(ibans) - 1 AS ring_size
+    // Repeated payments between the same accounts are one ring: the largest one
+    WITH [n IN nodes(path) | n.iban] AS ibans, max({_AMOUNTS}) AS largest
+    WHERE largest[0] >= $min_amount
+    RETURN ibans, largest[0] AS total_amount, largest[1] AS amounts, size(ibans) - 1 AS ring_size
     ORDER BY total_amount DESC
     LIMIT $limit
     """

@@ -289,7 +289,7 @@ def process_alerts(alerts: list[dict]) -> None:
             if "ring_path" in evidence:
                 dashboard.latest_ring = {
                     "path": evidence["ring_path"],
-                    "total_amount": evidence.get("total_amount", 0),
+                    "amounts_by_currency": evidence.get("amounts_by_currency", {}),
                     "alert": alert,
                 }
         elif fraud_type == "impossible_travel":
@@ -511,9 +511,10 @@ def render_fraud_ring_graph():
     )
 
     # Title
-    total_amount = ring_data.get("total_amount", 0)
+    amounts = ring_data["amounts_by_currency"].items()
+    total = " + ".join(f"{amount:,.2f} {currency}" for currency, amount in amounts) or "?"
     ax.set_title(
-        f"🚨 FRAUD RING DETECTED | Total: {total_amount:,.2f}",
+        f"🚨 FRAUD RING DETECTED | Total: {total}",
         color="#ff4444",
         fontsize=14,
         fontweight="bold",
@@ -592,7 +593,7 @@ def add_demo_alert():
         "evidence": (
             {
                 "ring_path": [*ring, ring[0]],
-                "total_amount": random.uniform(10000, 100000),
+                "amounts_by_currency": {"TRY": random.uniform(10000, 100000)},
             }
             if fraud_type == "circular_ring"
             else {}

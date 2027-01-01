@@ -83,6 +83,7 @@ def _transaction_params(tx: TransactionData) -> dict[str, Any]:
         "receiver_city": tx.get("receiver_city") or "Unknown",
         "transaction_id": tx.get("transaction_id") or str(uuid4()),
         "amount": float(tx.get("amount") or 0),
+        "currency": tx.get("currency") or "TRY",
         "timestamp": tx.get("timestamp") or datetime.now(timezone.utc).isoformat(),
         "description": tx.get("description") or "",
         "fraud_type": tx.get("fraud_type") or "none",
@@ -91,10 +92,14 @@ def _transaction_params(tx: TransactionData) -> dict[str, Any]:
 
 
 def _ring(record: Record) -> FraudRing:
+    by_currency: dict[str, float] = {}
+    for amount, currency in record["amounts"]:
+        by_currency[currency] = by_currency.get(currency, 0.0) + amount
     return {
         "ring_id": ring_id_for(record["ibans"]),
         "path": record["ibans"],
         "total_amount": record["total_amount"],
+        "amounts_by_currency": by_currency,
         "transaction_count": record["ring_size"],
         "detected_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -303,7 +308,7 @@ class GraphEngine:
 
         logger.debug(
             f"Transaction added: {params['sender_iban'][:8]}... -> "
-            f"{params['receiver_iban'][:8]}... ({params['amount']} TRY)"
+            f"{params['receiver_iban'][:8]}... ({params['amount']} {params['currency']})"
         )
 
         return relationship_id
@@ -385,7 +390,7 @@ class GraphEngine:
         for ring in rings:
             logger.warning(
                 f"🚨 FRAUD RING DETECTED: {' -> '.join(ring['path'][:4])}... "
-                f"({ring['transaction_count']} hops, {ring['total_amount']:,.2f} TRY)"
+                f"({ring['transaction_count']} hops, {ring['amounts_by_currency']})"
             )
         return rings
 

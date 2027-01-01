@@ -89,7 +89,7 @@ def test_starts_without_invented_alerts(panel) -> None:
 
 
 def test_shows_the_alerts_of_the_topic(panel) -> None:
-    ring = {"ring_path": [A, B, C, A], "total_amount": 5.0}
+    ring = {"ring_path": [A, B, C, A], "amounts_by_currency": {"TRY": 3.0, "USD": 2.0}}
     alerts = [alert("ml_model"), alert("circular_ring", evidence=ring), alert("blacklist_keyword")]
     app, created = panel(b"not json", *(json.dumps(a).encode() for a in alerts))
 
