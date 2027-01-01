@@ -4,7 +4,8 @@ import { render, screen, within } from "@testing-library/react"
 import type { User } from "@/lib/auth"
 import type { GraphData } from "@/lib/graph"
 
-const mocks = vi.hoisted(() => ({ user: null as User | null }))
+const mocks = vi.hoisted(() => ({ user: null as User | null, query: "" }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.query) }))
 vi.mock("@/lib/auth", async (orig) => ({ ...(await orig()), apiRequest: vi.fn() }))
 vi.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({
@@ -37,6 +38,7 @@ const mockApi = vi.mocked(apiRequest)
 const neo4jDown = new ApiError(503, "Graph database not available")
 
 beforeEach(() => {
+  mocks.query = ""
   mocks.user = {
     user_id: "u1",
     username: "viewer",
@@ -88,6 +90,22 @@ describe("GraphPage", () => {
     render(<GraphPage />)
     expect(await screen.findByText("Son 24 saatte grafikte işlem yok.")).toBeInTheDocument()
     expect(screen.getByText("Döngüsel transfer bulunmadı.")).toBeInTheDocument()
+  })
+
+  it("opens the account named in the address", async () => {
+    mocks.query = `iban=${RING_B}`
+    mockApi.mockImplementation(async (endpoint) => endpoint.includes("/rings") ? [ring] : realGraph)
+    render(<GraphPage />)
+    expect(await screen.findByTestId("account-summary")).toHaveTextContent(RING_B)
+    expect(mockApi.mock.calls.filter(([url]) => url.includes("/graph/account/"))).toHaveLength(1)
+  })
+
+  it("does not ask the API for a broken IBAN in the address", async () => {
+    mocks.query = "iban=abc"
+    mockApi.mockRejectedValueOnce(neo4jDown)
+    render(<GraphPage />)
+    expect(await screen.findByText(/Geçerli bir IBAN/)).toBeInTheDocument()
+    expect(mockApi).toHaveBeenCalledTimes(1)
   })
 
   it("validates the IBAN before calling the API", async () => {

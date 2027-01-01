@@ -416,6 +416,17 @@ describe("Alarmlar sayfası", () => {
     expect(screen.queryByRole("button", { name: "Vaka Oluştur" })).toBeNull()
   })
 
+  it("alarmdaki hesaplardan ağ grafiğine gidilir; IBAN olmayan değere bağlantı verilmez", async () => {
+    mocks.user = viewer
+    mockApi.mockResolvedValue({ ...listResponse, alerts: [{ ...sampleAlert, receiver_iban: "8000A1" }] })
+    render(<AlertsPage />)
+    await userEvent.setup().click(await screen.findByText("Ali Yılmaz → Ayşe Demir"))
+    const links = screen.getAllByRole("link", { name: /ağ grafiğinde aç/ })
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAttribute("href", `/graph?iban=${sampleAlert.sender_iban}`)
+    expect(screen.getByText("8000A1")).toBeInTheDocument()
+  })
+
   it("analyst alarmı reddettiğinde satır güncellenir", async () => {
     mocks.user = analyst
     mockApi.mockResolvedValue(listResponse)

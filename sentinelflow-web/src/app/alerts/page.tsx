@@ -5,6 +5,7 @@ import Link from "next/link"
 import { LinkCaseDialog } from "@/components/alerts/link-case-dialog"
 import { ModelEvaluation } from "@/components/alerts/model-evaluation"
 import { keyboardFocusWithin } from "@/components/ui/keyboard-focus"
+import { AccountIban } from "@/components/alerts/account-iban"
 import { Header } from "@/components/layout/header"
 import { CsvButton } from "@/components/ui/csv-button"
 import { useWebSocket } from "@/hooks/use-websocket"
@@ -423,7 +424,7 @@ export default function AlertsPage() {
                       <dt className="text-xs text-zinc-500 block">Gönderen</dt>
                       <dd>
                         <p className="text-sm text-white">{selectedAlert.sender_name}</p>
-                        <p className="text-xs text-zinc-500 font-mono">{selectedAlert.sender_iban}</p>
+                        <AccountIban iban={selectedAlert.sender_iban} />
                         {selectedAlert.sender_city && (
                           <p className="text-xs text-zinc-500 flex items-center gap-1 mt-1">
                             <MapPin className="h-3 w-3" />
@@ -437,7 +438,7 @@ export default function AlertsPage() {
                       <dt className="text-xs text-zinc-500 block">Alıcı</dt>
                       <dd>
                         <p className="text-sm text-white">{selectedAlert.receiver_name}</p>
-                        <p className="text-xs text-zinc-500 font-mono">{selectedAlert.receiver_iban}</p>
+                        <AccountIban iban={selectedAlert.receiver_iban} />
                         {selectedAlert.receiver_city && (
                           <p className="text-xs text-zinc-500 flex items-center gap-1 mt-1">
                             <MapPin className="h-3 w-3" />

@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { DatabaseZap, Info, Network } from "lucide-react"
 
+import { Suspense } from "react"
+import { useSearchParams } from "next/navigation"
+
 import { NetworkGraph } from "@/components/dashboard/network-graph"
 import { Header } from "@/components/layout/header"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/request-state"
@@ -30,7 +33,12 @@ const severityStyle: Record<string, string> = {
 
 export default function GraphPage() {
   if (!config.features.enableNetworkGraph) return <GraphDisabled />
-  return <GraphView />
+  return (
+    // The address is only known in the browser.
+    <Suspense>
+      <GraphView />
+    </Suspense>
+  )
 }
 
 /** NEXT_PUBLIC_ENABLE_NETWORK_GRAPH=false turns the page and its links off. */
@@ -80,6 +88,12 @@ function GraphView() {
     }
   }, [])
 
+  // Opened from an alert: /graph?iban=TR…
+  const linkedIban = useSearchParams()?.get("iban")
+  useEffect(() => {
+    if (linkedIban) void openAccount(linkedIban)
+  }, [linkedIban, openAccount])
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void openAccount(iban.trim())
@@ -124,7 +138,7 @@ function GraphView() {
               {ibanError}
             </p>
           )}
-          {account && <AccountResult iban={account.iban} state={account.state} />}
+          {account && <AccountResult iban={account.iban} state={account.state} onAccount={openAccount} />}
         </section>
       </main>
     </div>
@@ -153,7 +167,7 @@ function OverviewSection({
             <EmptyState message="Son 24 saatte grafikte işlem yok." />
           </div>
         ) : (
-          <NetworkGraph data={data} title="İşlem ağı (son 24 saat)" onRefresh={onRetry} />
+          <NetworkGraph data={data} title="İşlem ağı (son 24 saat)" onRefresh={onRetry} onAccount={onAccount} />
         )}
       </div>
       <RingList rings={rings} onAccount={onAccount} />
@@ -233,7 +247,15 @@ function RingList({ rings, onAccount }: { rings: FraudRing[] | null; onAccount: 
   )
 }
 
-function AccountResult({ iban, state }: { iban: string; state: Load<AccountNetwork> }) {
+function AccountResult({
+  iban,
+  state,
+  onAccount,
+}: {
+  iban: string
+  state: Load<AccountNetwork>
+  onAccount: (iban: string) => void
+}) {
   if (state.phase === "loading") return <LoadingState label="Komşuluk yükleniyor..." />
   if (state.phase === "error") return <ErrorState error={state.error} />
   if (state.value.kind === "not_found") {
@@ -254,7 +276,7 @@ function AccountResult({ iban, state }: { iban: string; state: Load<AccountNetwo
         {data.links.length} işlem (iki adıma kadar)
       </p>
       <div className="h-[380px]">
-        <NetworkGraph data={data} title="Hesap komşuluğu" />
+        <NetworkGraph data={data} title="Hesap komşuluğu" onAccount={onAccount} />
       </div>
     </div>
   )
