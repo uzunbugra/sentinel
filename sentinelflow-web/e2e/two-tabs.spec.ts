@@ -25,3 +25,36 @@ test("two tabs renew an expired session at the same moment and stay signed in", 
   }
   expect(await page.evaluate(() => localStorage.getItem("sentinelflow_token"))).not.toBe("expired")
 })
+
+test("an account that signs in in another tab keeps its session when an old refresh answers", async ({ page, context }) => {
+  await login(page, "viewer")
+  await page.goto("/cases")
+  const other = await context.newPage()
+  await other.goto("/cases")
+  await expect(other.getByRole("heading", { name: "Vakalar" })).toBeVisible()
+
+  let answer = () => {}
+  const answered = new Promise<void>((resolve) => (answer = resolve))
+  await context.route(`${API_URL}/api/v1/auth/refresh`, async (route) => {
+    const response = await route.fetch() // the server has renewed the viewer's session
+    await answered
+    await route.fulfill({ response })
+  })
+  await page.evaluate(() => localStorage.setItem("sentinelflow_token", "expired"))
+  const asked = page.waitForRequest(`${API_URL}/api/v1/auth/refresh`)
+  await page.getByRole("button", { name: "Yenile" }).click()
+  await asked
+
+  await other.getByRole("button", { name: "Çıkış yap" }).click()
+  await login(other, "analyst")
+  const stored = () => other.evaluate(() => localStorage.getItem("sentinelflow_refresh_token"))
+  const analyst = await stored()
+  const revoked = page.waitForRequest(`${API_URL}/api/v1/auth/logout`)
+  answer()
+  await revoked // the late answer has arrived
+
+  expect(await stored()).toBe(analyst)
+  await other.goto("/cases")
+  await expect(other.getByText(/toplam$/)).toBeVisible()
+  await expect(other).toHaveURL(/\/cases$/)
+})

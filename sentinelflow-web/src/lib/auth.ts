@@ -238,7 +238,7 @@ export function refreshTokens(): Promise<string | null> {
   if (!refreshInFlight) {
     const refreshToken = getRefreshToken()
     refreshInFlight = oneTabAtATime(() => doRefresh(refreshToken))
-      // Read from the storage: they can be the tokens of another tab.
+      // Read from the storage: another tab can have refreshed, or someone signed in.
       .then(() => (getRefreshToken() ? getToken() : null))
       .finally(() => {
         refreshInFlight = null
@@ -247,11 +247,8 @@ export function refreshTokens(): Promise<string | null> {
   return refreshInFlight
 }
 
-async function doRefresh(refreshToken: string | null): Promise<AuthTokens | null> {
-  if (!refreshToken) {
-    return null
-  }
-  if (getRefreshToken() !== refreshToken) return null // another tab was first
+async function doRefresh(refreshToken: string | null): Promise<void> {
+  if (!refreshToken || getRefreshToken() !== refreshToken) return // another tab was first
 
   let res: Response
   try {
@@ -267,19 +264,17 @@ async function doRefresh(refreshToken: string | null): Promise<AuthTokens | null
   // The token was not looked at and is still valid.
   if (res.status === 429) throw await errorFromResponse(res)
   if (!res.ok) {
-    if (getRefreshToken() !== refreshToken) return null
-    clearTokens()
-    return null
+    if (getRefreshToken() === refreshToken) clearTokens()
+    return
   }
 
   const tokens: AuthTokens = await res.json()
-  if (!getRefreshToken()) {
-    // Signed out while waiting; do not sign in again.
+  if (getRefreshToken() === refreshToken) {
+    setTokens(tokens)
+  } else {
+    // Signed out while waiting, maybe also in with another account: that stays as it is.
     revoke(tokens.refresh_token)
-    return null
   }
-  setTokens(tokens)
-  return tokens
 }
 
 /** Ends the session on the server too; otherwise its refresh token works for days. */
@@ -343,10 +338,15 @@ export async function fetchWithAuth(
   options: RequestInit = {}
 ): Promise<Response> {
   const sentToken = getToken()
+  const account = getStoredUser()?.user_id
   const res = await send(endpoint, options, sentToken)
   if (res.status !== 401) return res
 
   const retryToken = await renewAccessToken(sentToken)
+  if (retryToken && getStoredUser()?.user_id !== account) {
+    // Another account signed in meanwhile. Do not send the request in its name or end its session.
+    throw new ApiError(401, "Session expired")
+  }
 
   if (retryToken) {
     const retried = await send(endpoint, options, retryToken)
