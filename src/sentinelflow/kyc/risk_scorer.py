@@ -24,6 +24,8 @@ from typing import Any
 
 from loguru import logger
 
+from sentinelflow.text import fold_text
+
 # =============================================================================
 # Enums and Constants
 # =============================================================================
@@ -497,8 +499,9 @@ class CustomerRiskScorer:
             )
 
         # Check partial matches
+        folded = fold_text(occupation)
         for occ, risk in HIGH_RISK_OCCUPATIONS.items():
-            if occ.lower() in occupation.lower() or occupation.lower() in occ.lower():
+            if fold_text(occ) in folded or folded in fold_text(occ):
                 return risk * 0.8, f"Potansiyel yüksek riskli meslek: {occupation}"
 
         return 2.0, "Standart risk mesleği"
@@ -518,7 +521,7 @@ class CustomerRiskScorer:
 
         # Check partial matches
         for biz, risk in HIGH_RISK_BUSINESS_TYPES.items():
-            if biz.lower() in business.lower():
+            if fold_text(biz) in fold_text(business):
                 return risk * 0.8, f"Potansiyel yüksek riskli iş: {business}"
 
         return 2.0, "Standart iş türü"
@@ -574,11 +577,11 @@ class CustomerRiskScorer:
 
     def _assess_source_of_funds_risk(self, profile: CustomerProfile) -> tuple[float, str]:
         """Assess source of funds risk."""
-        sof = profile.source_of_funds.lower()
+        sof = fold_text(profile.source_of_funds)
 
-        high_risk_sources = ["miras", "piyango", "kripto", "yatırım", "bağış"]
-        medium_risk_sources = ["kira", "satış"]
-        low_risk_sources = ["maaş", "emekli", "nafaka"]
+        high_risk_sources = ["miras", "piyango", "kripto", "yatirim", "bagis"]
+        medium_risk_sources = ["kira", "satis"]
+        low_risk_sources = ["maas", "emekli", "nafaka"]
 
         if any(s in sof for s in high_risk_sources):
             return 6.0, f"Yüksek riskli fon kaynağı: {profile.source_of_funds}"
