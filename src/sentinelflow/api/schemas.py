@@ -205,6 +205,17 @@ class StatsResponse(BaseModel):
 
 
 # =============================================================================
+# Alert Schemas
+# =============================================================================
+
+
+class AlertDismissRequest(BaseModel):
+    """Why an alert is closed as a false positive."""
+
+    reason: str | None = Field(default=None, max_length=500, description="Free text, optional")
+
+
+# =============================================================================
 # KYC / Screening Schemas
 # =============================================================================
 

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from case_db import add_alert, make_engine, make_session
 
-from sentinelflow.contracts import AlertCreate, UserCreate
+from sentinelflow.contracts import Alert, AlertCreate, UserCreate
 from sentinelflow.contracts.alert import Evidence
 from sentinelflow.database.models import AlertModel
 from sentinelflow.repository import AlertRepository
@@ -213,3 +213,23 @@ def test_the_first_dismissal_stays(session):
     assert (alert.dismissed_by, alert.dismissed_reason) == ("ayse", "Maaş ödemesi")
     assert alert.dismissed_at == first
     assert repository.dismiss("A-2", dismissed_by="ayse") is None
+
+
+def test_the_dismissal_is_returned(session):
+    """The API has to show who closed the alert, when and why."""
+    add_alert(session, "A-1")
+    repository = AlertRepository(session)
+    repository.dismiss("A-1", dismissed_by="ayse", reason="Maaş ödemesi")
+    session.commit()
+
+    alert = repository.get_by_id("A-1")
+    assert alert is not None
+    assert (alert.dismissed_by, alert.dismissed_reason) == ("ayse", "Maaş ödemesi")
+    assert alert.dismissed_at is not None
+
+
+def test_no_alert_field_is_left_out(session):
+    """A column that is missing in to_dict() reaches the API as its default value."""
+    add_alert(session, "A-1")
+    session.commit()
+    assert set(session.get(AlertModel, "A-1").to_dict()) == set(Alert.model_fields)

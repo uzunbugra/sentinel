@@ -9,11 +9,12 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from sentinelflow.api.deps import get_db_session
 from sentinelflow.api.schemas import (
     Alert,
+    AlertDismissRequest,
     AlertListResponse,
 )
 from sentinelflow.auth.dependencies import require_analyst, require_viewer
@@ -126,11 +127,15 @@ def get_alert(
     "/{alert_id}/dismiss",
     response_model=Alert,
     summary="Dismiss an alert",
-    description="Mark an alert as dismissed (false positive).",
+    description=(
+        "Mark an alert as dismissed (false positive). Send the reason in the body: "
+        "a URL stays in the logs of servers and proxies."
+    ),
 )
 def dismiss_alert(
     alert_id: str,
-    reason: str = Query(None, description="Dismissal reason"),
+    body: AlertDismissRequest | None = Body(default=None),
+    reason: str | None = Query(None, deprecated=True, description="Use the body instead"),
     session=Depends(get_db_session),
     user: User = Depends(require_analyst),
 ):
@@ -139,6 +144,8 @@ def dismiss_alert(
 
     repo = AlertRepository(session)
 
+    if body is not None and body.reason is not None:
+        reason = body.reason
     alert = repo.dismiss(alert_id, dismissed_by=user.username, reason=reason)
 
     if not alert:

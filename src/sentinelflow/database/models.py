@@ -192,6 +192,9 @@ class AlertModel(Base):
             "detected_at": self.detected_at.isoformat() if self.detected_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "is_dismissed": self.is_dismissed,
+            "dismissed_by": self.dismissed_by,
+            "dismissed_at": self.dismissed_at.isoformat() if self.dismissed_at else None,
+            "dismissed_reason": self.dismissed_reason,
             "detector_versions": self.detector_versions,
             "processing_time_ms": self.processing_time_ms,
         }
