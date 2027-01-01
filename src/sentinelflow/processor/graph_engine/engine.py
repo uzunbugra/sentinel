@@ -18,7 +18,7 @@ try:
 except ImportError:
     import logging
 
-    logger = logging.getLogger("sentinelflow.graph_engine")
+    logger = logging.getLogger("sentinelflow.graph_engine")  # type: ignore[assignment]
 
 try:
     from neo4j import Driver, GraphDatabase, Query, Record, Session

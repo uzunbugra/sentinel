@@ -18,6 +18,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 from test_postgres_cases import POSTGRES_URL, _reset_schema, pytestmark  # noqa: F401
 
+from sentinelflow.database import postgres
 from sentinelflow.database.models import Base, TransactionSummaryModel
 from sentinelflow.ml.features import AccountHistory
 from sentinelflow.ml.serving import (
@@ -26,6 +27,7 @@ from sentinelflow.ml.serving import (
     build_scorer,
     canonical_transaction,
 )
+from sentinelflow.repository import purge_history, transaction_repository
 from sentinelflow.repository.transaction_repository import TransactionRepository
 
 T0 = datetime(2026, 11, 2, 9, 0, tzinfo=timezone.utc)
@@ -174,6 +176,100 @@ def test_future_date_does_not_hide_the_other_accounts(factory, tmp_path) -> None
     store.save(_tx(1, T0), None)
     store.save(_tx(2, T0 + timedelta(days=9000), sender=5, receiver=6), None)
     assert _restarted(factory, tmp_path).history.recorded == 2
+
+
+def _stored(factory) -> set[str]:
+    with factory() as session:
+        return set(session.scalars(select(TransactionSummaryModel.transaction_id)))
+
+
+TOMORROW = datetime.now(timezone.utc) + timedelta(days=1)
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_purge_does_not_change_the_feature_vectors(factory, tmp_path, monkeypatch, seed) -> None:
+    """Acceptance of #121: purge while the service runs, restart, same vectors."""
+    monkeypatch.setattr(transaction_repository, "PURGE_BATCH", 7)
+    store = TransactionRepository(factory)
+    rows = _stream(seed, 240)
+    plain = build_scorer(tmp_path)
+    scorer = _restarted(factory, tmp_path)
+    purged = 0
+    for i, tx in enumerate(rows):
+        if i % 35 == 34:
+            count = store.purge(TOMORROW, dry_run=True)
+            before = _stored(factory)
+            assert store.purge(TOMORROW) == count == len(before) - len(_stored(factory))
+            assert store.purge(TOMORROW) == 0
+            purged += count
+        if i % 70 == 69:
+            scorer = _restarted(factory, tmp_path)
+            assert _state(scorer.history) == _state(plain.history)
+        canonical = canonical_transaction(tx)
+        np.testing.assert_array_equal(
+            scorer.history.features_for(canonical), plain.history.features_for(canonical)
+        )
+        plain.score(tx, record=True)
+        scorer.score(tx, record=True)
+    assert purged > 7
+
+
+def test_purge_keeps_the_last_event_of_a_quiet_account(factory) -> None:
+    store = TransactionRepository(factory)
+    store.save(_tx(1, T0 - timedelta(days=400), sender=1, receiver=2), None)
+    store.save(_tx(2, T0 - timedelta(days=300), sender=1, receiver=3), None)
+    store.save(_tx(3, T0, sender=4, receiver=2), None)
+    # T1 is neither the last one sent by 1 nor the last one received by 2.
+    assert store.purge(TOMORROW) == 1
+    assert _stored(factory) == {"T2", "T3"}
+
+
+def test_purge_keeps_rows_stored_recently(factory, monkeypatch, capsys) -> None:
+    store = TransactionRepository(factory)
+    for number, days in enumerate([400, 300, 0]):
+        store.save(_tx(number, T0 - timedelta(days=days)), None)
+    with factory.begin() as session:
+        old = session.get(TransactionSummaryModel, "T0")
+        old.processed_at -= timedelta(days=91)
+
+    monkeypatch.setattr(postgres, "get_session_factory", lambda: factory)
+    purge_history.main(["--dry-run"])
+    assert "1 rows can be deleted" in capsys.readouterr().out
+    assert _stored(factory) == {"T0", "T1", "T2"}
+    purge_history.main([])
+    assert _stored(factory) == {"T1", "T2"}
+    purge_history.main(["--keep-days", "0"])
+    assert _stored(factory) == {"T2"}
+
+
+def test_purge_does_not_block_new_transactions(factory, monkeypatch) -> None:
+    """A transaction is stored between two batches, and a failure keeps what is done."""
+    monkeypatch.setattr(transaction_repository, "PURGE_BATCH", 2)
+    store = TransactionRepository(factory)
+    for number in range(6):
+        store.save(_tx(number, T0 + timedelta(days=30 * number)), None)
+    opened: list[Session] = []
+
+    def writer_fails_on_the_second_batch() -> Session:
+        session = factory()
+        opened.append(session)
+        if len(opened) == 2:
+            commit = session.commit
+
+            def once() -> None:
+                commit()
+                store.save(_tx(99, T0, sender=7, receiver=8), None)
+                session.commit = lambda: (_ for _ in ()).throw(RuntimeError("stopped"))
+
+            session.commit = once
+        return session
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        TransactionRepository(writer_fails_on_the_second_batch).purge(TOMORROW)
+    stored = _stored(factory)
+    assert "T99" in stored and len(stored) == 5
+    assert store.purge(TOMORROW) == 3
+    assert _stored(factory) == {"T5", "T99"}
 
 
 def test_row_keeps_the_result_and_the_first_copy(factory) -> None:
