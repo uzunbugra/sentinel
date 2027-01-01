@@ -25,15 +25,15 @@ export function CtaFooter() {
             transition={{ duration: 0.5 }}
           >
             <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-signal">
-              {"// Hazir misin"}
+              {"// Hazır mısın"}
             </span>
             <h2 className="mt-4 font-display text-3xl sm:text-5xl font-semibold tracking-tight text-ink">
-              Dolandiricilik seni izlemeden,
+              Dolandırıcılık seni izlemeden,
               <br className="hidden sm:block" />
               <span className="text-signal"> sen onu izle.</span>
             </h2>
             <p className="mt-5 max-w-xl mx-auto text-muted leading-relaxed">
-              Acik kaynakli. Tek komutla ayaga kalkar. Sahte veriyle bile gercek
+              Açık kaynaklı. Birkaç komutla ayağa kalkar. Sahte veriyle bile gerçek
               bir SOC hissi verir.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -69,7 +69,7 @@ export function CtaFooter() {
               Sentinel<span className="text-signal">Flow</span>
             </span>
             <span className="text-[11px] font-mono text-muted ml-2">
-              real-time fraud detection
+              gerçek zamanlı dolandırıcılık tespiti
             </span>
           </div>
 
@@ -96,7 +96,7 @@ export function CtaFooter() {
               rel="noreferrer"
               className="hover:text-signal transition-colors"
             >
-              Iletisim
+              İletişim
             </a>
           </div>
         </div>

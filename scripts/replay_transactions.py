@@ -15,6 +15,9 @@ Usage:
 
     # Replay with specific fraud scenarios
     python scripts/replay_transactions.py --scenario circular_ring --count 10
+
+The API needs its key in ``SENTINELFLOW_API_KEY``. The exit code is 1 when a
+transaction was not accepted.
 """
 
 import argparse
@@ -23,9 +26,9 @@ import os
 import random
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+import uuid
+from collections import Counter
 from pathlib import Path
-from typing import Any
 
 import requests
 from rich.console import Console
@@ -44,6 +47,10 @@ console = Console()
 
 API_BASE = "http://localhost:8000"
 KAFKA_TOPIC = "transactions"
+KAFKA_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+# A busy API (429, 503) says how long to wait; the same transaction is sent again then.
+MAX_TRIES = 5
+MAX_WAIT_SECONDS = 60
 # Service-to-service ingestion auth (JWT bearer or X-API-Key required).
 API_KEY = os.getenv("SENTINELFLOW_API_KEY", "")
 
@@ -132,12 +139,14 @@ BANKS = {
 
 
 def generate_iban(bank_code: str = None) -> str:
-    """Generate a realistic Turkish IBAN."""
+    """Generate a Turkish IBAN: 26 characters with correct check digits."""
     if not bank_code:
         bank_code = random.choice(list(BANKS.keys()))
 
     account = "".join([str(random.randint(0, 9)) for _ in range(16)])
-    return f"TR{random.randint(10, 99)}{bank_code}00{account}"
+    bban = f"{bank_code:0>5}0{account}"
+    check = 98 - int(f"{bban}292700") % 97  # "TR" is 29 and 27 in the checksum
+    return f"TR{check:02d}{bban}"
 
 
 def generate_name() -> str:
@@ -277,34 +286,49 @@ def generate_high_amount() -> list[dict]:
 
 
 def send_to_api(transaction: dict) -> dict:
-    """Send transaction to API for analysis."""
+    """Send a transaction to the API; an ``error`` in the result says why it was refused."""
+    for attempt in range(1, MAX_TRIES + 1):
+        try:
+            response = requests.post(
+                f"{API_BASE}/api/v1/transactions",
+                json=transaction,
+                headers={"X-API-Key": API_KEY} if API_KEY else {},
+                timeout=30,
+            )
+        except requests.RequestException as e:
+            return {"error": f"API not reachable ({type(e).__name__})"}
+        if response.status_code not in (429, 503) or attempt == MAX_TRIES:
+            break
+        retry_after = response.headers.get("Retry-After", "")
+        time.sleep(min(int(retry_after) if retry_after.isdigit() else 1, MAX_WAIT_SECONDS))
+
     try:
-        response = requests.post(
-            f"{API_BASE}/api/v1/transactions",
-            json=transaction,
-            headers={"X-API-Key": API_KEY} if API_KEY else {},
-            timeout=10,
-        )
-        return response.json()
-    except Exception as e:
-        return {"error": str(e)}
+        body = response.json()
+    except ValueError:
+        body = {}
+    if not response.ok:
+        detail = body.get("detail") if isinstance(body, dict) else None
+        # Without the values of this transaction, so that equal reasons are counted together.
+        if isinstance(detail, list) and detail:
+            detail = detail[0].get("msg")
+        elif isinstance(detail, dict):
+            detail = detail.get("message")
+        return {"error": f"HTTP {response.status_code}: {detail or response.reason}"}
+    return body
 
 
-def send_to_kafka(transaction: dict, producer) -> bool:
-    """Send transaction to Kafka."""
+def send_to_kafka(transaction: dict, producer, on_delivery) -> None:
+    """Queue a transaction for Kafka; ``on_delivery`` hears whether it arrived."""
     try:
-        from confluent_kafka import Producer
-
-        value = json.dumps(transaction).encode("utf-8")
         producer.produce(
             topic=KAFKA_TOPIC,
-            value=value,
+            key=transaction["sender_iban"],
+            value=json.dumps(transaction).encode("utf-8"),
+            on_delivery=on_delivery,
         )
         producer.poll(0)
-        return True
     except Exception as e:
-        console.print(f"[red]Kafka error: {e}[/red]")
-        return False
+        on_delivery(e, None)
 
 
 def replay_transactions(
@@ -331,14 +355,27 @@ def replay_transactions(
         "failed": 0,
         "fraud_detected": 0,
         "alerts": [],
+        "errors": Counter(),
     }
+
+    def failed(reason: str) -> None:
+        stats["failed"] += 1
+        stats["errors"][reason] += 1
+
+    def delivered(error, _message) -> None:
+        if error is None:
+            stats["successful"] += 1
+        else:
+            failed(f"Kafka: {error}")
 
     kafka_producer = None
     if target == "kafka":
         try:
             from confluent_kafka import Producer
 
-            kafka_producer = Producer({"bootstrap.servers": "localhost:9092"})
+            kafka_producer = Producer(
+                {"bootstrap.servers": KAFKA_SERVERS, "message.timeout.ms": 15000}
+            )
         except Exception as e:
             console.print(f"[red]Cannot connect to Kafka: {e}[/red]")
             console.print("[yellow]Falling back to API...[/yellow]")
@@ -354,11 +391,13 @@ def replay_transactions(
         task = progress.add_task("Replaying transactions...", total=len(transactions))
 
         for tx in transactions:
+            # The API knows a transaction that is sent again by its id.
+            tx.setdefault("transaction_id", f"REPLAY-{uuid.uuid4().hex.upper()}")
             if target == "api":
                 result = send_to_api(tx)
 
                 if "error" in result:
-                    stats["failed"] += 1
+                    failed(result["error"])
                 else:
                     stats["successful"] += 1
 
@@ -374,11 +413,7 @@ def replay_transactions(
                         )
 
             else:  # kafka
-                success = send_to_kafka(tx, kafka_producer)
-                if success:
-                    stats["successful"] += 1
-                else:
-                    stats["failed"] += 1
+                send_to_kafka(tx, kafka_producer, delivered)
 
             progress.update(task, advance=1)
             time.sleep(delay)
@@ -535,6 +570,10 @@ def main():
     table.add_row("Alerts Created", str(len(stats["alerts"])))
 
     console.print(table)
+    for reason, count in stats["errors"].most_common(5):
+        console.print(f"{count} x {reason}", style="red", markup=False)
+    if stats["failed"]:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

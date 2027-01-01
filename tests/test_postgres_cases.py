@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from sentinelflow.contracts import CaseCreate, EventType
 from sentinelflow.database.models import AlertModel, Base, CaseEventModel, CaseModel
+from sentinelflow.repository import AlertRepository
 from sentinelflow.services import CaseConflictError, CaseService
 
 POSTGRES_URL = os.getenv("SENTINELFLOW_TEST_POSTGRES_URL", "")
@@ -241,3 +242,57 @@ def test_concurrent_link_to_two_open_cases_links_alert_once(
         assert loser_case is not None and loser_case.alert_count == 1
         events = _linked_events(check, "RACE-2")
         assert [e.case_id for e in events] == [winner.case_id]
+
+
+def test_one_transaction_gets_one_alert_from_two_writers(engine, session_factory) -> None:
+    """The API and the detector get the same transaction at the same time."""
+    alert = {
+        "fraud_type": "ml_model",
+        "severity": "high",
+        "confidence": 0.9,
+        "transaction_id": "TX-BOTH",
+        "sender_iban": "TR-SENDER",
+        "sender_name": "Ali",
+        "receiver_iban": "TR-RECEIVER",
+        "receiver_name": "Veli",
+        "amount": 10.0,
+    }
+    ids: list[str] = []
+
+    def second() -> None:
+        with session_factory() as session:
+            ids.append(AlertRepository(session).create(alert).alert_id)
+            session.commit()
+
+    with session_factory() as session:
+        ids.append(AlertRepository(session).create(alert).alert_id)
+        thread = threading.Thread(target=second, daemon=True)
+        thread.start()
+        deadline = time.monotonic() + LOCK_WAIT_TIMEOUT_S
+        while thread.is_alive() and not _lock_waiters(engine) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        # Another transaction does not wait.
+        with session_factory() as other:
+            AlertRepository(other).create({**alert, "transaction_id": "TX-OTHER"})
+            other.commit()
+        session.commit()
+    thread.join(LOCK_WAIT_TIMEOUT_S)
+
+    assert len(ids) == 2
+    assert ids[0] == ids[1]
+    with session_factory() as session:
+        assert session.scalar(select(func.count()).select_from(AlertModel)) == 2
+
+
+def test_a_transaction_with_two_stored_alerts_returns_the_first(session_factory) -> None:
+    with session_factory() as session:
+        for number in (1, 0):
+            add_alert(session, f"ALT-{number}", transaction_id="TX-OLD", minutes=number)
+        session.commit()
+        stored = session.get(AlertModel, "ALT-0")
+        again = {
+            name: getattr(stored, name)
+            for name in ("fraud_type", "severity", "confidence", "transaction_id", "sender_iban")
+        }
+        again |= {"sender_name": "A", "receiver_iban": "B", "receiver_name": "B", "amount": 1.0}
+        assert AlertRepository(session).create(again).alert_id == "ALT-0"

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
 import { Info, UserSearch } from "lucide-react"
 
 import { Header } from "@/components/layout/header"
@@ -40,15 +40,21 @@ export default function KycPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [state, setState] = useState<ScreenState>({ phase: "idle" })
 
+  // The example buttons stay active: a slow answer must not replace the last one.
+  const lastRun = useRef(0)
   const run = async (query: string) => {
     const invalid = validateKycName(query)
     setFormError(invalid)
     if (invalid) return
-    setState({ phase: "loading" })
+    const request = ++lastRun.current
+    const show = (next: ScreenState) => {
+      if (request === lastRun.current) setState(next)
+    }
+    show({ phase: "loading" })
     try {
-      setState({ phase: "done", result: await screenCustomer(query, country) })
+      show({ phase: "done", result: await screenCustomer(query, country) })
     } catch (error) {
-      setState({ phase: "error", error })
+      show({ phase: "error", error })
     }
   }
 

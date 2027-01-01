@@ -21,13 +21,15 @@ from sqlalchemy.orm import Session
 
 from sentinelflow.contracts.case import (
     Case,
+    CaseAssignee,
     CaseCreate,
     CaseEventListResponse,
     CaseEventOut,
     CaseUpdate,
 )
 from sentinelflow.contracts.enums import CasePriority, CaseStatus, EventType
-from sentinelflow.database.models import AlertModel, CaseModel
+from sentinelflow.contracts.user import UserRole, UserStatus
+from sentinelflow.database.models import AlertModel, CaseModel, UserModel
 from sentinelflow.repository.case_repository import CaseRepository, generate_case_id
 from sentinelflow.repository.event_repository import EventRepository
 from sentinelflow.services.case_rules import (
@@ -90,6 +92,13 @@ class _EventClock:
         return current
 
 
+# Who may change a case (``require_analyst``) and can still sign in.
+_CAN_WORK_ON_CASES = (
+    UserModel.role.in_((UserRole.ADMIN.value, UserRole.ANALYST.value)),
+    UserModel.status == UserStatus.ACTIVE.value,
+)
+
+
 def _is_open(status: str) -> bool:
     return CaseStatus(status) in OPEN_STATUSES
 
@@ -115,6 +124,8 @@ class CaseService:
         """Create a case and link its alerts in one transaction."""
         alert_ids = list(dict.fromkeys(data.alert_ids))
         with self._unit_of_work():
+            if data.assigned_to is not None:
+                self._require_assignee(data.assigned_to)
             alerts = self._lock_alerts(alert_ids)
             for alert in alerts:
                 self._ensure_linkable(alert, target_case_id=None)
@@ -212,6 +223,12 @@ class CaseService:
         )
 
     # ------------------------------------------------------------------- reads
+
+    def list_assignees(self) -> list[CaseAssignee]:
+        """The users that a case can be assigned to, by name."""
+        query = select(UserModel.username, UserModel.full_name).where(*_CAN_WORK_ON_CASES)
+        rows = self._session.execute(query.order_by(UserModel.full_name, UserModel.username))
+        return [CaseAssignee(username=u, full_name=n) for u, n in rows]
 
     def list_events(
         self,
@@ -405,6 +422,16 @@ class CaseService:
         )
         return True
 
+    def _require_assignee(self, username: str) -> None:
+        """A mistyped name would leave the case with nobody, and nobody would notice."""
+        query = select(UserModel.user_id).where(UserModel.username == username, *_CAN_WORK_ON_CASES)
+        if self._session.execute(query).first() is None:
+            raise CaseRuleError(
+                f"{username!r} is not an active analyst or admin",
+                code="unknown_assignee",
+                field="assigned_to",
+            )
+
     def _apply_assignment(
         self, case: CaseModel, assigned_to: str | None, assigned_team: str | None, actor: str
     ) -> bool:
@@ -413,6 +440,8 @@ class CaseService:
         if (new_to, new_team) == (case.assigned_to, case.assigned_team):
             return False
         previous = case.assigned_to
+        if new_to is not None and new_to != previous:
+            self._require_assignee(new_to)
         case.assigned_to, case.assigned_team = new_to, new_team
         target = new_to or "unassigned"
         self._log(

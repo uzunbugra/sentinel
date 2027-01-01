@@ -167,12 +167,13 @@ class TestTransactionsAuth:
         )
         assert resp.status_code != 401
 
-    def test_submit_with_wrong_api_key(self, auth_client, monkeypatch):
+    @pytest.mark.parametrize("key", ["wrong-key", "test-secret-ke", "", b"\xff\xfe"])
+    def test_submit_with_wrong_api_key(self, auth_client, monkeypatch, key):
         import sentinelflow.api.routes.transactions as ingest_module
 
         monkeypatch.setattr(ingest_module, "_INGEST_API_KEY", "test-secret-key")
         client, _, _ = auth_client
-        resp = client.post("/api/v1/transactions", json=_TX, headers={"X-API-Key": "wrong-key"})
+        resp = client.post("/api/v1/transactions", json=_TX, headers={"X-API-Key": key})
         assert resp.status_code == 401
 
 

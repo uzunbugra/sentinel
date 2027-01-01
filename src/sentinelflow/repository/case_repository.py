@@ -83,7 +83,7 @@ class CaseRepository:
 
         total = self._session.execute(count_stmt).scalar() or 0
 
-        stmt = stmt.order_by(desc(CaseModel.created_at))
+        stmt = stmt.order_by(desc(CaseModel.created_at), desc(CaseModel.case_id))
         stmt = stmt.offset((page - 1) * page_size).limit(page_size)
 
         result = self._session.execute(stmt)
