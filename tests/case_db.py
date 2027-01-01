@@ -45,18 +45,21 @@ def add_alert(
     confidence: float = 0.9,
     minutes: int = 0,
     dismissed: bool = False,
+    currency: str = "TRY",
+    transaction_id: str | None = None,
 ) -> AlertModel:
     alert = AlertModel(
         alert_id=alert_id,
         fraud_type=fraud_type,
         severity=severity,
         confidence=confidence,
-        transaction_id=f"TX-{alert_id}",
+        transaction_id=transaction_id or f"TX-{alert_id}",
         sender_iban=f"TR00SENDER{alert_id}",
         sender_name="Gönderen",
         receiver_iban=f"TR00RECEIVER{alert_id}",
         receiver_name="Alıcı",
         amount=amount,
+        currency=currency,
         detected_at=BASE_TIME + timedelta(minutes=minutes),
         is_dismissed=dismissed,
     )

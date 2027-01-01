@@ -139,6 +139,63 @@ class TestGraphEngine:
                 {"ibans": ibans},
             )
 
+    @pytest.fixture()
+    def pay(self, engine):
+        """Pay between the accounts "A", "B", ...; returns the rings that the payment closes."""
+        ibans: dict[str, str] = {}
+        clock = datetime.now(timezone.utc) - timedelta(hours=1)
+
+        def _pay(sender: str, receiver: str, **fields) -> list[dict]:
+            for name in (sender, receiver):
+                ibans.setdefault(name, f"TR-{name}-{uuid4().hex[:12]}")
+            tx = {**self._txn(ibans[sender], ibans[receiver], clock), **fields}
+            engine.add_transaction(tx)
+            return engine.detect_fraud_rings(
+                sender_iban=tx["sender_iban"], transaction_id=tx["transaction_id"]
+            )
+
+        _pay.ibans = ibans
+        yield _pay
+        engine.query(
+            "MATCH (u:User) WHERE u.iban IN $ibans DETACH DELETE u",
+            {"ibans": list(ibans.values())},
+        )
+
+    def test_two_accounts_paying_each_other_are_no_ring(self, pay):
+        assert [pay(*leg) for leg in ("AB", "BA", "AB", "BA", "AB")] == [[]] * 5
+
+    def test_only_the_payment_that_closes_the_ring_reports_it(self, pay):
+        assert pay("A", "B") == pay("B", "C") == []
+        (ring,) = pay("C", "A")
+        assert ring["path"] == [pay.ibans[name] for name in "CABC"]
+        assert ring["transaction_count"] == 3
+
+        assert pay("A", "Shop") == pay("Shop", "Farm") == []
+
+    def test_repeated_payments_are_one_ring(self, pay):
+        for amount in (100.0, 200.0):
+            pay("A", "B", amount=amount)
+            pay("B", "C", amount=amount)
+        (ring,) = pay("C", "A", amount=50.0)
+        assert ring["total_amount"] == 450.0
+
+    def test_ring_list_and_alert_agree(self, engine, pay):
+        # Not in the order of the IBANs: the list used to sort the accounts.
+        pay("A", "C")
+        pay("C", "B")
+        (alert,) = pay("B", "A", amount=1e12)  # the list starts with the largest total
+        listed = {ring["ring_id"]: ring for ring in engine.detect_all_rings(limit=5)}
+        assert listed[alert["ring_id"]]["path"] == [pay.ibans[name] for name in "ACBA"]
+
+    def test_resent_transaction_is_stored_once(self, engine, pay):
+        for _ in range(2):
+            pay("A", "B", transaction_id="ITEST-RESENT", sender_name=None, amount=None)
+        rows = engine.query(
+            "MATCH (:User {iban: $iban})-[r:SENT]->() RETURN r.amount AS amount",
+            {"iban": pay.ibans["A"]},
+        )
+        assert rows == [{"amount": 0.0}]
+
     def test_linear_flow_has_no_ring(self, engine):
         ibans = [f"TR{uuid4().hex[:24].upper()}" for _ in range(3)]
         base_time = datetime.now(timezone.utc)

@@ -30,7 +30,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 try:
     import redis
@@ -43,6 +43,7 @@ except ImportError:
 from loguru import logger
 
 from sentinelflow.config import get_settings
+from sentinelflow.text import fold_text
 
 # =============================================================================
 # Data Classes
@@ -74,12 +75,15 @@ class UserLocation:
     @classmethod
     def from_dict(cls, data: dict) -> UserLocation:
         """Deserialize from dictionary."""
+        timestamp = datetime.fromisoformat(data["timestamp"])
+        if timestamp.tzinfo is None:  # stored by an older version; times are UTC
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
         return cls(
             iban=data["iban"],
             city=data["city"],
             latitude=float(data["latitude"]),
             longitude=float(data["longitude"]),
-            timestamp=datetime.fromisoformat(data["timestamp"]),
+            timestamp=timestamp,
             transaction_id=data.get("transaction_id"),
         )
 
@@ -158,6 +162,9 @@ CITY_COORDINATES: dict[str, tuple[float, float]] = {
 }
 
 
+_COORDINATES_BY_FOLDED_NAME = {fold_text(name): c for name, c in CITY_COORDINATES.items()}
+
+
 def get_city_coordinates(city_name: str) -> tuple[float, float] | None:
     """
     Get coordinates for a city name.
@@ -168,7 +175,7 @@ def get_city_coordinates(city_name: str) -> tuple[float, float] | None:
     Returns:
         (latitude, longitude) tuple or None if unknown
     """
-    return CITY_COORDINATES.get(city_name)
+    return _COORDINATES_BY_FOLDED_NAME.get(fold_text(city_name.strip()))
 
 
 # =============================================================================
@@ -188,7 +195,7 @@ class RedisGeoClient:
 
     # Redis key prefixes
     LOCATION_PREFIX = "sentinelflow:location:"
-    GEO_KEY = "sentinelflow:geo:users"
+    GEO_KEY = "sentinelflow:geo:users"  # written by older versions, never read
 
     def __init__(
         self,
@@ -269,7 +276,7 @@ class RedisGeoClient:
         transaction_id: str | None = None,
     ) -> None:
         """
-        Update a user's last known location.
+        Update a user's last known location, unless a newer one is stored.
 
         Args:
             iban: User's IBAN (unique identifier)
@@ -298,6 +305,14 @@ class RedisGeoClient:
             transaction_id=transaction_id,
         )
 
+        # Kafka can deliver an old transaction late or twice. A stored time in the
+        # future is wrong and must not block the following ones.
+        stored = self.get_last_location(iban)
+        latest = datetime.now(timezone.utc) + timedelta(minutes=5)
+        if stored is not None and timestamp < stored.timestamp <= latest:
+            logger.debug(f"Older location ignored: {iban[:12]}... -> {city}")
+            return
+
         key = f"{self.LOCATION_PREFIX}{iban}"
 
         # Store as JSON with TTL
@@ -305,12 +320,6 @@ class RedisGeoClient:
             key,
             json.dumps(location.to_dict()),
             ex=self._ttl_seconds,
-        )
-
-        # Also store in Redis GEO set for proximity queries
-        self._client.geoadd(
-            self.GEO_KEY,
-            (longitude, latitude, iban),
         )
 
         logger.debug(f"Location updated: {iban[:12]}... -> {city}")
@@ -378,8 +387,8 @@ class RedisGeoClient:
             new_longitude,
         )
 
-        # Calculate time difference
-        time_diff = new_timestamp - last_location.timestamp
+        # Calculate time difference; the transactions may arrive in any order
+        time_diff = abs(new_timestamp - last_location.timestamp)
         hours_elapsed = time_diff.total_seconds() / 3600
 
         # Avoid division by zero
