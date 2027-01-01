@@ -9,7 +9,7 @@ statistics, aggregates and event listing against in-memory SQLite.
 from datetime import timedelta
 
 import pytest
-from case_db import BASE_TIME, add_alert, make_engine, make_session
+from case_db import BASE_TIME, add_alert, add_user, make_engine, make_session
 
 from sentinelflow.contracts import CaseCreate
 from sentinelflow.contracts.case import CaseUpdate
@@ -23,6 +23,8 @@ def seeded():
     session = make_session(engine)
     for i in range(1, 6):
         add_alert(session, f"A{i}", amount=100.0 * i, minutes=i)
+    for username in ("analyst1", "analyst2"):
+        add_user(session, username)
     svc = CaseService(session)
     created = []
     for i, (priority, status, assignee) in enumerate(

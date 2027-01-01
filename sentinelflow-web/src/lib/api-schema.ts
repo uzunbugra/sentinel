@@ -1182,6 +1182,37 @@ export const apiSchema = {
         ]
       }
     },
+    "/api/v1/cases/assignees": {
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "Users that a case can be assigned to",
+        "description": "Active analysts and admins, by name.",
+        "operationId": "list_assignees_api_v1_cases_assignees_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CaseAssignee"
+                  },
+                  "type": "array",
+                  "title": "Response List Assignees Api V1 Cases Assignees Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/cases/{case_id}": {
       "get": {
         "tags": [
@@ -1361,14 +1392,7 @@ export const apiSchema = {
             "description": "Case or alert not found"
           },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "Validation error or business rule violation"
           }
         }
       }
@@ -3072,6 +3096,25 @@ export const apiSchema = {
         ],
         "title": "CaseAlertLink",
         "description": "Request body for linking an existing alert to a case."
+      },
+      "CaseAssignee": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "full_name"
+        ],
+        "title": "CaseAssignee",
+        "description": "A user that a case can be assigned to."
       },
       "CaseCreate": {
         "properties": {
