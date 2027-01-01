@@ -95,8 +95,7 @@ class TestAlertsAuth:
         assert resp.status_code == 401
 
     def test_graph_data_with_viewer_token(self, auth_client):
-        # graph/data has no DB dependency beyond auth and falls back to mock
-        # data when Neo4j is unavailable, so it exercises a protected endpoint.
+        # Without Neo4j the answer is 503, which still shows that the token was accepted.
         client, viewer_token, _ = auth_client
         resp = client.get("/api/v1/graph/data", headers={"Authorization": f"Bearer {viewer_token}"})
         assert resp.status_code != 401
