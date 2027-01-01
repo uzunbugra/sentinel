@@ -7,8 +7,10 @@ const mocks = vi.hoisted(() => ({
   user: null as User | null,
   wsAlerts: [] as Record<string, unknown>[],
   isConnected: false,
+  query: "",
 }))
 vi.mock("@/lib/auth", async (orig) => ({ ...(await orig()), apiRequest: vi.fn() }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.query) }))
 vi.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({
     user: mocks.user,
@@ -92,6 +94,7 @@ beforeEach(() => {
   mocks.user = null
   mocks.wsAlerts = []
   mocks.isConnected = false
+  mocks.query = ""
   mockApi.mockReset()
 })
 
@@ -244,6 +247,27 @@ describe("Alarmdan vaka akışı", () => {
 })
 
 describe("Alarmlar sayfası", () => {
+  it("adresteki alarm listede olmasa da açılır", async () => {
+    mocks.query = "alert=ALERT-OLD"
+    const old = { ...sampleAlert, alert_id: "ALERT-OLD", sender_name: "Eski Gönderen" }
+    mockApi.mockImplementation(async (url) => url.endsWith("/alerts/ALERT-OLD") ? old : listResponse)
+    render(<AlertsPage />)
+    expect(await screen.findByText("Eski Gönderen")).toBeInTheDocument()
+    expect(screen.getByText("Ali Yılmaz → Ayşe Demir")).toBeInTheDocument()
+  })
+
+  it("adresteki alarm yoksa bunu söyler; listeden başka alarm seçilebilir", async () => {
+    mocks.query = "alert=ALERT-YOK"
+    mockApi.mockImplementation(async (url) => {
+      if (url.endsWith("/alerts/ALERT-YOK")) throw new ApiError(404, "Alert ALERT-YOK not found")
+      return listResponse
+    })
+    render(<AlertsPage />)
+    expect(await screen.findByText("ALERT-YOK numaralı alarm bulunamadı.")).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByText("Ali Yılmaz → Ayşe Demir"))
+    expect(screen.getByRole("heading", { name: "Alarm Detayı" })).toBeInTheDocument()
+  })
+
   it("adlandırılmış filtrelerden Tab ve Enter ile alarm detayına ulaşılır", async () => {
     mockApi.mockResolvedValue(listResponse)
     render(<AlertsPage />)

@@ -61,6 +61,7 @@ interface AlertsResponse {
   alerts: Alert[]
 }
 
+import { LinkedAlert } from "@/components/alerts/linked-alert"
 import { config } from "@/lib/config"
 
 const severityColors: Record<string, string> = {
@@ -509,10 +510,12 @@ export default function AlertsPage() {
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col items-center justify-center h-full text-zinc-500">
-                  <Eye className="h-12 w-12 mb-3 opacity-50" />
-                  <p>Detay görmek için alarm seçin</p>
-                </div>
+                <LinkedAlert onLoaded={setSelectedAlert}>
+                  <div className="flex flex-col items-center justify-center h-full text-zinc-500">
+                    <Eye className="h-12 w-12 mb-3 opacity-50" />
+                    <p>Detay görmek için alarm seçin</p>
+                  </div>
+                </LinkedAlert>
               )}
             </div>
           </div>
