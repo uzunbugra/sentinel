@@ -2,8 +2,8 @@
 // SentinelFlow — Landing sayfası statik veri katmanı
 // =============================================================================
 // Tüm metinler projenin gerçek işleviyle (circular ring, impossible travel,
-// NLP blacklist, LightGBM fraud modeli) uyumlu; uyarı akışı örnek veridir.
-// Sayılar yalnız ölçülmüş değerlerdir (reports/ml04/report.md).
+// kelime listesi, LightGBM fraud modeli) uyumlu; uyarı akışı örnek veridir.
+// Sayılar yalnız ölçülmüş değerlerdir (reports/ml04/report.md, docs/PERFORMANCE.md).
 // =============================================================================
 
 export const REPO_URL = "https://github.com/uzunbugra/sentinel"
@@ -56,7 +56,7 @@ export const ENGINES: DetectionEngine[] = [
       "Para akışının başladığı hesaba geri döndüğü dairesel zincirleri (A → B → C → A) graf sorgularıyla milisaniyeler içinde yakalar.",
     example: "TR12 → TR47 → TR89 → TR12",
     exampleDetail:
-      "₺480.000, 3 düğüm, 11 dakika — para aynı halkada 4 tur attı",
+      "3 hesap, 3 işlem, 11 dakika, toplam ₺480.000",
   },
   {
     id: "impossible-travel",
@@ -68,19 +68,19 @@ export const ENGINES: DetectionEngine[] = [
     description:
       "Aynı kullanıcıdan peş peşe gelen iki işlem arasındaki fiziksel mesafeyi ve zamanı ölçer; insanca aşılması mümkün olmayan hızları işaretler.",
     example: "İstanbul 12:00 → Berlin 12:10",
-    exampleDetail: "Gerekli hız 9.000 km/h — İMKANSIZ",
+    exampleDetail: "Gerekli hız yaklaşık 10.400 km/h, sınır 900 km/h",
   },
   {
     id: "nlp-blacklist",
-    code: "NLP-03",
-    name: "NLP Blacklist",
-    tech: "scikit-learn",
-    techNote: "Keyword & pattern NLP",
+    code: "KEY-03",
+    name: "Kelime Listesi",
+    tech: "Python",
+    techNote: "Keyword matching",
     severity: "medium",
     description:
-      "İşlem açıklamalarındaki kuşkulu terimleri, kodlanmış kelimeleri ve maskeleme girişimlerini (farklı yazım, unicode) eşleştirir.",
-    example: "\"kredı geri odeme\" → match: loan_laundering",
-    exampleDetail: "3 anahtar kelime, güven 0.92",
+      "İşlem açıklamasında kumar, kripto, gizlilik ve aciliyet bildiren Türkçe ve İngilizce kelimeleri arar.",
+    example: "\"casino odemesi acil\"",
+    exampleDetail: "Bulunan kelimeler: casino, acil",
   },
   {
     id: "ml-model",
@@ -112,7 +112,7 @@ export const FLOW_STEPS: FlowStep[][] = [
   [
     { id: "ring", label: "Ring", sub: "Neo4j", kind: "detector" },
     { id: "geo", label: "Travel", sub: "Redis", kind: "detector" },
-    { id: "nlp", label: "NLP", sub: "Blacklist", kind: "detector" },
+    { id: "nlp", label: "Kelime", sub: "Keywords", kind: "detector" },
     { id: "ml", label: "ML", sub: "LightGBM", kind: "detector" },
   ],
   [
@@ -139,7 +139,8 @@ export const METRICS: Metric[] = [
   { value: 1.1, decimals: 1, suffix: " ms", label: "Model skoru p95 (tek işlem)", highlight: true },
   { value: 0.62, decimals: 2, suffix: "", label: "PR-AUC (kilitli test)" },
   { value: 67, suffix: "%", label: "Recall (kilitli test)", highlight: true },
-  { value: 4, suffix: "", label: "Aktif tespit motoru" },
+  // docs/PERFORMANCE.md, normal yük, üç tekrarın medyanı.
+  { value: 33.5, decimals: 1, suffix: " ms", label: "Kafka → alarm p95 (20 işlem/sn)" },
 ]
 
 // =============================================================================
@@ -179,13 +180,23 @@ export const SETUP_STEPS: SetupStep[] = [
   },
   {
     prompt: "~/sentinel",
-    command: "cd sentinel && docker-compose up -d",
-    comment: "Kafka, Neo4j, Redis — altyapı ayağa kalkar",
+    command: "cd sentinel && cp .env.example .env",
+    comment: ".env içindeki üç parolayı doldur (README)",
   },
   {
     prompt: "~/sentinel",
-    command: "pip install -e \".[dev]\"",
-    comment: "Python bağımlılıkları",
+    command: "docker compose --profile frontend --profile detector up -d",
+    comment: "Site, API, detector ve altyapı ayağa kalkar",
+  },
+  {
+    prompt: "~/sentinel",
+    command: "docker compose exec api python scripts/seed_admin.py",
+    comment: "İlk yönetici hesabı; parolayı ekrana yazar",
+  },
+  {
+    prompt: "~/sentinel",
+    command: "pip install -e .",
+    comment: "İşlem üreticisi için Python bağımlılıkları",
   },
   {
     prompt: "~/sentinel",
@@ -208,21 +219,21 @@ export interface FauxAlert {
 
 export const FAUX_ALERTS: FauxAlert[] = [
   { id: "ALERT-7f3a2c", ts: "14:02:31.482", engine: "circular_ring", severity: "critical", detail: "TR12→TR47→TR89→TR12", amount: "₺480.000" },
-  { id: "ALERT-9b1e0d", ts: "14:02:29.118", engine: "impossible_travel", severity: "high", detail: "IST→BER 9.000 km/h", amount: "₺12.400" },
-  { id: "ALERT-2c8a4f", ts: "14:02:27.901", engine: "ml_model", severity: "high", detail: "score 0.96 ≥ 0.113", amount: "₺184.500" },
-  { id: "ALERT-4d6b11", ts: "14:02:25.337", engine: "blacklist_keyword", severity: "medium", detail: "match: loan_laundering", amount: "₺7.900" },
+  { id: "ALERT-9b1e0d", ts: "14:02:29.118", engine: "impossible_travel", severity: "high", detail: "IST→BER 10.400 km/h", amount: "₺12.400" },
+  { id: "ALERT-2c8a4f", ts: "14:02:27.901", engine: "ml_model", severity: "critical", detail: "score 0.96 ≥ 0.113", amount: "₺184.500" },
+  { id: "ALERT-4d6b11", ts: "14:02:25.337", engine: "blacklist_keyword", severity: "critical", detail: "casino, acil", amount: "₺7.900" },
   { id: "ALERT-1a9f3e", ts: "14:02:23.005", engine: "circular_ring", severity: "critical", detail: "4-node ring detected", amount: "₺1.2M" },
   { id: "ALERT-8e2c77", ts: "14:02:20.664", engine: "impossible_travel", severity: "high", detail: "ANK→TYO 2dk", amount: "₺33.100" },
-  { id: "ALERT-5b0a19", ts: "14:02:18.221", engine: "ml_model", severity: "medium", detail: "score 0.42 ≥ 0.113", amount: "₺96.250" },
-  { id: "ALERT-3f7d44", ts: "14:02:15.880", engine: "blacklist_keyword", severity: "medium", detail: "unicode mask match", amount: "₺2.100" },
-  { id: "ALERT-6c1b8a", ts: "14:02:13.447", engine: "circular_ring", severity: "high", detail: "3-node ring forming", amount: "₺58.000" },
-  { id: "ALERT-0d4e2c", ts: "14:02:10.992", engine: "impossible_travel", severity: "medium", detail: "IZR→IST 4dk", amount: "₺4.700" },
+  { id: "ALERT-5b0a19", ts: "14:02:18.221", engine: "ml_model", severity: "high", detail: "score 0.42 ≥ 0.113", amount: "₺96.250" },
+  { id: "ALERT-3f7d44", ts: "14:02:15.880", engine: "blacklist_keyword", severity: "medium", detail: "kripto", amount: "₺2.100" },
+  { id: "ALERT-6c1b8a", ts: "14:02:13.447", engine: "circular_ring", severity: "critical", detail: "3-node ring detected", amount: "₺58.000" },
+  { id: "ALERT-0d4e2c", ts: "14:02:10.992", engine: "impossible_travel", severity: "high", detail: "IZR→IST 4dk", amount: "₺4.700" },
 ]
 
 // Ek uyarılar (feed'i canlı tutmak için döngüsel ek)
 export const FAUX_ALERTS_EXTRA: FauxAlert[] = [
-  { id: "ALERT-a1b2c3", ts: "14:02:08.531", engine: "ml_model", severity: "high", detail: "score 0.91 ≥ 0.113", amount: "₺142.000" },
+  { id: "ALERT-a1b2c3", ts: "14:02:08.531", engine: "ml_model", severity: "critical", detail: "score 0.91 ≥ 0.113", amount: "₺142.000" },
   { id: "ALERT-d4e5f6", ts: "14:02:06.114", engine: "circular_ring", severity: "critical", detail: "5-node ring", amount: "₺870.000" },
-  { id: "ALERT-g7h8i9", ts: "14:02:03.702", engine: "blacklist_keyword", severity: "medium", detail: "match: cash_out", amount: "₺1.450" },
+  { id: "ALERT-g7h8i9", ts: "14:02:03.702", engine: "blacklist_keyword", severity: "medium", detail: "bitcoin", amount: "₺1.450" },
   { id: "ALERT-j1k2l3", ts: "14:02:01.288", engine: "impossible_travel", severity: "high", detail: "BER→IST 6dk", amount: "₺21.800" },
 ]

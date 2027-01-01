@@ -54,6 +54,7 @@ export const config = {
     register: "/api/v1/auth/register",
     me: "/api/v1/auth/me",
     refresh: "/api/v1/auth/refresh",
+    logout: "/api/v1/auth/logout",
 
     // User administration (admins)
     users: "/api/v1/users",

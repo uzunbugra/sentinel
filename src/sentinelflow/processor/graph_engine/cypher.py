@@ -134,12 +134,15 @@ def fraud_rings_query(min_hops: int, max_hops: int) -> str:
 
 
 def all_rings_query(min_hops: int, max_hops: int) -> str:
-    """Full-graph ring scan."""
+    """Full-graph ring scan of the last ``$time_window_hours``."""
     return f"""
     MATCH path = (a:User)-[rels:SENT*{min_hops}..{max_hops}]->(a)
+    WHERE ALL(r IN rels WHERE
+        r.timestamp > datetime() - duration({{hours: $time_window_hours}})
+    )
     // A cycle is found once per member it starts from; keep only the copy
     // that starts at the smallest IBAN, so each ring is listed once.
-    WHERE ALL(n IN nodes(path) WHERE a.iban <= n.iban)
+      AND ALL(n IN nodes(path) WHERE a.iban <= n.iban)
       AND {_distinct("nodes(path)[1..]")}
 
     // Repeated payments between the same accounts are one ring
