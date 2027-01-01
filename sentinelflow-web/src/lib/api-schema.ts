@@ -2730,8 +2730,16 @@ export const apiSchema = {
           "total_amount": {
             "type": "number",
             "title": "Total Amount",
-            "description": "Sum of transaction amounts",
+            "description": "Sum of transaction amounts, whatever their currency; use amounts_by_currency to show money",
             "default": 0.0
+          },
+          "amounts_by_currency": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Amounts By Currency",
+            "description": "Sum of transaction amounts per currency (ISO 4217)"
           },
           "max_severity": {
             "$ref": "#/components/schemas/Severity",

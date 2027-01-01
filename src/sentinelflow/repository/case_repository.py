@@ -167,7 +167,8 @@ class CaseRepository:
             return
 
         # Calculate aggregates
-        total_amount = sum(a.amount for a in alerts)
+        # Several alerts of one transaction: its amount counts once.
+        total_amount = sum({a.transaction_id: a.amount for a in alerts}.values())
         fraud_types = list({a.fraud_type for a in alerts})
         involved_accounts = list(
             set([a.sender_iban for a in alerts] + [a.receiver_iban for a in alerts])

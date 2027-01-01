@@ -8,6 +8,8 @@ scorer. ``state`` is the single shared instance.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import time
 from collections import OrderedDict
@@ -19,6 +21,9 @@ from sentinelflow.ml.serving import TransactionScorer, build_scorer
 
 # Alert ids remembered to keep an alert from being broadcast twice.
 MAX_BROADCAST_IDS = 10_000
+
+# Time a client has to take an alert.
+SEND_TIMEOUT_SECONDS = 5.0
 
 
 class AppState:
@@ -80,19 +85,28 @@ class AppState:
             if len(self._broadcast_ids) > MAX_BROADCAST_IDS:
                 self._broadcast_ids.popitem(last=False)
 
-        disconnected: list[WebSocket] = []
         message = json.dumps(alert_data, ensure_ascii=False, default=str)
+        await asyncio.gather(*(self._send(ws, message) for ws in self.ws_clients))
 
-        # A copy: clients come and go while a send is awaited.
-        for ws in list(self.ws_clients):
-            try:
-                await ws.send_text(message)
-            except Exception:
-                disconnected.append(ws)
+    async def _send(self, ws: WebSocket, message: str) -> None:
+        """Send to one client; drop it if it is gone or does not read.
 
-        for ws in disconnected:
-            if ws in self.ws_clients:
-                self.ws_clients.remove(ws)
+        A client that stops reading (a laptop that went to sleep) must not hold
+        up the other clients or the transaction that raised the alert.
+        """
+        try:
+            await asyncio.wait_for(ws.send_text(message), SEND_TIMEOUT_SECONDS)
+            return
+        except asyncio.TimeoutError:
+            logger.warning("WebSocket client does not read its alerts, disconnected")
+        except Exception as e:
+            logger.debug(f"WebSocket client is gone: {e!r}")
+        if ws in self.ws_clients:
+            self.ws_clients.remove(ws)
+        # Its page reconnects and reloads the list. If even the close does not get
+        # through, the server's ping timeout ends the connection.
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(ws.close(1013), 1)
 
 
 # Module-level state
