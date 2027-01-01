@@ -1856,7 +1856,7 @@ export const apiSchema = {
           "Chat"
         ],
         "summary": "Chat",
-        "description": "Process a chat message and return AI response.\n\nThis is a rule-based chatbot for fraud analysis assistance.\nFor production, integrate with LLM APIs.",
+        "description": "Process a chat message and return AI response.\n\nThe answers are fixed texts, chosen by keywords.",
         "operationId": "chat_api_v1_chat__post",
         "requestBody": {
           "content": {
@@ -1903,7 +1903,7 @@ export const apiSchema = {
           "Chat"
         ],
         "summary": "Chat",
-        "description": "Process a chat message and return AI response.\n\nThis is a rule-based chatbot for fraud analysis assistance.\nFor production, integrate with LLM APIs.",
+        "description": "Process a chat message and return AI response.\n\nThe answers are fixed texts, chosen by keywords.",
         "operationId": "chat_api_v1_chat_post",
         "requestBody": {
           "content": {
