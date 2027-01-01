@@ -34,6 +34,6 @@ test("analyst turns an alert into a case and the timeline records each step", as
     has: page.getByRole("heading", { name: "Durum değişti" }),
   })
   await expect(statusEvent).toBeVisible()
-  await expect(statusEvent).toContainText("new → investigating")
+  await expect(statusEvent).toContainText("Yeni → İnceleniyor")
   await expect(statusEvent).toContainText("e2e_analyst")
 })
