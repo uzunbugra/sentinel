@@ -22,6 +22,7 @@ export const ring: FraudRing = {
   ring_id: "RING-0001",
   accounts: [RING_A, RING_B, RING_C, RING_A],
   total_amount: 43500,
+  amounts_by_currency: { TRY: 29500, USD: 14000 },
   transaction_count: 3,
   detected_at: "2026-11-22T10:00:00Z",
   severity: "critical",

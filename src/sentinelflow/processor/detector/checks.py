@@ -124,6 +124,7 @@ class DetectionChecksMixin(DetectorBase):
                         "ring_id": ring["ring_id"],
                         "ring_path": ring["path"],
                         "total_amount": ring["total_amount"],
+                        "amounts_by_currency": ring["amounts_by_currency"],
                         "transaction_count": ring["transaction_count"],
                     },
                 )

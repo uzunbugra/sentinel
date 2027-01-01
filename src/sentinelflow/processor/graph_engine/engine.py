@@ -51,6 +51,29 @@ QUERY_TIMEOUT_SECONDS = 10.0
 # The detector checks every transaction; the ones behind it wait.
 RING_CHECK_TIMEOUT_SECONDS = 5.0
 
+# A ring above this amount is critical: about 100,000 lira in every currency, at the
+# exchange rates of the end of 2026. They only have to be right in their magnitude.
+CRITICAL_AMOUNTS: dict[str, float] = {
+    "TRY": 100_000,
+    "USD": 2_000,
+    "EUR": 1_800,
+    "GBP": 1_500,
+    "CHF": 1_500,
+    "AED": 7_000,
+    "ALL": 160_000,
+    "INR": 180_000,
+    "JPY": 300_000,
+    "MAD": 18_000,
+    "MXN": 36_000,
+    "NGN": 2_900_000,
+    "PKR": 550_000,
+}
+# Of any other currency the worth is unknown; better one critical ring too many.
+_LIMITS = {
+    "limits": CRITICAL_AMOUNTS,
+    "other_limit": min(CRITICAL_AMOUNTS.values()),
+}
+
 
 def is_query_timeout(error: Exception) -> bool:
     """Whether Neo4j stopped the query because of its time limit."""
@@ -86,6 +109,7 @@ def _transaction_params(tx: TransactionData) -> dict[str, Any]:
         "receiver_city": tx.get("receiver_city") or None,
         "transaction_id": tx.get("transaction_id") or str(uuid4()),
         "amount": float(tx.get("amount") or 0),
+        "currency": tx.get("currency") or "TRY",
         "timestamp": tx.get("timestamp") or datetime.now(timezone.utc).isoformat(),
         "description": tx.get("description") or "",
         "fraud_type": tx.get("fraud_type") or "none",
@@ -94,10 +118,15 @@ def _transaction_params(tx: TransactionData) -> dict[str, Any]:
 
 
 def _ring(record: Record) -> FraudRing:
+    by_currency: dict[str, float] = {}
+    for amount, currency in record["amounts"]:
+        by_currency[currency] = by_currency.get(currency, 0.0) + amount
     return {
         "ring_id": ring_id_for(record["ibans"]),
         "path": record["ibans"],
-        "total_amount": record["total_amount"],
+        "total_amount": sum(by_currency.values()),
+        "amounts_by_currency": by_currency,
+        "severity": "critical" if record["weight"] > 1 else "high",
         "transaction_count": record["ring_size"],
         "detected_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -306,7 +335,7 @@ class GraphEngine:
 
         logger.debug(
             f"Transaction added: {params['sender_iban'][:8]}... -> "
-            f"{params['receiver_iban'][:8]}... ({params['amount']} TRY)"
+            f"{params['receiver_iban'][:8]}... ({params['amount']} {params['currency']})"
         )
 
         return relationship_id
@@ -380,6 +409,7 @@ class GraphEngine:
             "start_iban": start_iban,
             "time_window_hours": time_window_hours,
             "transaction_id": transaction_id,
+            **_LIMITS,
         }
         with self._session() as session:
             query = Query(fraud_rings_query(min_hops, max_hops), timeout=RING_CHECK_TIMEOUT_SECONDS)
@@ -388,7 +418,7 @@ class GraphEngine:
         for ring in rings:
             logger.warning(
                 f"🚨 FRAUD RING DETECTED: {' -> '.join(ring['path'][:4])}... "
-                f"({ring['transaction_count']} hops, {ring['total_amount']:,.2f} TRY)"
+                f"({ring['transaction_count']} hops, {ring['amounts_by_currency']})"
             )
         return rings
 
@@ -408,7 +438,7 @@ class GraphEngine:
         Args:
             min_hops: Minimum ring size
             max_hops: Maximum ring size
-            min_amount: Minimum total amount in ring
+            min_amount: Minimum total amount in ring, in lira or about the same worth
             limit: Maximum rings to return
             time_window_hours: Only consider transactions within this window
 
@@ -416,9 +446,10 @@ class GraphEngine:
             List of all detected fraud rings
         """
         params = {
-            "min_amount": min_amount,
+            "min_weight": min_amount / CRITICAL_AMOUNTS["TRY"],
             "limit": limit,
             "time_window_hours": time_window_hours,
+            **_LIMITS,
         }
         with self._session() as session:
             query = Query(all_rings_query(min_hops, max_hops), timeout=QUERY_TIMEOUT_SECONDS)

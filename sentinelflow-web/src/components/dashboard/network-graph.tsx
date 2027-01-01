@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useCallback } from "react"
 import dynamic from "next/dynamic"
 import { Card } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/request-state"
+import { formatAmounts } from "@/lib/cases"
 import { Maximize2, RefreshCw, AlertTriangle, Network } from "lucide-react"
 
 const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), {
@@ -19,7 +20,7 @@ interface GraphNode {
     id: string
     label: string
     group: number
-    amount_total?: number
+    amounts_by_currency?: Record<string, number>
     tx_count?: number
     is_fraud?: boolean
 }
@@ -179,7 +180,7 @@ export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh, onAccou
                         <div>
                             <p className="text-white font-medium">{selectedNode.label}</p>
                             <p className="text-xs text-zinc-500">
-                                {selectedNode.tx_count || 0} işlem • gönderilen toplam {(selectedNode.amount_total || 0).toLocaleString("tr-TR")}
+                                {selectedNode.tx_count || 0} işlem • gönderilen toplam {formatAmounts(selectedNode)}
                             </p>
                         </div>
                         {selectedNode.is_fraud && (

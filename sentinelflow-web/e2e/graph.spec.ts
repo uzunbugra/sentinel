@@ -38,6 +38,7 @@ test("with graph data, a ring account opens its neighbourhood", async ({ page })
           ring_id: "RING-0001",
           accounts: [A, B, C, A],
           total_amount: 43500,
+          amounts_by_currency: { TRY: 43500 },
           transaction_count: 3,
           detected_at: "2026-11-22T10:00:00Z",
           severity: "critical",

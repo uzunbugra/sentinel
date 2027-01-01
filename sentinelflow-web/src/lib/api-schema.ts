@@ -3756,7 +3756,16 @@ export const apiSchema = {
           },
           "total_amount": {
             "type": "number",
-            "title": "Total Amount"
+            "title": "Total Amount",
+            "description": "Sum of the payments, whatever their currency; use amounts_by_currency to show money"
+          },
+          "amounts_by_currency": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Amounts By Currency",
+            "description": "Payments per currency (ISO 4217)"
           },
           "transaction_count": {
             "type": "integer",
@@ -3843,6 +3852,11 @@ export const apiSchema = {
             "type": "number",
             "title": "Amount"
           },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "TRY"
+          },
           "timestamp": {
             "type": "string",
             "title": "Timestamp"
@@ -3893,7 +3907,16 @@ export const apiSchema = {
           "amount_total": {
             "type": "number",
             "title": "Amount Total",
+            "description": "Sum of the amounts sent, whatever their currency; use amounts_by_currency to show money",
             "default": 0.0
+          },
+          "amounts_by_currency": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Amounts By Currency",
+            "description": "Amounts sent per currency (ISO 4217)"
           },
           "tx_count": {
             "type": "integer",
