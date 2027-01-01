@@ -27,6 +27,17 @@ const payment = (fields: Partial<Payment> = {}): Payment => ({
 beforeEach(() => mockApi.mockReset())
 
 describe("AccountPayments", () => {
+  it("does not show a small score as zero", async () => {
+    const normal = { is_fraud: false }
+    mockApi.mockResolvedValueOnce({
+      items: [payment({ ...normal, fraud_score: 0.0002 }), payment({ ...normal, transaction_id: "T2", fraud_score: 0 })],
+      has_more: false,
+    })
+    render(<AccountPayments iban={RING_A} onAccount={vi.fn()} />)
+    expect(await screen.findByRole("cell", { name: "< 0,001" })).toBeInTheDocument()
+    expect(screen.getByRole("cell", { name: "0" })).toBeInTheDocument()
+  })
+
   it("shows both directions and opens the other account", async () => {
     const incoming = payment({
       transaction_id: "T2", sender_iban: RING_C, sender_name: "Cem", receiver_iban: RING_A,

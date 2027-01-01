@@ -120,7 +120,9 @@ function PaymentRow({
           <span className="text-zinc-500">skorlanmadı</span>
         ) : (
           <span className={payment.is_fraud ? "text-red-400" : undefined}>
-            {payment.fraud_score.toLocaleString("tr-TR", { maximumFractionDigits: 3 })}
+            {payment.fraud_score > 0 && payment.fraud_score < 0.001
+              ? "< 0,001"
+              : payment.fraud_score.toLocaleString("tr-TR", { maximumFractionDigits: 3 })}
             {payment.is_fraud && " · şüpheli"}
           </span>
         )}
