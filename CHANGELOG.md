@@ -78,6 +78,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Only 15 provinces were known to the travel check;** a payment from any other was not checked. It knows all 81 and 21 foreign cities now. Cities that are less than 150 km apart (`IMPOSSIBLE_TRAVEL_MIN_DISTANCE_KM`) raise no alert any more: only the centre of a city is known, and the border of two provinces is crossed within minutes.
 - **The graph page read every payment ever made** to show the last 24 hours. Neo4j finds them by their time now. A payment without names no longer replaces the known names of an account by "Unknown".
 - **A case could be assigned to a name that does not exist.** Only active analysts and admins are accepted (`422 unknown_assignee`), and the web offers them in a list (`GET /cases/assignees`).
+- **The graph marked the payments that the generator had labelled, not the ones with an alert,** so in the demo every account was red and a real payment never was. It marks what has an alert that nobody dismissed now. The generator also made payments up to two hours in the future, which hid all others.
+- **The neighbourhood of an account lacked payments between its outer accounts,** so a ring of five was shown open. Of more than 200 payments the account's own come first now.
+- **The dashboard showed 0 transactions while the detector worked,** because it read the counters of the API process. It counts the payments and alerts of the last 24 hours now (`transactions_24h`, `alerts_24h` in `GET /system/stats`), and its texts have their Turkish letters.
+- **The first paragraph of the landing page was invisible** on screens wider than 640 pixels.
+- **The history of a case was partly in English.**
 
 ### Removed
 - **SF-609 — the unused `mlops/` package.** Nothing in the application imported it (about 4,000 lines); only its own tests did. Its last version is in the `v2.4.0` tag. The model in use is described by its artifact and `docs/ml/README.md`.
