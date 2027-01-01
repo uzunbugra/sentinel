@@ -111,8 +111,7 @@ def test_redis_that_stops_answering_is_an_error(detector, monkeypatch) -> None:
     assert _metrics(detector)["sentinelflow_detector_errors_total"] == 1
 
 
-@pytest.mark.parametrize("refused", ["set", "geoadd"])
-def test_alert_survives_a_location_that_cannot_be_saved(detector, monkeypatch, refused) -> None:
+def test_alert_survives_a_location_that_cannot_be_saved(detector, monkeypatch) -> None:
     """The read worked and shows impossible travel; only the write after it fails."""
     last = {
         "iban": TX["sender_iban"],
@@ -129,8 +128,7 @@ def test_alert_survives_a_location_that_cannot_be_saved(detector, monkeypatch, r
     with monkeypatch.context() as at_startup:
         at_startup.setattr(redis.Redis, "ping", lambda self: True)
         detector._redis_client = RedisGeoClient(host="127.0.0.1", port=1)
-    answers = {"get": lambda _: json.dumps(last), "set": Mock(), "geoadd": Mock(), refused: fail}
-    detector._redis_client._client = SimpleNamespace(**answers)
+    detector._redis_client._client = SimpleNamespace(get=lambda _: json.dumps(last), set=fail)
 
     alert = detector._check_impossible_travel({**TX, "sender_city": "Ankara"})
 

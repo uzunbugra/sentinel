@@ -17,9 +17,22 @@ from loguru import logger
 
 from sentinelflow.ml.features import FeatureInputError
 from sentinelflow.ml.serving import model_evidence, model_severity
+from sentinelflow.ml.serving.scorer import parse_iso_timestamp
 from sentinelflow.processor.redis_geo import get_city_coordinates
 
 from .types import BLACKLIST_KEYWORDS, FraudAlert, FraudType
+
+
+def _transaction_time(value: object) -> datetime:
+    """Time of a transaction in UTC; now if it has none.
+
+    Without an offset the time is UTC, as for the fraud model.
+    Raises ``ValueError`` when the value is not a time.
+    """
+    if value is None or value == "":
+        return datetime.now(timezone.utc)
+    timestamp = value if isinstance(value, datetime) else parse_iso_timestamp(str(value))
+    return timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=timezone.utc)
 
 
 class DetectionChecksMixin:
@@ -115,15 +128,13 @@ class DetectionChecksMixin:
 
             latitude, longitude = coords
 
-            # Parse timestamp
-            timestamp_str = tx_data.get("timestamp", "")
             try:
-                if "T" in timestamp_str:
-                    timestamp = datetime.fromisoformat(timestamp_str.replace("Z", "+00:00"))
-                else:
-                    timestamp = datetime.now(timezone.utc)
+                timestamp = _transaction_time(tx_data.get("timestamp"))
             except ValueError:
-                timestamp = datetime.now(timezone.utc)
+                # Any other time could raise a false alert or hide a real one. The
+                # fraud model rejects this transaction too and counts the error.
+                logger.warning(f"Travel not checked, bad time: {tx_data.get('timestamp')!r}")
+                return None
 
             # Check for impossible travel
             is_impossible, details = self._redis_client.check_impossible_travel(
