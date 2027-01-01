@@ -62,6 +62,18 @@ def _history_rows() -> tuple[Subquery, ColumnElement[bool]]:
     return rows, or_(c.timestamp >= c.last_sent - _WINDOW, c.timestamp >= c.last_received - _WINDOW)
 
 
+def account_payments(session: Session, iban: str, limit: int) -> list[TransactionSummaryModel]:
+    """The latest stored payments that an account sent or received, newest first."""
+    t = TransactionSummaryModel
+    query = (
+        select(t)
+        .where(or_(t.sender_iban == iban, t.receiver_iban == iban))
+        .order_by(t.timestamp.desc(), t.transaction_id)
+        .limit(limit)
+    )
+    return list(session.scalars(query))
+
+
 class TransactionRepository:
     """History store of a :class:`TransactionScorer`."""
 

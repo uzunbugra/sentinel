@@ -14,7 +14,7 @@ from typing import cast
 
 import jwt
 from loguru import logger
-from sqlalchemy import CursorResult, select, update
+from sqlalchemy import CursorResult, delete, select, update
 from sqlalchemy.orm import Session
 
 from sentinelflow.auth.config import auth_config
@@ -116,20 +116,19 @@ class AuthService:
         if not user:
             user = self._get_user_by_email(username)
 
-        if not user:
+        # Only someone with the password learns that an account exists or is closed:
+        # neither the message nor the time may differ before it is checked.
+        correct = verify_password(password, user.password_hash if user else None)
+        if not user or not correct:
             raise ValueError("Invalid username or password")
-
-        # Check if account is active
         if user.status != "active":
             raise ValueError(f"Account is {user.status}")
-
-        # Verify password
-        if not verify_password(password, user.password_hash):
-            raise ValueError("Invalid username or password")
         self._lock_if_unchanged(user)
 
         # Update last login
         self._update_last_login(user)
+
+        self._delete_expired_sessions(user)
 
         # Create tokens
         access_token = self._create_access_token(user)
@@ -375,6 +374,16 @@ class AuthService:
 
         self._session.add(refresh_model)
         return token
+
+    def _delete_expired_sessions(self, user: UserModel) -> None:
+        """Remove the user's expired tokens: they hold an IP address and have no use."""
+        self._session.execute(
+            delete(RefreshTokenModel).where(
+                RefreshTokenModel.user_id == user.user_id,
+                RefreshTokenModel.expires_at < datetime.now(timezone.utc),
+            ),
+            execution_options={"synchronize_session": False},
+        )
 
     def _hash_token(self, token: str) -> str:
         """Hash refresh token for storage."""

@@ -73,14 +73,17 @@ def ring_id_for(ibans: list[str]) -> str:
 
 
 def _transaction_params(tx: TransactionData) -> dict[str, Any]:
-    """Query parameters of a transaction; a missing or ``None`` field gets a default."""
+    """Query parameters of a transaction; a missing or ``None`` field gets a default.
+
+    Names and cities stay ``None``: a payment without them must not replace known ones.
+    """
     return {
         "sender_iban": tx.get("sender_iban"),
-        "sender_name": tx.get("sender_name") or "Unknown",
-        "sender_city": tx.get("sender_city") or "Unknown",
+        "sender_name": tx.get("sender_name") or None,
+        "sender_city": tx.get("sender_city") or None,
         "receiver_iban": tx.get("receiver_iban"),
-        "receiver_name": tx.get("receiver_name") or "Unknown",
-        "receiver_city": tx.get("receiver_city") or "Unknown",
+        "receiver_name": tx.get("receiver_name") or None,
+        "receiver_city": tx.get("receiver_city") or None,
         "transaction_id": tx.get("transaction_id") or str(uuid4()),
         "amount": float(tx.get("amount") or 0),
         "timestamp": tx.get("timestamp") or datetime.now(timezone.utc).isoformat(),

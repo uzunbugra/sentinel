@@ -79,7 +79,7 @@ export const ENGINES: DetectionEngine[] = [
     severity: "medium",
     description:
       "İşlem açıklamasında kumar, kripto, gizlilik ve aciliyet bildiren Türkçe ve İngilizce kelimeleri arar.",
-    example: "\"casino odemesi acil\"",
+    example: "\"casino ödemesi acil\"",
     exampleDetail: "Bulunan kelimeler: casino, acil",
   },
   {
