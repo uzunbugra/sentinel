@@ -70,7 +70,7 @@ export const apiSchema = {
           "Authentication"
         ],
         "summary": "User logout",
-        "description": "Revoke refresh tokens to logout user.",
+        "description": "End a session. With a refresh token in the body only that session ends, and no access token is needed, because it may have expired. Without one, every session of the signed-in user ends. An access token stays valid until it expires.",
         "operationId": "logout_api_v1_auth_logout_post",
         "security": [
           {
@@ -91,10 +91,31 @@ export const apiSchema = {
                   "type": "null"
                 }
               ],
+              "description": "Use the body",
+              "deprecated": true,
               "title": "Refresh Token"
-            }
+            },
+            "description": "Use the body",
+            "deprecated": true
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
