@@ -158,3 +158,42 @@ def test_empty_bootstrap_servers_turns_the_reader_off(monkeypatch):
     settings = SimpleNamespace(kafka=SimpleNamespace(bootstrap_servers=" ", topic_alerts="alerts"))
     monkeypatch.setattr(module, "get_settings", lambda: settings)
     assert module.create_alert_stream() is None
+
+
+class _Client:
+    """A WebSocket client that never takes, refuses or takes its alerts."""
+
+    def __init__(self, kind: str = "ok") -> None:
+        self.kind = kind
+        self.received: list[str] = []
+        self.closed = False
+
+    async def send_text(self, message: str) -> None:
+        if self.kind == "stuck":
+            await asyncio.Event().wait()
+        if self.kind == "gone":
+            raise RuntimeError("closed")
+        self.received.append(message)
+
+    async def close(self, code: int) -> None:
+        self.closed = True
+
+
+def test_a_client_that_does_not_read_holds_up_nobody(monkeypatch):
+    monkeypatch.setattr(state_module, "SEND_TIMEOUT_SECONDS", 0.2)
+    app_state = AppState()
+    stuck, gone, first, last = _Client("stuck"), _Client("gone"), _Client(), _Client()
+    app_state.ws_clients = [first, stuck, gone, last]
+
+    async def scenario() -> None:
+        sending = asyncio.ensure_future(app_state.broadcast_alert({"alert_id": "ALT-1"}))
+        await asyncio.sleep(0.05)
+        # The others have the alert before the stuck one runs out of time.
+        assert len(first.received) == len(last.received) == 1
+        await sending
+        assert app_state.ws_clients == [first, last]
+        await asyncio.wait_for(app_state.broadcast_alert({"alert_id": "ALT-2"}), 0.1)
+
+    asyncio.run(scenario())
+    assert len(first.received) == len(last.received) == 2
+    assert stuck.closed

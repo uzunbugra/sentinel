@@ -102,6 +102,16 @@ class TestCreateFromAlerts:
         assert case.sla_due_at - case.created_at == timedelta(hours=24)
         assert case.created_at.tzinfo is not None
 
+    def test_amounts_are_per_currency_and_count_a_transaction_once(self, svc, session):
+        add_alert(session, "E1", amount=200.0, currency="EUR", transaction_id="TX-E")
+        add_alert(session, "E2", amount=200.0, currency="EUR", transaction_id="TX-E")
+        case = _create(svc, "A1", "A2", "E1", "E2")
+
+        assert case.amounts_by_currency == {"EUR": 200.0, "TRY": 1500.0}
+        assert case.total_amount == 1700.0
+        listed, _ = svc._cases.list()
+        assert listed[0].amounts_by_currency == case.amounts_by_currency
+
     def test_writes_created_then_linked_events(self, svc):
         case = _create(svc, "A1", "A2")
         events = svc.list_events(case.case_id).events
