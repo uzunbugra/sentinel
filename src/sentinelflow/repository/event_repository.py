@@ -128,11 +128,7 @@ class EventRepository:
                 CaseEvent(
                     event_id=m.event_id,
                     case_id=m.case_id,
-                    event_type=(
-                        EventType(m.event_type)
-                        if m.event_type in [e.value for e in EventType]
-                        else m.event_type
-                    ),
+                    event_type=EventType(m.event_type),
                     actor=m.actor,
                     actor_type=m.actor_type,
                     description=m.description,
