@@ -161,6 +161,24 @@ class TestGraphEngine:
             {"ibans": list(ibans.values())},
         )
 
+    def test_the_neighbourhood_has_every_payment_among_its_accounts(
+        self, engine, pay, monkeypatch, mock_db_session
+    ):
+        """The far side of a ring of five lies between two accounts that are two hops away."""
+        from fastapi.testclient import TestClient
+
+        from sentinelflow.api.app import app
+        from sentinelflow.api.routes import graph
+
+        for leg in ("AB", "BC", "CD", "DE", "EA", "CX", "XY"):
+            pay(*leg)
+        monkeypatch.setattr(graph, "_graph_engine", engine)
+        data = TestClient(app).get(f"/api/v1/graph/account/{pay.ibans['A']}").json()
+        name = {iban: key for key, iban in pay.ibans.items()}
+        links = [name[link["source"]] + name[link["target"]] for link in data["links"]]
+        assert sorted(links) == ["AB", "BC", "CD", "DE", "EA"]
+        assert set(links[:2]) == {"AB", "EA"}  # its own payments come first
+
     def test_two_accounts_paying_each_other_are_no_ring(self, pay):
         assert [pay(*leg) for leg in ("AB", "BA", "AB", "BA", "AB")] == [[]] * 5
 

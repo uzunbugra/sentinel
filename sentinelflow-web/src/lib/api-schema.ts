@@ -1829,7 +1829,7 @@ export const apiSchema = {
           "Graph"
         ],
         "summary": "Get Account Network",
-        "description": "Get transaction network centered on a specific account.",
+        "description": "Get transaction network centered on a specific account.\n\nThe accounts up to ``depth`` payments away and the payments among them: at most\n200, this account's own first and then the latest.",
         "operationId": "get_account_network_api_v1_graph_account__iban__get",
         "security": [
           {

@@ -307,18 +307,23 @@ def get_account_network(
 ) -> GraphData:
     """
     Get transaction network centered on a specific account.
+
+    The accounts up to ``depth`` payments away and the payments among them: at most
+    200, this account's own first and then the latest.
     """
     # SAFETY: `depth` FastAPI Query(ge=1, le=4) ile int olarak doğrulanmıştır.
     # Neo4j değişken desen derinliğini parametrize etmeyi desteklemediği için f-string gereklidir.
     query = f"""
-    MATCH path = (start:User {{iban: $iban}})-[:SENT*1..{depth}]-(connected)
-    UNWIND relationships(path) AS rel
-    WITH DISTINCT startNode(rel) AS s, endNode(rel) AS r, rel AS t
+    MATCH (start:User {{iban: $iban}})-[:SENT*0..{depth}]-(near:User)
+    WITH start, collect(DISTINCT near) AS accounts
+    UNWIND accounts AS s
+    MATCH (s)-[t:SENT]->(r) WHERE r IN accounts
     RETURN s.iban AS sender, r.iban AS receiver,
            s.name AS sender_name, r.name AS receiver_name,
            t.amount AS amount, coalesce(t.currency, 'TRY') AS currency,
            t.timestamp AS timestamp,
            t.transaction_id AS transaction_id
+    ORDER BY (s = start OR r = start) DESC, t.timestamp DESC
     LIMIT 200
     """
 

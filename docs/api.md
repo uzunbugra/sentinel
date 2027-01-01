@@ -118,9 +118,9 @@ kayıt yazılmaz.
 
 | Method | Path | Açıklama | Auth |
 | --- | --- | --- | --- |
-| GET | `/api/v1/graph/data` | Görselleştirme için işlem ağı grafiği | viewer |
+| GET | `/api/v1/graph/data` | Görselleştirme için işlem ağı grafiği; kapatılmamış alarmı olan ödeme ve hesaplar `is_fraud` ile işaretlenir | viewer |
 | GET | `/api/v1/graph/rings` | Son 7 günün (`hours`) para halkaları; arama 10 saniyede bitmezse `504` | viewer |
-| GET | `/api/v1/graph/account/{iban}` | Hesap bazlı işlem komşuluğu | viewer |
+| GET | `/api/v1/graph/account/{iban}` | `depth` (varsayılan 2) ödeme uzağa kadar olan hesaplar ve aralarındaki ödemeler; en çok 200, önce hesabın kendisininkiler | viewer |
 
 Neo4j çalışmıyorsa veya sorgu başarısız olursa üç adres de `503` döner; örnek veri döndürülmez.
 
