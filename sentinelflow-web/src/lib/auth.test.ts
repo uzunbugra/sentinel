@@ -61,6 +61,31 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe("refresh with several tabs", () => {
+  it("uses the tokens of the tab that refreshed first", async () => {
+    const calls = mockFetch(() => json(200, tokens(3)))
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: async (_name: string, run: () => Promise<unknown>) => {
+          setTokens(tokens(2)) // the other tab had the lock until now
+          return run()
+        },
+      },
+    })
+    expect(await refreshTokens()).toBe("access-2")
+    expect(calls).toHaveLength(0)
+  })
+
+  it("does not sign out when another tab used the refresh token first", async () => {
+    mockFetch(() => {
+      setTokens(tokens(2))
+      return json(401, { detail: "Invalid refresh token" })
+    })
+    expect(await refreshTokens()).toBe("access-2")
+    expect(getRefreshToken()).toBe("refresh-2")
+  })
+})
+
 describe("fetchWithAuth", () => {
   it("sends the stored access token", async () => {
     const calls = mockFetch(() => json(200, { ok: true }))
