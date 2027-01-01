@@ -250,7 +250,7 @@ def get_consumer(servers: str, topic: str) -> Consumer:
 
 def poll_alerts(consumer: Consumer, timeout: float = 2.0, limit: int = 50) -> list[dict]:
     """Wait up to ``timeout`` seconds for alerts and return those that arrived."""
-    alerts = []
+    alerts: list[dict] = []
     for msg in consumer.consume(num_messages=limit, timeout=timeout):
         if msg.error():
             continue
