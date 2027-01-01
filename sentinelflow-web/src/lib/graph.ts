@@ -2,12 +2,7 @@ import { apiRequest, ApiError } from "./auth"
 import { config } from "./config"
 
 // Graph endpoints (SF-520), backed by Neo4j (src/sentinelflow/api/routes/graph.py).
-//
-// Without Neo4j the backend does not fail: /graph/data answers random sample
-// data with `metadata.is_mock: true`, and /graph/rings answers random sample
-// rings with no marker at all. The page must never present those as real, so
-// the data call decides: when it is mock, Neo4j is treated as unavailable and
-// the rings are not requested. /graph/account/{iban} answers 503 instead.
+// Without Neo4j all of them answer 503.
 
 export interface GraphNode {
   id: string
@@ -52,16 +47,18 @@ export type AccountNetwork =
   | { kind: "not_found" }
   | { kind: "unavailable" }
 
-export function isMockGraph(data: GraphData): boolean {
-  return data.metadata?.is_mock === true
-}
+const isUnavailable = (err: unknown) => err instanceof ApiError && err.status === 503
 
 export async function fetchGraphOverview(hours = 24, limit = 100): Promise<GraphOverview> {
   const params = new URLSearchParams({ limit: String(limit), hours: String(hours) })
-  const data = await apiRequest<GraphData>(`${config.endpoints.graphData}?${params}`)
-  if (isMockGraph(data)) return { kind: "unavailable" }
-  const rings = await apiRequest<FraudRing[]>(config.endpoints.graphRings)
-  return { kind: "ok", data, rings }
+  try {
+    const data = await apiRequest<GraphData>(`${config.endpoints.graphData}?${params}`)
+    const rings = await apiRequest<FraudRing[]>(config.endpoints.graphRings)
+    return { kind: "ok", data, rings }
+  } catch (err) {
+    if (isUnavailable(err)) return { kind: "unavailable" }
+    throw err
+  }
 }
 
 export async function fetchAccountNetwork(iban: string, depth = 2): Promise<AccountNetwork> {
@@ -73,7 +70,7 @@ export async function fetchAccountNetwork(iban: string, depth = 2): Promise<Acco
     return { kind: "ok", data }
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return { kind: "not_found" }
-    if (err instanceof ApiError && err.status === 503) return { kind: "unavailable" }
+    if (isUnavailable(err)) return { kind: "unavailable" }
     throw err
   }
 }
