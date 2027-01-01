@@ -11,7 +11,6 @@ Writes alerts to:
 
 Features:
 - Idempotent writes (no duplicates)
-- Async and sync interfaces
 - Metrics collection
 """
 
@@ -21,7 +20,7 @@ import json
 import os
 import time
 from collections import deque
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from loguru import logger
 from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
@@ -41,6 +40,10 @@ _UNAVAILABLE = (InterfaceError, OperationalError, TimeoutError, ConnectionError)
 # Alerts kept while the database does not answer, and the pause between attempts.
 MAX_UNSAVED = 10_000
 RETRY_SECONDS = 10.0
+
+if TYPE_CHECKING:
+    from confluent_kafka import Producer
+    from sqlalchemy.orm import Session, sessionmaker
 
 
 class AlertWriter:
@@ -79,8 +82,8 @@ class AlertWriter:
             "KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"
         )
 
-        self._db_session_factory = None
-        self._kafka_producer = None
+        self._db_session_factory: sessionmaker[Session] | None = None
+        self._kafka_producer: Producer | None = None
 
         # Metrics
         self._alerts_written = 0

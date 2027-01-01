@@ -12,10 +12,11 @@ from loguru import logger
 from rich.markup import escape
 from rich.panel import Panel
 
+from .base import DetectorBase
 from .types import FraudAlert
 
 
-class AlertPublishingMixin:
+class AlertPublishingMixin(DetectorBase):
     """Publishes alerts to Kafka/PostgreSQL and renders them on the console."""
 
     def _publish_alert(self, alert: FraudAlert) -> None:
