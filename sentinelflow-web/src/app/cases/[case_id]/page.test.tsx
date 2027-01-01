@@ -106,17 +106,23 @@ describe("Vaka detayı", () => {
     const alerts = screen.getByRole("region", { name: "Bağlı alarmlar" })
     expect(await within(alerts).findByText("ML Model")).toBeInTheDocument()
     expect(within(alerts).getByText("ALT-2")).toBeInTheDocument()
+    expect(within(alerts).getByText("Alarmın ayrıntıları yüklenemedi.")).toBeInTheDocument()
     expect(within(alerts).queryByText("İmkansız Seyahat")).toBeNull()
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
-  it("en fazla 20 alarmı ister ve kalan sayıyı gösterir", async () => {
+  it("önce 20 alarmı ister, istenince yalnız kalanları yükler", async () => {
     currentCase.alert_ids = Array.from({ length: 23 }, (_, index) => `ALT-${index + 1}`)
     currentCase.alert_count = 23
-    await openPage()
-    expect(await screen.findByText("+3 alarm daha")).toBeInTheDocument()
-    expect(mockApi.mock.calls.filter(([endpoint]) => endpoint.includes("/alerts/"))).toHaveLength(20)
+    const user = await openPage()
+    const more = await screen.findByRole("button", { name: "Daha fazla göster (+3 alarm)" })
+    const requests = () => mockApi.mock.calls.filter(([endpoint]) => endpoint.includes("/alerts/"))
+    expect(requests()).toHaveLength(20)
     expect(mockApi).not.toHaveBeenCalledWith("/api/v1/alerts/ALT-21")
+    await user.click(more)
+    expect(await screen.findByText("ALT-23")).toBeInTheDocument()
+    expect(requests()).toHaveLength(23)
+    expect(screen.queryByRole("button", { name: /Daha fazla göster/ })).toBeNull()
   })
 
   it("alarmsız vakada boş durumu gösterir", async () => {
