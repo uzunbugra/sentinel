@@ -1,0 +1,9 @@
+# #121: delete stored transactions that no restart needs. See deploy/README.md 6.3.
+[Unit]
+Description=SentinelFlow transaction history cleanup
+Requires=docker.service
+After=docker.service sentinelflow-backup.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec sentinelflow-api python -m sentinelflow.repository.purge_history
