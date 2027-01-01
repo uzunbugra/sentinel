@@ -17,6 +17,7 @@ describe("Header erişilebilirliği", () => {
   it("ana gezinmeyi erişilebilir adıyla sunar ve kullanıcı adını gösterir", () => {
     render(<Header />)
     const nav = screen.getByRole("navigation", { name: "Ana gezinme" })
+    expect(within(nav).getByRole("link", { name: "Pano" })).toHaveAttribute("href", "/dashboard")
     expect(within(nav).getByRole("link", { name: "Vakalar" })).toHaveAttribute("href", "/cases")
     expect(within(nav).getByRole("link", { name: "Ağ grafiği" })).toHaveAttribute("href", "/graph")
     expect(screen.getByText("Test Analisti")).toBeInTheDocument()
