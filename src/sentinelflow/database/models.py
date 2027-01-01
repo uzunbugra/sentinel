@@ -284,6 +284,18 @@ class CaseModel(Base):
         Index("ix_cases_created_at_desc", created_at.desc()),
     )
 
+    @property
+    def amounts_by_currency(self) -> dict[str, float]:
+        """Transaction totals of the linked alerts, one per currency.
+
+        A transaction can raise several alerts; its amount counts once.
+        """
+        transactions = {alert.transaction_id: alert for alert in self.alerts}
+        totals: dict[str, float] = {}
+        for alert in sorted(transactions.values(), key=lambda a: a.currency):
+            totals[alert.currency] = totals.get(alert.currency, 0.0) + alert.amount
+        return totals
+
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -297,6 +309,7 @@ class CaseModel(Base):
             "alert_ids": sorted(alert.alert_id for alert in self.alerts),
             "alert_count": self.alert_count,
             "total_amount": self.total_amount,
+            "amounts_by_currency": self.amounts_by_currency,
             "max_severity": self.max_severity,
             "avg_confidence": self.avg_confidence,
             "involved_accounts": self.involved_accounts or [],
