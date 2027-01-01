@@ -65,13 +65,17 @@ const caseColumns: Columns<Case> = [
   ["Çözüm", (c) => c.resolution],
 ]
 
+// Names and descriptions come from the payer, and Excel runs "=..." as a formula.
+// https://owasp.org/www-community/attacks/CSV_Injection: also the full-width signs, and
+// a tab in the quoted cell, because Excel drops a leading "'" when it saves the file.
+const FORMULA = /^\s*[=+\-@＝＋－＠]|^[\t\r\n]/
+
 function cellText(value: Cell): string {
   if (value === null || value === undefined) return ""
   if (typeof value === "boolean") return value ? "Evet" : "Hayır"
   if (typeof value === "number") return String(value).replace(".", ",")
-  // Names and descriptions come from the payer: Excel would run "=..." as a formula.
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
-  return /[";\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
+  // Always in quotes: a ";" or a line break in the text must not start a new cell.
+  return `"${FORMULA.test(value) ? "\t" : ""}${value.replaceAll('"', '""')}"`
 }
 
 export function toCsv<T>(columns: Columns<T>, rows: T[]): string {

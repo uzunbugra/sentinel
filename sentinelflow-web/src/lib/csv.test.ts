@@ -20,12 +20,27 @@ describe("toCsv", () => {
     expect(cell(null)).toBe("")
     expect(cell(true)).toBe("Evet")
     expect(cell('Ali; "Veli"')).toBe('"Ali; ""Veli"""')
-    expect(toCsv([["Şehir", () => "İzmir"]], [1])).toBe("\uFEFFŞehir\r\nİzmir\r\n")
+    expect(toCsv([["Şehir", () => "İzmir"]], [1])).toBe('\uFEFFŞehir\r\n"İzmir"\r\n')
   })
 
   it("makes text harmless that Excel would run as a formula", () => {
-    for (const text of ["=1+1", "+1", "-1", "@SUM(A1)"]) expect(cell(text)).toBe(`'${text}`)
-    expect(cell('=HYPERLINK("http://x";"y")')).toBe(`"'=HYPERLINK(""http://x"";""y"")"`)
+    const file = (text: string) => toCsv([["X", () => text]], [1]).slice("\uFEFFX\r\n".length)
+    for (const sign of ["=", "+", "-", "@", "＝", "＋", "－", "＠"]) {
+      for (const before of ["", " ", "\t", "\r", "\n", "\r\n", "\u00a0"]) {
+        expect(file(`${before}${sign}1`)).toBe(`"\t${before}${sign}1"\r\n`)
+      }
+    }
+    for (const text of ["\tx", "\rx", "\nx"]) expect(file(text)).toBe(`"\t${text}"\r\n`)
+    expect(file('=HYPERLINK("http://x";"y")')).toBe('"\t=HYPERLINK(""http://x"";""y"")"\r\n')
+  })
+
+  it("lets no text start a new cell", () => {
+    expect(cell('x";=1+1')).toBe('"x"";=1+1"')
+    expect(toCsv([["X", () => "x\r\n=1+1"]], [1])).toBe('\uFEFFX\r\n"x\r\n=1+1"\r\n')
+  })
+
+  it("leaves ordinary text as it is", () => {
+    for (const text of ["Ali Veli", "A-B", "a@b.com", "1+1"]) expect(cell(text)).toBe(`"${text}"`)
   })
 })
 
@@ -38,7 +53,7 @@ describe("listAsCsv", () => {
     const { text, count } = await listAsCsv("alerts", { severity: "high", fraud_type: null })
     expect(count).toBe(101)
     expect(text.trim().split("\r\n")).toHaveLength(102)
-    expect(text).toContain("ALERT-100;13.10.2026 00:30;")
+    expect(text).toContain('"ALERT-100";"13.10.2026 00:30";')
     expect(mockApi.mock.calls.map(([url]) => url)).toEqual([
       "/api/v1/alerts?page_size=100&severity=high&page=1",
       "/api/v1/alerts?page_size=100&severity=high&page=2",
@@ -54,6 +69,6 @@ describe("listAsCsv", () => {
   it("lists cases with the labels of the page", async () => {
     mockApi.mockResolvedValueOnce({ total: 1, cases: [sampleCase] })
     const { text } = await listAsCsv("cases", {})
-    expect(text).toContain("CASE-001;Transfer incelemesi;Yeni;P3;2;;;13.10.2026 00:30;16.10.2026 00:30;Evet;;\r\n")
+    expect(text).toContain('"CASE-001";"Transfer incelemesi";"Yeni";"P3";2;;;"13.10.2026 00:30";"16.10.2026 00:30";Evet;"";\r\n')
   })
 })
