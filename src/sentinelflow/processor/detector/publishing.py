@@ -14,6 +14,7 @@ from rich.panel import Panel
 from sentinelflow.contracts import Evidence
 from sentinelflow.contracts.enums import DetectorType
 
+from .base import DetectorBase
 from .types import FraudAlert, FraudType
 
 _DETECTORS = {
@@ -36,7 +37,7 @@ def _rule_evidence(alert: FraudAlert) -> Evidence:
     )
 
 
-class AlertPublishingMixin:
+class AlertPublishingMixin(DetectorBase):
     """Publishes alerts to Kafka/PostgreSQL and renders them on the console."""
 
     def _publish_alert(self, alert: FraudAlert) -> None:
