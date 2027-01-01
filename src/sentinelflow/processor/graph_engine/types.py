@@ -31,7 +31,8 @@ class FraudRing(TypedDict):
 
     ring_id: str
     path: list[str]  # List of IBANs in the ring
-    total_amount: float  # whatever the currencies, to compare rings
+    total_amount: float  # whatever the currencies
     amounts_by_currency: dict[str, float]
+    severity: str  # critical above the limit of its currencies, else high
     transaction_count: int
     detected_at: str

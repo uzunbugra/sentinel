@@ -107,3 +107,13 @@ def test_a_sample_alert_is_marked(panel) -> None:
     app, _ = panel()
     app.sidebar.button[0].click().run()
     assert "DEMO" in text(app)
+
+
+def test_ring_panel_keeps_currencies_apart() -> None:
+    def page() -> None:
+        from sentinelflow.dashboard.components import ring_stats_panel
+
+        ring_stats_panel({"total_amount": 5.0, "amounts_by_currency": {"TRY": 3.0, "USD": 2.0}})
+
+    app = AppTest.from_function(page).run()
+    assert app.metric[2].value == "3.00 TRY + 2.00 USD"

@@ -107,10 +107,12 @@ RETURN count(*) AS created
 # -----------------------------------------------------------------------------
 
 
-# [total, [[amount, currency], ...]] of the payments ``rels``. Lists are compared from
-# their first item, so max() keeps the payments of the largest total.
+# [weight, [[amount, currency], ...]] of the payments ``rels``. Amounts are added as shares
+# of the limit of their currency. Lists are compared from their first item, so max() keeps
+# the payments with the largest weight.
 _AMOUNTS = """[
-        REDUCE(total = 0.0, r IN rels | total + r.amount),
+        REDUCE(weight = 0.0, r IN rels |
+            weight + r.amount / coalesce($limits[coalesce(r.currency, 'TRY')], $other_limit)),
         [r IN rels | [r.amount, coalesce(r.currency, 'TRY')]]
     ]"""
 
@@ -137,8 +139,8 @@ def fraud_rings_query(min_hops: int, max_hops: int) -> str:
     // Repeated payments between the same accounts are one ring: the largest one
     WITH [start.iban] + [n IN nodes(rest) | n.iban] AS ibans, [first] + others AS rels
     WITH ibans, max({_AMOUNTS}) AS largest
-    RETURN ibans, largest[0] AS total_amount, largest[1] AS amounts, size(ibans) - 1 AS ring_size
-    ORDER BY total_amount DESC
+    RETURN ibans, largest[0] AS weight, largest[1] AS amounts, size(ibans) - 1 AS ring_size
+    ORDER BY weight DESC
     LIMIT 100
     """
 
@@ -157,9 +159,9 @@ def all_rings_query(min_hops: int, max_hops: int) -> str:
 
     // Repeated payments between the same accounts are one ring: the largest one
     WITH [n IN nodes(path) | n.iban] AS ibans, max({_AMOUNTS}) AS largest
-    WHERE largest[0] >= $min_amount
-    RETURN ibans, largest[0] AS total_amount, largest[1] AS amounts, size(ibans) - 1 AS ring_size
-    ORDER BY total_amount DESC
+    WHERE largest[0] >= $min_weight
+    RETURN ibans, largest[0] AS weight, largest[1] AS amounts, size(ibans) - 1 AS ring_size
+    ORDER BY weight DESC
     LIMIT $limit
     """
 

@@ -259,7 +259,7 @@ def get_fraud_rings(
             amounts_by_currency=ring["amounts_by_currency"],
             transaction_count=ring["transaction_count"],
             detected_at=datetime.now(timezone.utc).isoformat(),
-            severity="critical" if ring["total_amount"] > 100000 else "high",
+            severity=ring["severity"],
         )
         for ring in rings
     ]

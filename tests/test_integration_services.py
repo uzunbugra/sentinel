@@ -189,6 +189,33 @@ class TestGraphEngine:
         assert listed[alert["ring_id"]]["amounts_by_currency"] == alert["amounts_by_currency"]
         assert listed[alert["ring_id"]]["total_amount"] == 1e12 + 50
 
+    @pytest.mark.parametrize(
+        ("legs", "severity"),
+        [
+            ([("JPY", 100_001)], "high"),
+            ([("USD", 90_000)], "critical"),
+            ([("TRY", 100_000)], "high"),
+            ([("TRY", 100_001)], "critical"),
+            ([("TRY", 60_000), ("USD", 700)], "high"),  # 60% and 35% of their limits
+            ([("TRY", 60_000), ("USD", 900)], "critical"),
+            ([("XXX", 90_000)], "critical"),  # unknown worth
+        ],
+    )
+    def test_ring_severity_depends_on_the_currency(self, pay, legs, severity):
+        legs = [*legs, ("TRY", 0), ("TRY", 0)][:3]
+        for (sender, receiver), (currency, amount) in zip(("AB", "BC", "CA"), legs):
+            rings = pay(sender, receiver, amount=amount, currency=currency)
+        assert [ring["severity"] for ring in rings] == [severity]
+
+    def test_rings_are_listed_by_their_worth(self, engine, pay):
+        """5e9 dollars are more than 9e10 yen."""
+        for sender, receiver in ("AB", "BC", "CA"):
+            (dollars,) = pay(sender, receiver, amount=5e9, currency="USD") or (None,)
+        for sender, receiver in ("DE", "EF", "FD"):
+            (yen,) = pay(sender, receiver, amount=9e10, currency="JPY") or (None,)
+        listed = [ring["ring_id"] for ring in engine.detect_all_rings(limit=5)]
+        assert listed.index(dollars["ring_id"]) < listed.index(yen["ring_id"])
+
     def test_payments_stored_without_a_currency_are_lira(self, engine, pay):
         pay("A", "B", amount=5.0)
         engine.query(

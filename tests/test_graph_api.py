@@ -49,6 +49,7 @@ class FakeEngine:
                 "path": [A, B, C, A],
                 "total_amount": 5.0,
                 "amounts_by_currency": {"TRY": 3.0, "USD": 2.0},
+                "severity": "high",
                 "transaction_count": 3,
             }
         ]

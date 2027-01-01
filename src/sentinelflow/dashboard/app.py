@@ -38,6 +38,7 @@ from confluent_kafka import Consumer, KafkaException
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))))
 
 from sentinelflow.config import get_settings
+from sentinelflow.dashboard.components import format_amounts
 
 # =============================================================================
 # Page Configuration - MUST BE FIRST STREAMLIT COMMAND
@@ -511,8 +512,7 @@ def render_fraud_ring_graph():
     )
 
     # Title
-    amounts = ring_data["amounts_by_currency"].items()
-    total = " + ".join(f"{amount:,.2f} {currency}" for currency, amount in amounts) or "?"
+    total = format_amounts(ring_data["amounts_by_currency"])
     ax.set_title(
         f"🚨 FRAUD RING DETECTED | Total: {total}",
         color="#ff4444",
