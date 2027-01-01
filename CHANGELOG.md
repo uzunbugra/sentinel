@@ -18,6 +18,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **#121 — cleanup of the transaction history.** `python -m sentinelflow.repository.purge_history` deletes the rows of `transactions_summary` that a restart no longer reads and that were stored at least 90 days ago (`--keep-days`, `--dry-run`). It runs next to the services and does not change the feature vectors. A weekly systemd timer is included but not enabled.
 - **SF-610 — acceptance test for v2.5.0.** `docs/SPRINT6_DEMO.md` lists the gates with the results of a local rehearsal, and `scripts/acceptance_check.py` tries the ones that are hard to try by hand (live stream without a token, simultaneous logins, login limit). The rehearsal showed that more than 10 people who sign in at the same moment behind one address need a higher `SENTINELFLOW_RATE_LIMIT_LOGIN_FAILURES`; the demo guide says so.
 - **The alert and case lists can be downloaded as CSV** by analysts and admins, with the chosen filters and up to the newest 5,000 rows. The file opens in a Turkish Excel; text that Excel would run as a formula is made harmless.
+- **An alert can be dismissed with a reason.** The alerts page also shows who dismissed an alert, when and why.
+- **The alert list can be filtered by open and dismissed alerts,** also in the CSV download.
+- **The case page shows the details of its alerts:** both parties, time, description and model score. Alerts after the first 20 can be loaded too; they were never visible.
 
 ### Changed
 - **The CI type check is blocking.** `mypy` reported 110 errors that nobody saw because the step could not fail. They are fixed; unused async methods of `AlertRepository` were removed.
@@ -57,6 +60,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **KYC scored a customer without an occupation, or with one like "a", as a politician.** Occupations are compared word by word now.
 - **KYC reported every "Lütfi" as sanctioned,** because the alias "TF" is a part of the name. Names are compared word by word now, whatever punctuation or invisible characters are inside; a name without letters gets 422.
 - **Dismissing an alert again replaced who dismissed it, when and why.** The first dismissal stays.
+- **The API never returned who dismissed an alert, when and why.** The three fields were stored, but the answer was always `null`.
 - **The main fraud type of a case was chosen at random** when its alerts had several types, and the one sent by the analyst was dropped. It is the type with the most alerts now, or the analyst's choice.
 - **The API key of transaction ingestion** is compared in constant time.
 - **Prometheus never read the API's metrics.** `/metrics` returned the text as one JSON string; it is plain text now. The alert rules were not mounted into the Prometheus container, so none was ever loaded. `HighErrorRate` compared errors per second with a limit meant per minute.
