@@ -14,8 +14,8 @@ from uuid import uuid4
 from sqlalchemy import and_, desc, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from sentinelflow.contracts import Case
-from sentinelflow.database.models import AlertModel, CaseModel
+from sentinelflow.contracts import Case, EventType
+from sentinelflow.database.models import AlertModel, CaseEventModel, CaseModel
 
 
 def generate_case_id() -> str:
@@ -184,11 +184,15 @@ class CaseRepository:
             count, severity = ranks.get(a.fraud_type, (0, 0))
             ranks[a.fraud_type] = (count + 1, max(severity, severity_order.get(a.severity, 0)))
         fraud_types = sorted(ranks, key=lambda t: (-ranks[t][0], -ranks[t][1], t))
-        # The one that the analyst chose, or that the case already had, stays.
-        case = self._session.get(CaseModel, case_id)
-        primary = case.primary_fraud_type if case else None
-        if primary not in ranks:
-            primary = fraud_types[0]
+        # The case keeps what an analyst chose when opening it, while it has such an alert.
+        # The column cannot tell: it also holds the type that was computed last time.
+        opened = self._session.scalar(
+            select(CaseEventModel.extra_data)
+            .where(CaseEventModel.case_id == case_id)
+            .where(CaseEventModel.event_type == EventType.CASE_CREATED.value)
+        )
+        chosen = (opened or {}).get("primary_fraud_type")
+        primary = chosen if chosen in ranks else fraud_types[0]
 
         avg_conf = sum(a.confidence for a in alerts) / len(alerts)
 
