@@ -116,9 +116,12 @@ Bu ADR, ML-02…ML-09'un dayandığı kararları test seti açılmadan sabitler.
     veritabanı yanıt vermezse yeni işlemler bekler, `/system/health` yanıt vermeye devam eder. Veritabanı kullanan
     uçlar da `async def` değil `def`'tir; FastAPI bunları thread'de çalıştırır.
     Bağlanma 5 sn, bir sorgu 10 sn ile sınırlıdır (`database/postgres.py`).
-  - Tablo ortaktır: API ve detector birlikte çalışıyorsa (demo düzeni) çalışırken yalnız
-    kendi beslediklerini, yeniden başlayınca ikisinin işlemlerini de görürler. Bire bir
-    aynı vektör garantisi, tek besleme yolu kuralına uyan dağıtım içindir.
+  - Tablo ortaktır. API ve detector birlikte çalışıyorsa (demo düzeni) API, her skordan önce
+    işlemin iki hesabı için detector'ın bu arada kaydettiklerini tablodan alır; böylece
+    `risk/score` tek servisli dağıtımdakiyle aynı vektörü kullanır. Bu `risk/score`'un yazması
+    değildir: skorlanan işlem geçmişe girmez. Veritabanı yanıt vermezse API elindeki geçmişle
+    skorlar. Detector çalışırken yalnız kendi beslediklerini, yeniden başlayınca API'ninkileri
+    de görür; onun skorları için tek besleme yolu kuralı geçerlidir.
   - Zaman mikrosaniye çözünürlüğünde saklanır.
   - Bu pencerenin dışında kalan satırlar `python -m sentinelflow.repository.purge_history` ile
     silinir (`deploy/README.md` §6.3). Yükleme ve temizlik aynı koşulu kullanır, bu yüzden temizlik

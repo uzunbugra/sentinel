@@ -33,6 +33,13 @@ class FakeStore:
             raise RuntimeError("database is down")
         self.saved.append((tx["transaction_id"], result.model_version if result else None))
 
+    def saved_since(self, accounts, since) -> list[dict]:
+        from sentinelflow.ml.serving import canonical_transaction
+
+        if self.broken:
+            raise RuntimeError("database is down")
+        return [canonical_transaction(tx) for tx in self.stored]
+
     def restore(self, history) -> None:
         from sentinelflow.ml.serving import canonical_transaction
 
@@ -65,6 +72,24 @@ def test_risk_score_never_writes(scorer: TransactionScorer) -> None:
     scorer.attach_store(store)
     assert scorer.score(TX, record=False) is not None
     assert store.saved == []
+
+
+def test_risk_score_sees_what_another_process_stored(scorer: TransactionScorer) -> None:
+    store = FakeStore()
+    scorer.attach_store(store, shared=True)
+    assert scorer.score(TX, record=False).history_cold_start
+    store.stored = [{**TX, "transaction_id": "KAFKA-1"}]
+    for _ in range(2):
+        assert not scorer.score(TX, record=False).history_cold_start
+    assert (scorer.history.recorded, scorer.history.duplicates) == (1, 0)
+    assert store.saved == []
+
+
+def test_risk_score_answers_while_the_shared_store_is_down(scorer: TransactionScorer) -> None:
+    store = FakeStore()
+    scorer.attach_store(store, shared=True)
+    store.broken = True
+    assert scorer.score(TX, record=False) is not None
 
 
 def test_history_is_saved_without_a_model(tmp_path: Path) -> None:

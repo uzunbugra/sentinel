@@ -112,6 +112,24 @@ def test_restarts_do_not_change_the_feature_vectors(factory, tmp_path, seed: int
         scorer.score(tx, record=True)
 
 
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_the_api_scores_with_what_the_detector_stored(factory, tmp_path, seed: int) -> None:
+    """Transactions reach either service; the API sees the vectors of a single service."""
+    rng = random.Random(seed)
+    plain, detector = build_scorer(tmp_path), _restarted(factory, tmp_path)
+    api = build_scorer(tmp_path)
+    api.attach_store(TransactionRepository(factory), shared=True)
+    for tx in _stream(seed, 240):
+        canonical = canonical_transaction(tx)
+        api.score(tx, record=False)
+        np.testing.assert_array_equal(
+            api.history.features_for(canonical), plain.history.features_for(canonical)
+        )
+        assert api.history.is_cold_start(canonical) == plain.history.is_cold_start(canonical)
+        plain.score(tx, record=True)
+        (api if rng.random() < 0.3 else detector).score(tx, record=True)
+
+
 @pytest.mark.parametrize("resend", [True, False])
 def test_database_outage_does_not_change_the_vectors_after_a_restart(
     factory, tmp_path, resend: bool

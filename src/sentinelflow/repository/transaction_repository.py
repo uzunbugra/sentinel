@@ -12,7 +12,7 @@ kept to the microsecond, the resolution of PostgreSQL.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -122,6 +122,22 @@ class TransactionRepository:
             for row in session.execute(query).mappings():
                 history.record(canonical_transaction(dict(row)))
 
+    def saved_since(self, accounts: Sequence[str], since: datetime) -> list[dict[str, Any]]:
+        """The events of these accounts that were stored after ``since``, oldest first."""
+        t = TransactionSummaryModel
+        query = (
+            select(
+                t.transaction_id, t.timestamp, t.sender_iban, t.receiver_iban, t.amount, t.currency
+            )
+            .where(
+                or_(t.sender_iban.in_(accounts), t.receiver_iban.in_(accounts)),
+                t.processed_at >= since,
+            )
+            .order_by(t.timestamp, t.transaction_id.collate("C"))
+        )
+        with self._session_factory() as session:
+            return [canonical_transaction(dict(row)) for row in session.execute(query).mappings()]
+
     def purge(self, stored_before: datetime, *, dry_run: bool = False) -> int:
         """Delete the rows that no restart needs and that were stored before a time.
 
@@ -145,16 +161,17 @@ class TransactionRepository:
         return count
 
 
-def persist_history(scorer: TransactionScorer) -> bool:
+def persist_history(scorer: TransactionScorer, *, shared: bool = False) -> bool:
     """Load the stored history into ``scorer`` and store what it ingests from now on.
 
+    ``shared``: keep up with what other processes store (see ``TransactionScorer``).
     Called once at startup, after the database is ready. A failed load is logged
     and leaves the history empty; new transactions are still stored.
     """
     from sentinelflow.database.postgres import get_session_factory
 
     try:
-        scorer.attach_store(TransactionRepository(get_session_factory()))
+        scorer.attach_store(TransactionRepository(get_session_factory()), shared=shared)
     except Exception as e:
         logger.error(f"Account history could not be loaded, starting empty: {e}")
         return False
