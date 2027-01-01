@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import userEvent from "@testing-library/user-event"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import type { User } from "@/lib/auth"
 
 const mocks = vi.hoisted(() => ({
@@ -110,6 +110,49 @@ describe("CasesPage", () => {
     await waitFor(() => expect(lists().at(-1)).toContain("page=2&"))
     fireEvent.change(screen.getByLabelText("Öncelik filtresi"), { target: { value: "P1" } })
     await waitFor(() => expect(lists().at(-1)).toMatch(/[?]page=1&.*priority=P1/))
+  })
+
+  it("açık vakaları ve bana atananları süzer", async () => {
+    mockApiResolve()
+    const user = userEvent.setup()
+    const lastList = () => mockApi.mock.calls.map(([url]) => url).filter((url) => url.includes("page=")).at(-1)
+    render(<CasesPage />)
+    await screen.findByText("Kara para aklama şüphesi")
+    await user.selectOptions(screen.getByLabelText("Durum filtresi"), "Açık olanlar")
+    await waitFor(() => expect(lastList()).toBe(`${config.endpoints.cases}?page=1&page_size=20&is_open=true`))
+    await user.click(screen.getByLabelText("Bana atanan"))
+    await waitFor(() =>
+      expect(lastList()).toBe(`${config.endpoints.cases}?page=1&page_size=20&is_open=true&assigned_to=analyst`)
+    )
+    await user.selectOptions(screen.getByLabelText("Durum filtresi"), "Kapatıldı")
+    await user.click(screen.getByLabelText("Bana atanan"))
+    await waitFor(() => expect(lastList()).toBe(`${config.endpoints.cases}?page=1&page_size=20&status=closed`))
+  })
+
+  it("önceki filtrenin geç gelen yanıtı listeyi değiştirmez", async () => {
+    let answerFirst!: (value: unknown) => void
+    mockApi.mockImplementation((endpoint) => {
+      if (endpoint.includes("/stats")) return Promise.resolve(statsResponse)
+      if (endpoint.includes("priority=P1"))
+        return Promise.resolve({ ...casesResponse, cases: [{ ...sampleCase, title: "P1 vakası" }] })
+      return new Promise((done) => { answerFirst = done })
+    })
+    render(<CasesPage />)
+    fireEvent.change(screen.getByLabelText("Öncelik filtresi"), { target: { value: "P1" } })
+    expect(await screen.findByText("P1 vakası")).toBeInTheDocument()
+    await act(async () => { answerFirst({ ...casesResponse, total: 99 }) })
+    expect(screen.getByText("P1 vakası")).toBeInTheDocument()
+    expect(screen.queryByText("Kara para aklama şüphesi")).toBeNull()
+  })
+
+  it("yenile düğmesi sayaçları da yeniler", async () => {
+    mockApiResolve()
+    render(<CasesPage />)
+    await screen.findByText("Kara para aklama şüphesi")
+    const stats = () => mockApi.mock.calls.filter(([url]) => url.includes("/stats")).length
+    const before = stats()
+    await userEvent.click(screen.getByRole("button", { name: "Yenile" }))
+    await waitFor(() => expect(stats()).toBe(before + 1))
   })
 
   it("shows the loading state while the list is being fetched", () => {

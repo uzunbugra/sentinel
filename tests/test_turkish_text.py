@@ -9,10 +9,10 @@ import sys
 import pytest
 
 from sentinelflow.api.routes.chat import detect_intent
+from sentinelflow.geo import get_city_coordinates
 from sentinelflow.kyc.risk_scorer import CustomerProfile, CustomerRiskScorer
 from sentinelflow.kyc.screening import CombinedScreener, PEPScreener, SanctionsChecker
 from sentinelflow.processor.detector import FraudDetectorService
-from sentinelflow.processor.redis_geo import get_city_coordinates
 from sentinelflow.text import fold_case, fold_text
 
 

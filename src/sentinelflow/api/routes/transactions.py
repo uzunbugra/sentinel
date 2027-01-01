@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -58,8 +59,9 @@ async def require_ingest_auth(
         scorings.take(user.user_id)
         return
 
-    api_key = request.headers.get("x-api-key")
-    if _INGEST_API_KEY and api_key and api_key == _INGEST_API_KEY:
+    # compare_digest: the time of the answer must not tell how much of the key was right.
+    api_key = request.headers.get("x-api-key", "")
+    if _INGEST_API_KEY and hmac.compare_digest(api_key.encode(), _INGEST_API_KEY.encode()):
         return
 
     raise HTTPException(
