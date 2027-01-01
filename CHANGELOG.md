@@ -21,6 +21,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **An alert can be dismissed with a reason.** The alerts page also shows who dismissed an alert, when and why.
 - **The alert list can be filtered by open and dismissed alerts,** also in the CSV download.
 - **The case page shows the details of its alerts:** both parties, time, description and model score. Alerts after the first 20 can be loaded too; they were never visible.
+- **The cases can be filtered by open and by assigned to me,** also in the CSV download.
 
 ### Changed
 - **The CI type check is blocking.** `mypy` reported 110 errors that nobody saw because the step could not fail. They are fixed; unused async methods of `AlertRepository` were removed.
@@ -61,6 +62,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **KYC reported every "Lütfi" as sanctioned,** because the alias "TF" is a part of the name. Names are compared word by word now, whatever punctuation or invisible characters are inside; a name without letters gets 422.
 - **Dismissing an alert again replaced who dismissed it, when and why.** The first dismissal stays.
 - **The API never returned who dismissed an alert, when and why.** The three fields were stored, but the answer was always `null`.
+- **The case list could show the cases of the previous filter** when its answer came late, and the refresh button did not update the counters.
+- **The sign-in page showed the English messages of the API.** They are in Turkish now.
 - **The main fraud type of a case was chosen at random** when its alerts had several types, and the one sent by the analyst was dropped. It is the type with the most alerts now, or the analyst's choice.
 - **The API key of transaction ingestion** is compared in constant time.
 - **Prometheus never read the API's metrics.** `/metrics` returned the text as one JSON string; it is plain text now. The alert rules were not mounted into the Prometheus container, so none was ever loaded. `HighErrorRate` compared errors per second with a limit meant per minute.
@@ -72,6 +75,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Account lock after 5 failed logins.** It never took effect: the login route rolled its counter back. A working lock would let anyone who knows a username shut that account, so failed logins are limited per client address instead (SF-606). The columns `failed_login_attempts` and `locked_until` stay, unused; no migration is needed.
 
 ### Security
+- **A wrong password told whether an account exists or is closed,** by the message and by the time of the answer. Both are the same now; only the right password tells that an account is closed.
 - **Web dependencies updated.** Next.js 16.1.6 had known holes, among them remote code execution without a login; it is 16.5.3 now. The other packages the web ships are updated too, and CI fails when one of them has a known vulnerability.
 - **A password reset also stops a login that is in progress.** A login that overlapped with an admin's password reset kept a valid session, and the user's own password change could overwrite the new password. The account is now locked and checked again after the password check. A token refresh locks the account first too, so it cannot deadlock with a reset.
 - **Validation errors no longer repeat the input.** A `422` contained the submitted value, so a password that broke a rule came back in the response. `input` is removed from every `422`.
