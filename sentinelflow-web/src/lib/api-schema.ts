@@ -70,7 +70,7 @@ export const apiSchema = {
           "Authentication"
         ],
         "summary": "User logout",
-        "description": "Revoke refresh tokens to logout user.",
+        "description": "End a session. With a refresh token in the body only that session ends, and no access token is needed, because it may have expired. Without one, every session of the signed-in user ends. An access token stays valid until it expires.",
         "operationId": "logout_api_v1_auth_logout_post",
         "security": [
           {
@@ -91,10 +91,31 @@ export const apiSchema = {
                   "type": "null"
                 }
               ],
+              "description": "Use the body",
+              "deprecated": true,
               "title": "Refresh Token"
-            }
+            },
+            "description": "Use the body",
+            "deprecated": true
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1717,7 +1738,7 @@ export const apiSchema = {
           "Graph"
         ],
         "summary": "Get Fraud Rings",
-        "description": "Get detected fraud rings (circular transaction patterns).",
+        "description": "Get fraud rings (circular transaction patterns) of the last ``hours``.\n\nThe defaults are those of the detector. 504 when the search takes too long.",
         "operationId": "get_fraud_rings_api_v1_graph_rings_get",
         "security": [
           {
@@ -1745,8 +1766,20 @@ export const apiSchema = {
               "type": "integer",
               "maximum": 10,
               "minimum": 3,
-              "default": 6,
+              "default": 5,
               "title": "Max Depth"
+            }
+          },
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 8760,
+              "minimum": 1,
+              "default": 168,
+              "title": "Hours"
             }
           },
           {
@@ -1856,7 +1889,7 @@ export const apiSchema = {
           "Chat"
         ],
         "summary": "Chat",
-        "description": "Process a chat message and return AI response.\n\nThis is a rule-based chatbot for fraud analysis assistance.\nFor production, integrate with LLM APIs.",
+        "description": "Process a chat message and return AI response.\n\nThe answers are fixed texts, chosen by keywords.",
         "operationId": "chat_api_v1_chat__post",
         "requestBody": {
           "content": {
@@ -1903,7 +1936,7 @@ export const apiSchema = {
           "Chat"
         ],
         "summary": "Chat",
-        "description": "Process a chat message and return AI response.\n\nThis is a rule-based chatbot for fraud analysis assistance.\nFor production, integrate with LLM APIs.",
+        "description": "Process a chat message and return AI response.\n\nThe answers are fixed texts, chosen by keywords.",
         "operationId": "chat_api_v1_chat_post",
         "requestBody": {
           "content": {

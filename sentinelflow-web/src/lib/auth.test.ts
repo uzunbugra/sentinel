@@ -8,7 +8,10 @@ import {
   getRefreshToken,
   getToken,
   login,
+  logout,
+  refreshTokens,
   setSessionExpiredHandler,
+  setStoredUser,
   setTokens,
   type User,
 } from "./auth"
@@ -161,6 +164,69 @@ describe("fetchWithAuth", () => {
     expect(res.status).toBe(403)
     expect(calls).toHaveLength(1)
     expect(expired).not.toHaveBeenCalled()
+  })
+})
+
+describe("logout", () => {
+  it("ends the session on the server, also without a valid access token", async () => {
+    const bodies: unknown[] = []
+    const calls = mockFetch((_url, _auth, init) => {
+      bodies.push(JSON.parse(String(init.body)))
+      return json(200, {})
+    })
+    await logout()
+    expect(getToken()).toBeNull()
+    expect(getRefreshToken()).toBeNull()
+    expect(calls).toEqual([{ url: "/api/v1/auth/logout", auth: null }])
+    expect(bodies).toEqual([{ refresh_token: "refresh-1" }])
+    await logout()
+    expect(calls).toHaveLength(1)
+  })
+
+  it("signs this browser out when the API does not answer", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("down"))))
+    await logout()
+    expect(getToken()).toBeNull()
+  })
+
+  it("does not sign in again when a refresh answers after it", async () => {
+    let answer: (response: Response) => void = () => {}
+    const urls: string[] = []
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      urls.push(String(url).replace(API, ""))
+      if (!String(url).endsWith("/refresh")) return Promise.resolve(json(200, {}))
+      return new Promise<Response>((resolve) => { answer = resolve })
+    }))
+    const refreshing = refreshTokens()
+    await logout()
+    answer(json(200, tokens(2)))
+    expect(await refreshing).toBeNull()
+    expect(getToken()).toBeNull()
+    expect(urls.filter((url) => url.endsWith("/logout"))).toHaveLength(2)
+  })
+})
+
+describe("another account signs in while the tokens are refreshed", () => {
+  const signIn = (n: number, user_id: string) => {
+    setTokens(tokens(n))
+    setStoredUser({ user_id } as User)
+  }
+
+  it.each([200, 401])("keeps its session when the refresh answers %i", async (status) => {
+    signIn(1, "first")
+    const revoked: unknown[] = []
+    const calls = mockFetch((url, _auth, init) => {
+      if (url.endsWith("/auth/logout")) revoked.push(JSON.parse(String(init.body)))
+      if (!url.endsWith("/auth/refresh")) return json(401, {})
+      signIn(9, "second")
+      return json(status, tokens(2))
+    })
+    await expect(fetchWithAuth("/api/v1/alerts", { method: "POST" })).rejects.toMatchObject({ status: 401 })
+
+    expect([getToken(), getRefreshToken()]).toEqual(["access-9", "refresh-9"])
+    expect(expired).not.toHaveBeenCalled()
+    expect(calls.filter((c) => c.url === "/api/v1/alerts")).toHaveLength(1) // not repeated as "second"
+    expect(revoked).toEqual(status === 200 ? [{ refresh_token: "refresh-2" }] : [])
   })
 })
 

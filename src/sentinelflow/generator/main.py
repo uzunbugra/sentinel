@@ -328,7 +328,8 @@ def run_generator(
 
 
 def parse_args() -> argparse.Namespace:
-    """Parse command line arguments."""
+    """Parse command line arguments; the ``GENERATOR_*`` settings are the defaults."""
+    defaults = get_settings().generator
     parser = argparse.ArgumentParser(
         description="SentinelFlow Transaction Generator",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -338,7 +339,7 @@ def parse_args() -> argparse.Namespace:
         "--batch-size",
         "-b",
         type=int,
-        default=100,
+        default=defaults.batch_size,
         help="Number of transactions per batch",
     )
 
@@ -354,7 +355,7 @@ def parse_args() -> argparse.Namespace:
         "--fraud-ratio",
         "-f",
         type=float,
-        default=0.05,
+        default=defaults.fraud_ratio,
         help="Ratio of fraudulent transactions (0.0-1.0)",
     )
 
@@ -386,7 +387,7 @@ def parse_args() -> argparse.Namespace:
         "--seed",
         "-s",
         type=int,
-        default=None,
+        default=defaults.seed,
         help="Random seed for reproducibility",
     )
 

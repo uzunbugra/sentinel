@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from sentinelflow.auth.dependencies import require_viewer
 from sentinelflow.contracts import User
+from sentinelflow.processor.graph_engine import is_query_timeout
 
 router = APIRouter(prefix="/graph", tags=["Graph"])
 
@@ -100,11 +101,13 @@ def get_graph_engine():
 
 
 def _ask_graph(ask: Callable[[Any], T]) -> T:
-    """Run ``ask`` with the graph engine; any failure is a 503, never invented data."""
+    """Run ``ask`` with the graph engine; a failure is a 503 or 504, never invented data."""
     try:
         return ask(get_graph_engine())
     except Exception as e:
         logger.error(f"Graph database request failed: {e}")
+        if is_query_timeout(e):
+            raise HTTPException(status_code=504, detail="Graph query took too long") from e
         raise HTTPException(status_code=503, detail="Graph database not available") from e
 
 
@@ -209,15 +212,20 @@ def get_graph_data(
 @router.get("/rings", response_model=list[FraudRing])
 def get_fraud_rings(
     min_depth: int = Query(default=3, ge=2, le=10),
-    max_depth: int = Query(default=6, ge=3, le=10),
+    max_depth: int = Query(default=5, ge=3, le=10),
+    hours: int = Query(default=168, ge=1, le=8760),
     limit: int = Query(default=10, ge=1, le=50),
     _user: User = Depends(require_viewer),
 ) -> list[FraudRing]:
     """
-    Get detected fraud rings (circular transaction patterns).
+    Get fraud rings (circular transaction patterns) of the last ``hours``.
+
+    The defaults are those of the detector. 504 when the search takes too long.
     """
     rings = _ask_graph(
-        lambda engine: engine.detect_all_rings(min_hops=min_depth, max_hops=max_depth, limit=limit)
+        lambda engine: engine.detect_all_rings(
+            min_hops=min_depth, max_hops=max_depth, limit=limit, time_window_hours=hours
+        )
     )
 
     return [
