@@ -103,6 +103,14 @@ function fromLive(live: LiveAlert): Alert {
   }
 }
 
+/** The `search` of the API, for a live alert. */
+function matches(live: LiveAlert, search: string): boolean {
+  const text = search.replace(/\s/g, "")
+  return !text || [live.alert_id, live.transaction_id, live.sender_iban, live.receiver_iban].some(
+    (value) => value === text || value === text.toUpperCase()
+  )
+}
+
 export default function AlertsPage() {
   const { isConnected, alerts: wsAlerts } = useWebSocket()
   const { user } = useAuth()
@@ -122,6 +130,9 @@ export default function AlertsPage() {
   const [fraudTypeFilter, setFraudTypeFilter] = useState<string | null>(null)
   // The value of `is_dismissed`
   const [dismissedFilter, setDismissedFilter] = useState<string | null>(null)
+  const [searchText, setSearchText] = useState("")
+  // What was searched for last: a whole alert id, transaction id or IBAN
+  const [search, setSearch] = useState("")
   
   // Selected alert for detail view
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null)
@@ -149,6 +160,7 @@ export default function AlertsPage() {
     if (severityFilter) params.append("severity", severityFilter)
     if (fraudTypeFilter) params.append("fraud_type", fraudTypeFilter)
     if (dismissedFilter) params.append("is_dismissed", dismissedFilter)
+    if (search) params.append("search", search)
 
     const load = async () => {
       setLoading(true)
@@ -172,7 +184,7 @@ export default function AlertsPage() {
     return () => {
       current = false
     }
-  }, [page, pageSize, severityFilter, fraudTypeFilter, dismissedFilter, reloads])
+  }, [page, pageSize, severityFilter, fraudTypeFilter, dismissedFilter, search, reloads])
 
   // Live alerts since the last load that belong in this list
   const arrived = useMemo(() => {
@@ -183,9 +195,10 @@ export default function AlertsPage() {
         !listed.has(a.alert_id) &&
         (!severityFilter || a.severity === severityFilter) &&
         (!fraudTypeFilter || a.fraud_type === fraudTypeFilter) &&
-        (!dismissedFilter || String(a.is_dismissed ?? false) === dismissedFilter)
+        (!dismissedFilter || String(a.is_dismissed ?? false) === dismissedFilter) &&
+        matches(a, search)
     )
-  }, [wsAlerts, loaded, severityFilter, fraudTypeFilter, dismissedFilter])
+  }, [wsAlerts, loaded, severityFilter, fraudTypeFilter, dismissedFilter, search])
 
   const rows = useMemo(() => {
     const all = page === 1 ? [...arrived.map(fromLive), ...loaded.alerts] : loaded.alerts
@@ -247,6 +260,25 @@ export default function AlertsPage() {
             </div>
             
             <div className="flex max-lg:min-w-0 flex-wrap items-center gap-3 lg:flex-nowrap">
+              <form
+                role="search"
+                onSubmit={(e) => { e.preventDefault(); setSearch(searchText.trim()); setPage(1) }}
+              >
+                <input
+                  type="search"
+                  aria-label="Alarm, işlem veya IBAN ara"
+                  placeholder="Alarm, işlem veya IBAN"
+                  title="Kimliğin veya IBAN'ın tamamını yazıp Enter'a basın"
+                  maxLength={100}
+                  value={searchText}
+                  onChange={(e) => {
+                    setSearchText(e.target.value)
+                    if (!e.target.value && search) { setSearch(""); setPage(1) }
+                  }}
+                  className="w-52 lg:w-36 xl:w-64 bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
+                />
+              </form>
+
               {/* Severity filter */}
               <select
                 aria-label="Seviye filtresi"
@@ -294,7 +326,7 @@ export default function AlertsPage() {
               >
                 <RefreshCw className={cn("h-5 w-5", loading && "animate-spin")} />
               </button>
-              <CsvButton list="alerts" filters={{ severity: severityFilter, fraud_type: fraudTypeFilter, is_dismissed: dismissedFilter }} />
+              <CsvButton list="alerts" filters={{ severity: severityFilter, fraud_type: fraudTypeFilter, is_dismissed: dismissedFilter, search }} />
             </div>
           </div>
           
