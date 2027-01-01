@@ -7,7 +7,7 @@ const A = "TR330006100519786457841326"
 const B = "TR320010009999901234567890"
 const C = "TR640001200123400000000001"
 
-test("viewer opens the graph page; without Neo4j it says so instead of drawing sample data", async ({ page }) => {
+test("viewer opens the graph page; without Neo4j it says so", async ({ page }) => {
   await login(page, "viewer")
   await page.getByRole("link", { name: "Ağ grafiği" }).click()
   await expect(page).toHaveURL(/\/graph$/)
@@ -27,7 +27,7 @@ test("with graph data, a ring account opens its neighbourhood", async ({ page })
       { source: B, target: C, amount: 14500 },
       { source: C, target: A, amount: 14000 },
     ],
-    metadata: { is_mock: false },
+    metadata: {},
   }
   await page.route("**/api/v1/graph/data*", (route) => route.fulfill({ json: graph }))
   await page.route("**/api/v1/graph/rings*", (route) =>

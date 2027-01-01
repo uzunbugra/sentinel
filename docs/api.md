@@ -122,6 +122,8 @@ kayıt yazılmaz.
 | GET | `/api/v1/graph/rings` | Kara para halkaları (döngüsel akışlar) | viewer |
 | GET | `/api/v1/graph/account/{iban}` | Hesap bazlı işlem komşuluğu | viewer |
 
+Neo4j çalışmıyorsa veya sorgu başarısız olursa üç adres de `503` döner; örnek veri döndürülmez.
+
 ### Chat (asistan)
 
 | Method | Path | Açıklama | Auth |
