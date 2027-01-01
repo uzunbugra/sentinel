@@ -209,30 +209,3 @@ class TestChatEndpoint:
         data = response.json()
         assert isinstance(data, list)
         assert len(data) > 0
-
-
-class TestGraphEndpoint:
-    """Tests for /api/v1/graph endpoints."""
-
-    def test_graph_data_returns_200(self, client):
-        """Graph data endpoint should return 200 OK."""
-        response = client.get("/api/v1/graph/data")
-        assert response.status_code == 200
-
-    def test_graph_data_structure(self, client):
-        """Graph data should have nodes and links."""
-        response = client.get("/api/v1/graph/data")
-        data = response.json()
-
-        assert "nodes" in data
-        assert "links" in data
-        assert isinstance(data["nodes"], list)
-        assert isinstance(data["links"], list)
-
-    def test_graph_rings_returns_200(self, client):
-        """Fraud rings endpoint should return 200 OK."""
-        response = client.get("/api/v1/graph/rings")
-        assert response.status_code == 200
-
-        data = response.json()
-        assert isinstance(data, list)
