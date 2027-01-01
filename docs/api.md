@@ -84,6 +84,7 @@ kapatabilmesi demek olurdu.
 | Method | Path | Açıklama | Auth |
 | --- | --- | --- | --- |
 | POST | `/api/v1/transactions` | Dolandırıcılık analizi için işlem gönderimi (gerçek zamanlı skorlama) | JWT (`analyst`/`admin`) **veya** `X-API-Key` |
+| GET | `/api/v1/transactions?iban=…&limit=20` | Bir hesabın kayıtlı son işlemleri (gönderdiği ve aldığı), en yeni önce. `fraud_score`, model skorlamadıysa `null`. Saklama süresi dolan işlemler görünmez | viewer |
 
 ### Alerts (`viewer`+)
 

@@ -20,6 +20,9 @@ vi.mock("@/contexts/auth-context", () => ({
 vi.mock("@/hooks/use-websocket", () => ({
   useWebSocket: () => ({ isConnected: false, alerts: [] }),
 }))
+vi.mock("@/components/graph/account-payments", () => ({
+  AccountPayments: ({ iban }: { iban: string }) => <p>{iban} işlemleri</p>,
+}))
 // The force graph needs a canvas; the page test only checks what it is given.
 vi.mock("@/components/dashboard/network-graph", () => ({
   NetworkGraph: ({ data, title }: { data: GraphData; title?: string }) => (
@@ -157,6 +160,7 @@ describe("GraphPage", () => {
     mockApi.mockRejectedValueOnce(neo4jDown)
     await userEvent.click(screen.getByRole("button", { name: "Göster" }))
     expect(await screen.findByText(/hesap komşuluğu gösterilemiyor/)).toBeInTheDocument()
+    expect(screen.getByText(`${RING_B} işlemleri`)).toBeInTheDocument()
   })
 
   it("shows a readable error when the overview fails", async () => {
