@@ -293,7 +293,7 @@ dönülür. Caddy sertifikaları `sentinelflow-caddy-data` volume'unda kalır, y
 sudo deploy/backup/pg_restore.sh /var/backups/sentinelflow/<dosya>.dump
 ```
 
-Boş `sentinelflow_restore_test` veritabanına yükler, tablo satır sayılarını ve süreyi yazar,
+Adı `sentinelflow_restore_test_` ile başlayan boş bir veritabanına yükler, tablo satır sayılarını ve süreyi yazar,
 sonra siler. Yedeği incelemek için kalıcı bir kopya gerekiyorsa
 `pg_restore.sh <dosya> --into <yeni-ad>` kullanın: yalnız **henüz var olmayan** bir
 veritabanı oluşturur, hiçbir veritabanını silmez ve üretim veritabanını reddeder. Yerel deneme (28 KB dump): 3 sn. Canlıdaki ilk deneme sonucu:
@@ -313,7 +313,8 @@ dc up -d
 
 `--replace`, API veya detector çalışırken reddeder ve veritabanı adının yazılmasını ister.
 Yedeği önce üretim veritabanının yanına yükler, ancak hepsi yüklenince ikisini değiştirir:
-bozuk bir yedek üretim veritabanına dokunmaz. Bu sırada diskte ikisine de yer gerekir.
+bozuk bir yedek üretim veritabanına dokunmaz. Betik yalnız kendi oluşturduğu veritabanlarını
+siler. Bu sırada diskte ikisine de yer gerekir.
 
 ### 6.3 İşlem geçmişinin temizliği (#121)
 
