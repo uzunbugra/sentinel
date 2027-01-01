@@ -237,18 +237,21 @@ async function oneTabAtATime<T>(run: () => Promise<T>): Promise<T> {
 export function refreshTokens(): Promise<string | null> {
   if (!refreshInFlight) {
     const refreshToken = getRefreshToken()
-    refreshInFlight = oneTabAtATime(() => doRefresh(refreshToken)).finally(() => {
-      refreshInFlight = null
-    })
+    refreshInFlight = oneTabAtATime(() => doRefresh(refreshToken))
+      // Read from the storage: they can be the tokens of another tab.
+      .then(() => (getRefreshToken() ? getToken() : null))
+      .finally(() => {
+        refreshInFlight = null
+      })
   }
   return refreshInFlight
 }
 
-async function doRefresh(refreshToken: string | null): Promise<string | null> {
+async function doRefresh(refreshToken: string | null): Promise<AuthTokens | null> {
   if (!refreshToken) {
     return null
   }
-  if (getRefreshToken() !== refreshToken) return getToken() // another tab was first
+  if (getRefreshToken() !== refreshToken) return null // another tab was first
 
   let res: Response
   try {
@@ -264,7 +267,7 @@ async function doRefresh(refreshToken: string | null): Promise<string | null> {
   // The token was not looked at and is still valid.
   if (res.status === 429) throw await errorFromResponse(res)
   if (!res.ok) {
-    if (getRefreshToken() !== refreshToken) return getToken()
+    if (getRefreshToken() !== refreshToken) return null
     clearTokens()
     return null
   }
@@ -276,7 +279,7 @@ async function doRefresh(refreshToken: string | null): Promise<string | null> {
     return null
   }
   setTokens(tokens)
-  return tokens.access_token
+  return tokens
 }
 
 /** Ends the session on the server too; otherwise its refresh token works for days. */
