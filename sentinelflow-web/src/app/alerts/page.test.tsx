@@ -70,6 +70,13 @@ const sampleAlert = {
   case_id: null,
 }
 
+const dismissal = {
+  is_dismissed: true,
+  dismissed_by: "analyst",
+  dismissed_at: "2026-01-15T11:00:00Z",
+  dismissed_reason: "Maaş & prim",
+}
+
 const listResponse = {
   total: 1,
   page: 1,
@@ -425,18 +432,45 @@ describe("Alarmlar sayfası", () => {
     const user = userEvent.setup()
     await user.click(row)
 
-    const dismissButton = await screen.findByRole("button", {
-      name: "Reddet (False Positive)",
-    })
-    await user.click(dismissButton)
+    mockApi.mockResolvedValue({ ...sampleAlert, ...dismissal })
+    await user.type(screen.getByLabelText("Reddetme nedeni (isteğe bağlı)"), " Maaş & prim ")
+    await user.click(screen.getByRole("button", { name: "Reddet (False Positive)" }))
 
     await waitFor(() => {
       expect(mockApi).toHaveBeenLastCalledWith(
-        config.endpoints.alertDismiss("alert-1"),
+        `${config.endpoints.alertDismiss("alert-1")}?reason=Maa%C5%9F+%26+prim`,
         { method: "POST" }
       )
     })
-    expect(await screen.findByText("(Dismissed)")).toBeInTheDocument()
+    expect(await screen.findByText("(Reddedildi)")).toBeInTheDocument()
+    expect(screen.getByText(/^analyst · 15\.01\.2026/)).toBeInTheDocument()
+    expect(screen.getByText("Maaş & prim")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Reddet (False Positive)" })).toBeNull()
+  })
+
+  it("neden yazılmadan da reddedilir; başarısız olursa hata görünür ve yeniden denenir", async () => {
+    mocks.user = analyst
+    mockApi.mockResolvedValueOnce(listResponse)
+    render(<AlertsPage />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByText("Ali Yılmaz → Ayşe Demir"))
+    mockApi.mockRejectedValueOnce(new ApiError(0, "Network error"))
+    await user.click(screen.getByRole("button", { name: "Reddet (False Positive)" }))
+    expect(await screen.findByRole("alert")).toBeInTheDocument()
+
+    mockApi.mockResolvedValueOnce({ ...sampleAlert, ...dismissal, dismissed_reason: null })
+    await user.click(screen.getByRole("button", { name: "Reddet (False Positive)" }))
+    expect(await screen.findByText("(Reddedildi)")).toBeInTheDocument()
+    expect(mockApi).toHaveBeenLastCalledWith(config.endpoints.alertDismiss("alert-1"), { method: "POST" })
+  })
+
+  it("viewer reddedilmiş alarmda kimin, ne zaman, neden reddettiğini görür", async () => {
+    mocks.user = viewer
+    mockApi.mockResolvedValue({ ...listResponse, alerts: [{ ...sampleAlert, ...dismissal }] })
+    render(<AlertsPage />)
+    await userEvent.setup().click(await screen.findByText("Ali Yılmaz → Ayşe Demir"))
+    expect(screen.getByText(/^analyst · 15\.01\.2026/)).toBeInTheDocument()
+    expect(screen.getByText("Maaş & prim")).toBeInTheDocument()
   })
 })
 
@@ -537,7 +571,8 @@ describe("Canlı alarmlar", () => {
     const { user, deliver } = await openPage()
     deliver(live(1))
     await user.click(await screen.findByText("Canlı 1 → Ayşe Demir"))
+    mockApi.mockResolvedValue({ ...live(1), ...dismissal })
     await user.click(screen.getByRole("button", { name: "Reddet (False Positive)" }))
-    expect(await screen.findByText("(Dismissed)")).toBeInTheDocument()
+    expect(await screen.findByText("(Reddedildi)")).toBeInTheDocument()
   })
 })

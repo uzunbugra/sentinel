@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
+import { DismissalNote, DismissForm, type Dismissal } from "@/components/alerts/dismissal"
 import { LinkCaseDialog } from "@/components/alerts/link-case-dialog"
 import { ModelEvaluation } from "@/components/alerts/model-evaluation"
 import { keyboardFocusWithin } from "@/components/ui/keyboard-focus"
@@ -16,7 +17,6 @@ import {
   MapPin,
   TrendingUp,
   Eye,
-  XCircle,
   Link as LinkIcon
 } from "lucide-react"
 import { formatDateTime, formatTime } from "@/lib/datetime"
@@ -29,10 +29,9 @@ import {
   LoadingState,
   ErrorState,
   EmptyState,
-  describeError,
 } from "@/components/ui/request-state"
 
-interface Alert {
+interface Alert extends Dismissal {
   alert_id: string
   fraud_type: string
   severity: string
@@ -49,7 +48,6 @@ interface Alert {
   title: string
   description: string
   detected_at: string
-  is_dismissed: boolean
   case_id: string | null
   evidence?: AlertEvidence[]
 }
@@ -121,7 +119,6 @@ export default function AlertsPage() {
   
   // Selected alert for detail view
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null)
-  const [dismissError, setDismissError] = useState<unknown>(null)
   const [caseAlert, setCaseAlert] = useState<Alert | null>(null)
 
   const handleCaseLinked = (alertId: string, caseId: string) => {
@@ -200,17 +197,9 @@ export default function AlertsPage() {
     wasConnected.current = true
   }, [isConnected])
 
-  const handleDismiss = async (alertId: string) => {
-    setDismissError(null)
-    try {
-      await apiRequest(config.endpoints.alertDismiss(alertId), { method: "POST" })
-      setChanges((prev) => ({ ...prev, [alertId]: { ...prev[alertId], is_dismissed: true } }))
-      if (selectedAlert?.alert_id === alertId) {
-        setSelectedAlert({ ...selectedAlert, is_dismissed: true })
-      }
-    } catch (e) {
-      setDismissError(e)
-    }
+  const handleDismissed = (alertId: string, dismissal: Dismissal) => {
+    setChanges((prev) => ({ ...prev, [alertId]: { ...prev[alertId], ...dismissal } }))
+    setSelectedAlert((prev) => prev?.alert_id === alertId ? { ...prev, ...dismissal } : prev)
   }
   
   const totalPages = Math.ceil(total / pageSize)
@@ -317,7 +306,7 @@ export default function AlertsPage() {
                               </span>
                               {alert.is_dismissed && (
                                 <span className="text-xs text-zinc-600">
-                                  (Dismissed)
+                                  (Reddedildi)
                                 </span>
                               )}
                             </div>
@@ -477,20 +466,14 @@ export default function AlertsPage() {
                     
                     {/* Actions */}
                     <div className="flex flex-col gap-2">
-                      {dismissError !== null && (
-                        <p className="text-center text-xs text-red-400">
-                          {describeError(dismissError)}
-                        </p>
-                      )}
+                      {selectedAlert.is_dismissed && <DismissalNote dismissal={selectedAlert} />}
                       
                       {!selectedAlert.is_dismissed && canWrite(user) && (
-                        <button
-                          onClick={() => handleDismiss(selectedAlert.alert_id)}
-                          className="flex items-center justify-center gap-2 w-full py-2 bg-zinc-800 text-zinc-300 rounded-lg hover:bg-zinc-700 transition-colors"
-                        >
-                          <XCircle className="h-4 w-4" />
-                          Reddet (False Positive)
-                        </button>
+                        <DismissForm
+                          key={selectedAlert.alert_id}
+                          alertId={selectedAlert.alert_id}
+                          onDismissed={(dismissal) => handleDismissed(selectedAlert.alert_id, dismissal)}
+                        />
                       )}
                       
                       {!selectedAlert.case_id && !selectedAlert.is_dismissed && canWrite(user) && (
