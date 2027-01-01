@@ -185,7 +185,7 @@ class AlertRepository:
         total = self._session.execute(count_stmt).scalar() or 0
 
         # Apply ordering and pagination
-        stmt = stmt.order_by(desc(AlertModel.detected_at))
+        stmt = stmt.order_by(desc(AlertModel.detected_at), desc(AlertModel.alert_id))
         stmt = stmt.offset((page - 1) * page_size).limit(page_size)
 
         result = self._session.execute(stmt)
