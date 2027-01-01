@@ -204,6 +204,15 @@ class TestKYCAuth:
         assert resp.status_code == 200
         assert resp.json()["has_matches"] is False
 
+    def test_screen_without_a_name(self, auth_client):
+        client, _, analyst_token = auth_client
+        resp = client.post(
+            "/api/v1/kyc/screen",
+            json={"name": " -- "},
+            headers={"Authorization": f"Bearer {analyst_token}"},
+        )
+        assert resp.status_code == 422
+
 
 class TestCORS:
     def test_preflight_allows_configured_origin(self):

@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # =============================================================================
 # Re-export from contracts (single source of truth)
@@ -217,6 +217,14 @@ class KYCScreenRequest(BaseModel):
     additional_info: dict[str, Any] | None = Field(
         default=None, description="Optional context (dob, id number, etc.)"
     )
+
+    @field_validator("name")
+    @classmethod
+    def _has_letters(cls, name: str) -> str:
+        """Nothing can be screened in "--"; the answer must not be "clean"."""
+        if not any(ch.isalpha() for ch in name):
+            raise ValueError("The name has no letters")
+        return name
 
 
 class KYCScreenResponse(BaseModel):

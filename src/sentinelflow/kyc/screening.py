@@ -55,6 +55,26 @@ def _match_id(prefix: str, name: str) -> str:
     return f"{prefix}-{digest[:12].upper()}"
 
 
+def _name_words(name: str) -> list[str]:
+    """The words of a name without case, accents and punctuation ("O'Neil" is one word)."""
+    text = re.sub(r"['’]|(?<=\b\w)\.(?=\w\b)", "", fold_text(name))  # also "T.F." -> "TF"
+    return re.sub(r"[^\w\s]", " ", text).split()
+
+
+def _name_similarity(query: str, target: str) -> float:
+    """0-100. Whole words are compared: "Lütfi" does not contain the alias "TF"."""
+    a, b = _name_words(query), _name_words(target)
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 100.0
+    # One name is a part of the other. A full name may end early: "Ahmet Politika".
+    asked, listed = f" {' '.join(a)} ", f" {' '.join(b)} "
+    if (asked.rstrip() if len(a) > 1 else asked) in listed or listed in asked:
+        return 90.0
+    return len(set(a) & set(b)) / max(len(set(a)), len(set(b))) * 100
+
+
 def same_country(a: str, b: str) -> bool:
     """True when two country names or ISO codes name the same country."""
     return _country_key(a) == _country_key(b)
@@ -308,9 +328,6 @@ class PEPScreener:
 
         matches = []
 
-        # Normalize query
-        query_normalized = self._normalize_name(name)
-
         for pep_name, pep_info in DEMO_PEP_DATABASE.items():
             # Skip inactive if not included
             if not self._include_inactive and not pep_info.get("active", True):
@@ -321,7 +338,7 @@ class PEPScreener:
                 continue
 
             # Check for matches
-            match_score = self._calculate_match_score(query_normalized, pep_name)
+            match_score = _name_similarity(name, pep_name)
 
             if match_score >= 70:
                 match_type = (
@@ -375,39 +392,6 @@ class PEPScreener:
         logger.info(f"PEP screening: {result.summary()}")
 
         return result
-
-    def _normalize_name(self, name: str) -> str:
-        """Normalize name for comparison."""
-        # Remove special characters, case and Turkish letters
-        normalized = re.sub(r"[^\w\s]", "", fold_text(name))
-        # Remove extra whitespace
-        normalized = " ".join(normalized.split())
-        return normalized
-
-    def _calculate_match_score(self, query: str, target: str) -> float:
-        """Calculate similarity score between names."""
-        query_norm = self._normalize_name(query)
-        target_norm = self._normalize_name(target)
-
-        # Exact match
-        if query_norm == target_norm:
-            return 100.0
-
-        # Substring match
-        if query_norm in target_norm or target_norm in query_norm:
-            return 90.0
-
-        # Word overlap
-        query_words = set(query_norm.split())
-        target_words = set(target_norm.split())
-
-        if not query_words or not target_words:
-            return 0.0
-
-        overlap = len(query_words & target_words)
-        total = max(len(query_words), len(target_words))
-
-        return (overlap / total) * 100
 
 
 # =============================================================================
@@ -474,7 +458,6 @@ class SanctionsChecker:
         )
 
         matches = []
-        query_norm = self._normalize_name(name)
 
         for sanctioned_name, sanction_info in DEMO_SANCTIONS_DATABASE.items():
             # Check if list is in our scope
@@ -488,7 +471,7 @@ class SanctionsChecker:
                 names_to_check.extend(sanction_info.get("aliases", []))
 
             for check_name in names_to_check:
-                match_score = self._calculate_match_score(query_norm, check_name)
+                match_score = _name_similarity(name, check_name)
 
                 if match_score >= 70:
                     match_type = (
@@ -540,34 +523,6 @@ class SanctionsChecker:
         logger.info(f"Sanctions check: {result.summary()}")
 
         return result
-
-    def _normalize_name(self, name: str) -> str:
-        """Normalize name for comparison."""
-        normalized = re.sub(r"[^\w\s]", "", fold_text(name))
-        normalized = " ".join(normalized.split())
-        return normalized
-
-    def _calculate_match_score(self, query: str, target: str) -> float:
-        """Calculate similarity score."""
-        query_norm = self._normalize_name(query)
-        target_norm = self._normalize_name(target)
-
-        if query_norm == target_norm:
-            return 100.0
-
-        if query_norm in target_norm or target_norm in query_norm:
-            return 90.0
-
-        query_words = set(query_norm.split())
-        target_words = set(target_norm.split())
-
-        if not query_words or not target_words:
-            return 0.0
-
-        overlap = len(query_words & target_words)
-        total = max(len(query_words), len(target_words))
-
-        return (overlap / total) * 100
 
 
 # =============================================================================

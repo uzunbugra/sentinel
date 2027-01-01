@@ -10,7 +10,7 @@ import pytest
 
 from sentinelflow.api.routes.chat import detect_intent
 from sentinelflow.kyc.risk_scorer import CustomerProfile, CustomerRiskScorer
-from sentinelflow.kyc.screening import PEPScreener, SanctionsChecker
+from sentinelflow.kyc.screening import CombinedScreener, PEPScreener, SanctionsChecker
 from sentinelflow.processor.detector import FraudDetectorService
 from sentinelflow.processor.redis_geo import get_city_coordinates
 from sentinelflow.text import fold_case, fold_text
@@ -104,6 +104,29 @@ def test_pep_screening_finds_the_name(name: str) -> None:
 @pytest.mark.parametrize("name", ["YASAK KİŞİ", "yasak kisi", "BANNED PERSON"])
 def test_sanctions_screening_finds_the_name(name: str) -> None:
     assert any(m.match_score == 100 for m in SanctionsChecker().check(name).matches)
+
+
+@pytest.mark.parametrize("name", ["Lütfi Yılmaz", "Mehmet Valioğlu", "Ali Veli", "Kişi", "!!!"])
+def test_screening_compares_whole_words(name: str) -> None:
+    """ "Lütfi" holds the letters of the alias "TF", and "Valioğlu" those of "Vali"."""
+    people = [m.matched_name for m in CombinedScreener().screen_full(name).matches]
+    assert people == (["Yasak Kişi"] if name == "Kişi" else [])
+
+
+@pytest.mark.parametrize(
+    ("name", "person"),
+    [
+        ("Ahmet Politika", "Ahmet Politikacı"),
+        ("Sayın Ahmet Politikacı", "Ahmet Politikacı"),
+        ("Ahmet-Politikacı", "Ahmet Politikacı"),
+        ("Ali", "Ali Akraba"),
+        ("T.F.", "Terror Financer"),
+        ("TF Ltd", "Terror Financer"),
+    ],
+)
+def test_screening_still_finds_a_part_of_a_name(name: str, person: str) -> None:
+    (match,) = CombinedScreener().screen_full(name).matches
+    assert match.matched_name == person
 
 
 def test_match_id_is_the_same_in_every_process() -> None:
