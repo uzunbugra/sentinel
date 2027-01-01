@@ -79,7 +79,7 @@ describe("Vaka detayı", () => {
     expect(within(alerts).queryByText("Alarm ALT-1")).toBeNull()
     const timeline = screen.getByRole("region", { name: "İşlem geçmişi" })
     expect(timeline).toHaveTextContent("analyst1")
-    expect(timeline).toHaveTextContent("new → investigating")
+    expect(timeline).toHaveTextContent("Yeni → İnceleniyor")
     expect(timeline).toHaveTextContent("13.10.2026 00:30")
     expect(screen.getByRole("link", { name: "Vaka listesine dön" })).toHaveAttribute("href", "/cases")
     expect(mockApi).toHaveBeenCalledWith("/api/v1/cases/CASE-001")
