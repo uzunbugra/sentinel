@@ -17,6 +17,7 @@ The scoring model follows FATF risk-based approach guidelines.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -112,6 +113,22 @@ HIGH_RISK_BUSINESS_TYPES = {
     "Non-Profit": 4,
     "Defense / Arms": 9,
 }
+
+
+def _same_occupation(given: str, listed: str) -> bool:
+    """Whether two occupations share their words, in any order and with other endings.
+
+    "Emlakçı" is "Emlak" and "Muhasebe" is "Muhasebeci", but "Ka" is not "Kamu".
+    """
+    a, b = (re.findall(r"\w+", fold_text(text)) for text in (given, listed))
+
+    def part(words: list[str], others: list[str]) -> bool:
+        return bool(words) and all(
+            any(word == o or (len(word) > 3 and o.startswith(word)) for o in others)
+            for word in words
+        )
+
+    return part(a, b) or part(b, a)
 
 
 # =============================================================================
@@ -501,9 +518,8 @@ class CustomerRiskScorer:
             )
 
         # Check partial matches
-        folded = fold_text(occupation)
         for occ, risk in HIGH_RISK_OCCUPATIONS.items():
-            if fold_text(occ) in folded or folded in fold_text(occ):
+            if _same_occupation(occupation, occ):
                 return risk * 0.8, f"Potansiyel yüksek riskli meslek: {occupation}"
 
         return 2.0, "Standart risk mesleği"

@@ -150,3 +150,26 @@ def test_an_unknown_occupation_is_not_a_politician(occupation: str) -> None:
     profile = CustomerProfile(occupation=occupation)
     risk = CustomerRiskScorer()._assess_occupation_risk(profile)
     assert risk == (5.0, "Meslek bilgisi yok")
+
+
+@pytest.mark.parametrize("occupation", ["a", "Ka", "tüc", "-", "Öğretmen", "Alaska"])
+def test_letters_inside_a_word_are_no_occupation(occupation: str) -> None:
+    risk, _ = CustomerRiskScorer()._assess_occupation_risk(CustomerProfile(occupation=occupation))
+    assert risk == 2.0
+
+
+@pytest.mark.parametrize(
+    ("occupation", "listed"),
+    [
+        ("Emlakçı", 5),
+        ("İnşaat Mühendisi", 5),
+        ("Muhasebe", 4),
+        ("Üst Düzey Kamu Görevlisi", 7),
+        ("KAMU GÖREVLİSİ", 7),
+        ("Silah-Tüccarı", 9),
+        ("Casino", 8),
+    ],
+)
+def test_a_similar_occupation_is_still_found(occupation: str, listed: int) -> None:
+    risk, _ = CustomerRiskScorer()._assess_occupation_risk(CustomerProfile(occupation=occupation))
+    assert risk == listed * 0.8
