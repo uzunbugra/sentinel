@@ -22,11 +22,6 @@ CONSTRAINT_STATEMENTS = [
     CREATE CONSTRAINT user_iban_unique IF NOT EXISTS
     FOR (u:User) REQUIRE u.iban IS UNIQUE
     """,
-    # Node key for User
-    """
-    CREATE CONSTRAINT user_iban_not_null IF NOT EXISTS
-    FOR (u:User) REQUIRE u.iban IS NOT NULL
-    """,
 ]
 
 INDEX_STATEMENTS = [
@@ -40,6 +35,11 @@ INDEX_STATEMENTS = [
     CREATE INDEX user_city_index IF NOT EXISTS
     FOR (u:User) ON (u.city)
     """,
+    # The graph page asks for the last 24 hours; without this every payment is read
+    """
+    CREATE INDEX sent_timestamp_index IF NOT EXISTS
+    FOR ()-[r:SENT]-() ON (r.timestamp)
+    """,
 ]
 
 # -----------------------------------------------------------------------------
@@ -50,8 +50,8 @@ ADD_TRANSACTION_QUERY = """
 // MERGE sender node
 MERGE (sender:User {iban: $sender_iban})
 ON CREATE SET
-    sender.name = $sender_name,
-    sender.city = $sender_city,
+    sender.name = COALESCE($sender_name, 'Unknown'),
+    sender.city = COALESCE($sender_city, 'Unknown'),
     sender.created_at = datetime()
 ON MATCH SET
     sender.name = COALESCE($sender_name, sender.name),
@@ -60,8 +60,8 @@ ON MATCH SET
 // MERGE receiver node
 MERGE (receiver:User {iban: $receiver_iban})
 ON CREATE SET
-    receiver.name = $receiver_name,
-    receiver.city = $receiver_city,
+    receiver.name = COALESCE($receiver_name, 'Unknown'),
+    receiver.city = COALESCE($receiver_city, 'Unknown'),
     receiver.created_at = datetime()
 ON MATCH SET
     receiver.name = COALESCE($receiver_name, receiver.name),
@@ -84,10 +84,14 @@ ADD_TRANSACTIONS_BATCH_QUERY = """
 UNWIND $transactions AS tx
 
 MERGE (sender:User {iban: tx.sender_iban})
-ON CREATE SET sender.name = tx.sender_name, sender.city = tx.sender_city
+ON CREATE SET
+    sender.name = COALESCE(tx.sender_name, 'Unknown'),
+    sender.city = COALESCE(tx.sender_city, 'Unknown')
 
 MERGE (receiver:User {iban: tx.receiver_iban})
-ON CREATE SET receiver.name = tx.receiver_name, receiver.city = tx.receiver_city
+ON CREATE SET
+    receiver.name = COALESCE(tx.receiver_name, 'Unknown'),
+    receiver.city = COALESCE(tx.receiver_city, 'Unknown')
 
 MERGE (sender)-[r:SENT {transaction_id: tx.transaction_id}]->(receiver)
 ON CREATE SET

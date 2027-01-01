@@ -92,10 +92,10 @@ export function Hero() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.34 }}
-            className="mt-5 max-w-xl text-[15px] sm:text-base text-muted leading-relaxed"
+            className="mt-5 max-w-xl text-[15px] sm:text-[16px] text-muted leading-relaxed"
           >
             Kafka üzerinden akan işlemleri; Neo4j graf veritabanıyla dairesel
-            aklama zincirleri, Redis geo-spatial ile imkansız seyahat, kelime
+            aklama zincirleri, Redis geo-spatial ile imkânsız seyahat, kelime
             listesiyle şüpheli açıklamalar ve SAML-D üzerinde eğitilmiş LightGBM modeliyle
             dolandırıcılık skoru için tarar. Her ML alarmı en etkili beş
             özelliğiyle gelir.
@@ -110,7 +110,7 @@ export function Hero() {
           >
             <a
               href="#kurulum"
-              className="group inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-signal text-base font-medium text-[#04141a] hover:bg-signal-soft transition-colors"
+              className="group inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-signal text-[16px] font-medium text-[#04141a] hover:bg-signal-soft transition-colors"
             >
               Hızlı başla
               <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
