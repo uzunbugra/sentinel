@@ -17,7 +17,9 @@ export interface Case {
   fraud_types: string[]
   alert_ids: string[]
   alert_count: number
+  /** Adds up different currencies; show `amounts_by_currency` instead. */
   total_amount: number
+  amounts_by_currency: Record<string, number>
   max_severity: string
   avg_confidence: number
   involved_accounts: string[]
@@ -51,6 +53,14 @@ export interface CaseErrorDetail {
   message: string
   alert_id?: string
   case_id?: string
+}
+
+/** "150.000 TRY + 2.000 EUR": currencies are never added together. */
+export function formatCaseAmounts(item: Pick<Case, "amounts_by_currency">): string {
+  const parts = Object.entries(item.amounts_by_currency).map(
+    ([currency, amount]) => `${amount.toLocaleString("tr-TR")} ${currency}`,
+  )
+  return parts.join(" + ") || "—"
 }
 
 export function createCaseFromAlert(request: CaseCreateRequest): Promise<Case> {

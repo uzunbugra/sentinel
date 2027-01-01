@@ -67,16 +67,15 @@ ON MATCH SET
     receiver.name = COALESCE($receiver_name, receiver.name),
     receiver.city = COALESCE($receiver_city, receiver.city)
 
-// Create the SENT relationship
-CREATE (sender)-[r:SENT {
-    transaction_id: $transaction_id,
-    amount: $amount,
-    timestamp: datetime($timestamp),
-    description: $description,
-    fraud_type: $fraud_type,
-    ring_id: $ring_id,
-    created_at: datetime()
-}]->(receiver)
+// Kafka can deliver a transaction twice: MERGE stores it once
+MERGE (sender)-[r:SENT {transaction_id: $transaction_id}]->(receiver)
+ON CREATE SET
+    r.amount = $amount,
+    r.timestamp = datetime($timestamp),
+    r.description = $description,
+    r.fraud_type = $fraud_type,
+    r.ring_id = $ring_id,
+    r.created_at = datetime()
 
 RETURN elementId(r) as relationship_id
 """
@@ -90,14 +89,13 @@ ON CREATE SET sender.name = tx.sender_name, sender.city = tx.sender_city
 MERGE (receiver:User {iban: tx.receiver_iban})
 ON CREATE SET receiver.name = tx.receiver_name, receiver.city = tx.receiver_city
 
-CREATE (sender)-[:SENT {
-    transaction_id: tx.transaction_id,
-    amount: tx.amount,
-    timestamp: datetime(tx.timestamp),
-    description: tx.description,
-    fraud_type: tx.fraud_type,
-    ring_id: tx.ring_id
-}]->(receiver)
+MERGE (sender)-[r:SENT {transaction_id: tx.transaction_id}]->(receiver)
+ON CREATE SET
+    r.amount = tx.amount,
+    r.timestamp = datetime(tx.timestamp),
+    r.description = tx.description,
+    r.fraud_type = tx.fraud_type,
+    r.ring_id = tx.ring_id
 
 RETURN count(*) AS created
 """
@@ -107,84 +105,52 @@ RETURN count(*) AS created
 # -----------------------------------------------------------------------------
 
 
+def _distinct(nodes: str) -> str:
+    """No account twice: A → B → A → B → A is two people paying each other, not a ring."""
+    return f"ALL(n IN {nodes} WHERE SINGLE(m IN {nodes} WHERE m = n))"
+
+
 def fraud_rings_query(min_hops: int, max_hops: int) -> str:
-    """Circular-path query from a starting IBAN (the critical detection query)."""
+    """Rings that start at an account, with ``$transaction_id`` only those that start with it."""
     return f"""
-    // Find the starting user
-    MATCH (start:User {{iban: $start_iban}})
+    MATCH (start:User {{iban: $start_iban}})-[first:SENT]->(second:User)
+    WHERE ($transaction_id IS NULL OR first.transaction_id = $transaction_id)
+      AND first.timestamp > datetime() - duration({{hours: $time_window_hours}})
 
-    // Look for circular paths of length min_hops to max_hops
-    MATCH path = (start)-[rels:SENT*{min_hops}..{max_hops}]->(start)
-
-    // Filter by time window
-    WHERE ALL(r IN rels WHERE
+    // The way back to the start
+    MATCH rest = (second)-[others:SENT*{min_hops - 1}..{max_hops - 1}]->(start)
+    WHERE ALL(r IN others WHERE
         r.timestamp > datetime() - duration({{hours: $time_window_hours}})
     )
+      AND {_distinct("nodes(rest)")}
 
-    // Extract path details
-    WITH path, rels,
-         [node IN nodes(path) | node.iban] AS ibans,
-         [node IN nodes(path) | node.name] AS names,
-         REDUCE(total = 0.0, r IN rels | total + r.amount) AS total_amount,
-         length(path) AS ring_size
-
-    // Return unique rings (avoid duplicates from different starting points)
-    RETURN DISTINCT
-        ibans,
-        names,
-        total_amount,
-        ring_size,
-        [r IN rels | r.transaction_id] AS transaction_ids,
-        [r IN rels | r.timestamp] AS timestamps
-
+    // Repeated payments between the same accounts are one ring
+    WITH [start.iban] + [n IN nodes(rest) | n.iban] AS ibans,
+         REDUCE(total = first.amount, r IN others | total + r.amount) AS amount
+    RETURN ibans, max(amount) AS total_amount, size(ibans) - 1 AS ring_size
     ORDER BY total_amount DESC
     LIMIT 100
     """
 
 
 def all_rings_query(min_hops: int, max_hops: int) -> str:
-    """Full-graph ring scan (uses apoc.coll.sort for de-duplication)."""
+    """Full-graph ring scan of the last ``$time_window_hours``."""
     return f"""
-    // Find all circular paths in the graph
     MATCH path = (a:User)-[rels:SENT*{min_hops}..{max_hops}]->(a)
+    WHERE ALL(r IN rels WHERE
+        r.timestamp > datetime() - duration({{hours: $time_window_hours}})
+    )
     // A cycle is found once per member it starts from; keep only the copy
     // that starts at the smallest IBAN, so each ring is listed once.
-    WHERE ALL(n IN nodes(path) WHERE a.iban <= n.iban)
+      AND ALL(n IN nodes(path) WHERE a.iban <= n.iban)
+      AND {_distinct("nodes(path)[1..]")}
 
-    // Calculate totals
-    WITH path, rels, a,
-         [node IN nodes(path) | node.iban] AS ibans,
-         REDUCE(total = 0.0, r IN rels | total + r.amount) AS total_amount,
-         length(path) AS ring_size
-
-    // Filter by minimum amount
+    // Repeated payments between the same accounts are one ring
+    WITH [n IN nodes(path) | n.iban] AS ibans,
+         REDUCE(total = 0.0, r IN rels | total + r.amount) AS amount
+    WITH ibans, max(amount) AS total_amount
     WHERE total_amount >= $min_amount
-
-    // Get unique rings (use sorted IBANs as identifier)
-    WITH ibans, total_amount, ring_size,
-         apoc.coll.sort(ibans) AS sorted_ibans
-
-    RETURN DISTINCT
-        sorted_ibans AS ibans,
-        total_amount,
-        ring_size
-
-    ORDER BY total_amount DESC
-    LIMIT $limit
-    """
-
-
-def rings_without_apoc_query(min_hops: int, max_hops: int) -> str:
-    """Fallback full-graph ring scan for clusters without APOC installed."""
-    return f"""
-    MATCH path = (a:User)-[rels:SENT*{min_hops}..{max_hops}]->(a)
-    WHERE ALL(n IN nodes(path) WHERE a.iban <= n.iban)
-    WITH path, rels, a,
-         [node IN nodes(path) | node.iban] AS ibans,
-         REDUCE(total = 0.0, r IN rels | total + r.amount) AS total_amount,
-         length(path) AS ring_size
-    WHERE total_amount >= $min_amount
-    RETURN DISTINCT ibans, total_amount, ring_size
+    RETURN ibans, total_amount, size(ibans) - 1 AS ring_size
     ORDER BY total_amount DESC
     LIMIT $limit
     """

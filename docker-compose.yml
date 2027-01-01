@@ -248,6 +248,7 @@ services:
     ports:
       - "8000:8000"
     environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_USER: ${POSTGRES_USER:-sentinelflow}
@@ -324,6 +325,7 @@ services:
       neo4j:
         condition: service_healthy
     environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_USER: ${POSTGRES_USER:-sentinelflow}
@@ -335,6 +337,9 @@ services:
       NEO4J_PASSWORD: ${NEO4J_PASSWORD:?Set NEO4J_PASSWORD in .env (see .env.example)}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      CIRCULAR_TRANSACTION_MIN_DEPTH: ${CIRCULAR_TRANSACTION_MIN_DEPTH:-3}
+      CIRCULAR_TRANSACTION_MAX_DEPTH: ${CIRCULAR_TRANSACTION_MAX_DEPTH:-5}
+      IMPOSSIBLE_TRAVEL_MAX_SPEED_KMH: ${IMPOSSIBLE_TRAVEL_MAX_SPEED_KMH:-900}
       # Same model artifact as the API.
       SENTINELFLOW_MODEL_DIR: ${SENTINELFLOW_MODEL_DIR:-models/fraud/current}
     volumes:

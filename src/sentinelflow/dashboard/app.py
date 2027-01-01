@@ -7,30 +7,32 @@ Streamlit-based Command Center for fraud monitoring.
 This dashboard provides a Cybersecurity SOC (Security Operations Center) view
 of the fraud detection system, featuring:
 
-1. Real-time metrics (transactions, fraud counts)
+1. Alert counts per detection engine since the page was opened
 2. Live alert feed with severity indicators
 3. Network graph visualization for fraud rings
-4. Geographic impossible travel visualization
+
+It shows the alerts that arrive on the Kafka topic while the page is open.
+Sample alerts appear only on request and are marked DEMO.
 
 Usage:
     streamlit run src/sentinelflow/dashboard/app.py
 
-    # Or with custom config
-    streamlit run src/sentinelflow/dashboard/app.py -- --kafka-servers localhost:9092
+Kafka is read from ``KAFKA_BOOTSTRAP_SERVERS`` and ``KAFKA_TOPIC_ALERTS``.
 """
 
+import html
 import json
 import os
 import sys
-import time
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from uuid import uuid4
 
 import matplotlib.pyplot as plt
 import networkx as nx
 import streamlit as st
-from confluent_kafka import Consumer, KafkaError
+from confluent_kafka import Consumer, KafkaException
 
 # Add project root to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))))
@@ -67,7 +69,7 @@ def inject_custom_css():
     /* Main title styling */
     .main-title {
         text-align: center;
-        color: #00ff88;
+        color: #00ff88 !important;
         font-size: 3rem;
         font-weight: 700;
         text-shadow: 0 0 20px rgba(0, 255, 136, 0.5);
@@ -153,7 +155,7 @@ def inject_custom_css():
 
     /* Section headers */
     .section-header {
-        color: #00ff88;
+        color: #00ff88 !important;
         border-bottom: 2px solid #00ff88;
         padding-bottom: 0.5rem;
         margin-bottom: 1rem;
@@ -204,78 +206,72 @@ def inject_custom_css():
 class DashboardState:
     """Holds the dashboard state across Streamlit reruns."""
 
-    total_transactions: int = 0
+    model_alerts: int = 0
     fraud_rings: int = 0
     impossible_travel: int = 0
     blacklist_hits: int = 0
     alerts: deque = field(default_factory=lambda: deque(maxlen=50))
     latest_ring: dict | None = None
-    is_connected: bool = False
-    last_update: datetime = field(default_factory=datetime.utcnow)
+    last_alert_at: datetime | None = None
 
 
 # Initialize session state
 if "dashboard" not in st.session_state:
     st.session_state.dashboard = DashboardState()
 
-if "consumer_started" not in st.session_state:
-    st.session_state.consumer_started = False
-
-if "demo_initialized" not in st.session_state:
-    st.session_state.demo_initialized = False
+if "consumer" not in st.session_state:
+    st.session_state.consumer = None
 
 
 # =============================================================================
-# Kafka Consumer (Background Thread)
+# Kafka Consumer
 # =============================================================================
 
 
-def create_kafka_consumer(servers: str, topic: str, group_id: str) -> Consumer | None:
-    """Create a Kafka consumer for fraud alerts."""
-    try:
-        config = {
-            "bootstrap.servers": servers,
-            "group.id": group_id,
-            "auto.offset.reset": "latest",
-            "enable.auto.commit": True,
-            "session.timeout.ms": 10000,
-        }
+def get_consumer(servers: str, topic: str) -> Consumer:
+    """The consumer of this browser session, kept between Streamlit reruns.
 
-        consumer = Consumer(config)
+    Joining a consumer group takes seconds, so a new consumer on every rerun
+    never receives anything. Each session has its own group and sees all alerts.
+    """
+    if st.session_state.consumer is None:
+        consumer = Consumer(
+            {
+                "bootstrap.servers": servers,
+                "group.id": f"sentinelflow-dashboard-{uuid4().hex}",
+                "auto.offset.reset": "latest",
+                "enable.auto.commit": False,
+            }
+        )
         consumer.subscribe([topic])
-        return consumer
-    except Exception as e:
-        st.error(f"Failed to connect to Kafka: {e}")
-        return None
+        st.session_state.consumer = consumer
+    return st.session_state.consumer
 
 
-def poll_alerts(consumer: Consumer, timeout: float = 0.1) -> list[dict]:
-    """Poll for new alerts from Kafka (non-blocking)."""
-    alerts = []
-
-    try:
-        msg = consumer.poll(timeout=timeout)
-
-        if msg is None:
-            return alerts
-
+def poll_alerts(consumer: Consumer, timeout: float = 2.0, limit: int = 50) -> list[dict]:
+    """Wait up to ``timeout`` seconds for alerts and return those that arrived."""
+    alerts: list[dict] = []
+    for msg in consumer.consume(num_messages=limit, timeout=timeout):
         if msg.error():
-            if msg.error().code() != KafkaError._PARTITION_EOF:
-                st.session_state.dashboard.is_connected = False
-            return alerts
-
-        # Parse alert
+            continue
         try:
-            alert = json.loads(msg.value().decode("utf-8"))
+            alert = json.loads(msg.value())
+        except ValueError:
+            continue
+        if isinstance(alert, dict):
             alerts.append(alert)
-            st.session_state.dashboard.is_connected = True
-        except json.JSONDecodeError:
-            pass
-
-    except Exception:
-        st.session_state.dashboard.is_connected = False
-
     return alerts
+
+
+def is_connected(consumer: Consumer) -> bool:
+    """Whether this session receives the topic: it has partitions and Kafka answers."""
+    try:
+        if not consumer.assignment():
+            return False
+        consumer.list_topics(timeout=1.0)
+        return True
+    except KafkaException:
+        return False
 
 
 def process_alerts(alerts: list[dict]) -> None:
@@ -289,7 +285,7 @@ def process_alerts(alerts: list[dict]) -> None:
         if fraud_type == "circular_ring":
             dashboard.fraud_rings += 1
             # Store the ring for visualization
-            evidence = alert.get("evidence", {})
+            evidence = alert.get("evidence") or {}
             if "ring_path" in evidence:
                 dashboard.latest_ring = {
                     "path": evidence["ring_path"],
@@ -300,10 +296,12 @@ def process_alerts(alerts: list[dict]) -> None:
             dashboard.impossible_travel += 1
         elif fraud_type == "blacklist_keyword":
             dashboard.blacklist_hits += 1
+        elif fraud_type == "ml_model":
+            dashboard.model_alerts += 1
 
         # Add to alert feed
         dashboard.alerts.appendleft(alert)
-        dashboard.last_update = datetime.now(timezone.utc)
+        dashboard.last_alert_at = datetime.now(timezone.utc)
 
 
 # =============================================================================
@@ -329,17 +327,14 @@ def render_metrics():
     """Render the top metrics row."""
     dashboard = st.session_state.dashboard
 
-    # Simulate transaction count increasing
-    dashboard.total_transactions += len(dashboard.alerts) * 20
-
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
         st.markdown(
             f"""
         <div class="metric-card">
-            <div class="metric-value metric-green">{dashboard.total_transactions:,}</div>
-            <div class="metric-label">Transactions Scanned</div>
+            <div class="metric-value metric-green">{dashboard.model_alerts}</div>
+            <div class="metric-label">🤖 Fraud Model Alerts</div>
         </div>
         """,
             unsafe_allow_html=True,
@@ -379,6 +374,15 @@ def render_metrics():
         )
 
 
+def shorten(text: str, length: int = 100) -> str:
+    return text if len(text) <= length else f"{text[:length]}..."
+
+
+def short_iban(iban: str) -> str:
+    """Start and end: accounts of one bank have the same start."""
+    return iban if len(iban) <= 12 else f"{iban[:4]}…{iban[-4:]}"
+
+
 def render_alert_feed():
     """Render the live alert feed."""
     dashboard = st.session_state.dashboard
@@ -391,18 +395,21 @@ def render_alert_feed():
 
     # Show latest 10 alerts
     for alert in list(dashboard.alerts)[:10]:
-        fraud_type = alert.get("fraud_type", "unknown").upper().replace("_", " ")
-        severity = alert.get("severity", "high")
-        description = alert.get("description", "No description")
-        timestamp = alert.get("detected_at", "")
-        amount = alert.get("amount", 0)
+        # The text comes from transactions: escape it before it goes into the HTML.
+        fraud_type = html.escape(str(alert.get("fraud_type", "unknown")).upper().replace("_", " "))
+        severity = html.escape(str(alert.get("severity", "high")))
+        description = html.escape(shorten(str(alert.get("description") or "No description")))
+        timestamp = str(alert.get("detected_at") or "")
+        amount = float(alert.get("amount") or 0)
+        currency = html.escape(str(alert.get("currency") or "TRY"))
+        demo = "DEMO " if alert.get("demo") else ""
 
         # Format timestamp
         try:
             dt = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
             time_str = dt.strftime("%H:%M:%S")
-        except:
-            time_str = timestamp[:8] if timestamp else "N/A"
+        except ValueError:
+            time_str = "N/A"
 
         # Severity colors
         severity_class = f"alert-{severity}"
@@ -414,11 +421,11 @@ def render_alert_feed():
             f"""
         <div class="alert-item {severity_class}">
             <span class="alert-time">[{time_str}]</span>
-            <span class="alert-type">{severity_emoji} {fraud_type}</span>
+            <span class="alert-type">{severity_emoji} {demo}{fraud_type}</span>
             <span style="float: right; color: #ff4444; font-weight: bold;">
-                {amount:,.2f} TRY
+                {amount:,.2f} {currency}
             </span>
-            <div class="alert-desc">{description[:100]}...</div>
+            <div class="alert-desc">{description}</div>
         </div>
         """,
             unsafe_allow_html=True,
@@ -450,14 +457,14 @@ def render_fraud_ring_graph():
     # Add nodes (IBANs shortened for display)
     node_labels = {}
     for i, iban in enumerate(path[:-1]):  # Exclude duplicate last node
-        short_iban = f"{iban[:8]}..."
-        G.add_node(short_iban)
-        node_labels[short_iban] = f"User {i+1}\n{short_iban}"
+        name = short_iban(iban)
+        G.add_node(name)
+        node_labels[name] = f"User {i+1}\n{name}"
 
     # Add edges (with amounts if available)
     for i in range(len(path) - 1):
-        source = f"{path[i][:8]}..."
-        target = f"{path[i+1][:8]}..."
+        source = short_iban(path[i])
+        target = short_iban(path[i + 1])
         G.add_edge(source, target, weight=i + 1)
 
     # Create figure with dark theme
@@ -473,6 +480,7 @@ def render_fraud_ring_graph():
         pos,
         ax=ax,
         edge_color="#ff4444",
+        node_size=2000,  # so that the arrows end at the circles
         arrows=True,
         arrowsize=25,
         arrowstyle="-|>",
@@ -505,7 +513,7 @@ def render_fraud_ring_graph():
     # Title
     total_amount = ring_data.get("total_amount", 0)
     ax.set_title(
-        f"🚨 FRAUD RING DETECTED | Total: {total_amount:,.2f} TRY",
+        f"🚨 FRAUD RING DETECTED | Total: {total_amount:,.2f}",
         color="#ff4444",
         fontsize=14,
         fontweight="bold",
@@ -523,56 +531,27 @@ def render_fraud_ring_graph():
     st.markdown(
         f"""
     <div style="text-align: center; color: #888; font-size: 0.9rem;">
-        Ring ID: {alert.get('alert_id', 'N/A')} |
+        {"DEMO | " if alert.get("demo") else ""}Alert ID: {html.escape(str(alert.get('alert_id', 'N/A')))} |
         Confidence: {alert.get('confidence', 0) * 100:.0f}% |
-        Detected: {alert.get('detected_at', 'N/A')[:19]}
+        Detected: {html.escape(str(alert.get('detected_at', 'N/A'))[:19])}
     </div>
     """,
         unsafe_allow_html=True,
     )
 
 
-def render_system_status():
-    """Render system status indicators."""
-    dashboard = st.session_state.dashboard
-
-    col1, col2, col3 = st.columns(3)
-
-    status_color = "#00ff88" if dashboard.is_connected else "#ff4444"
-    status_text = "ONLINE" if dashboard.is_connected else "CONNECTING..."
-
-    with col1:
-        st.markdown(
-            f"""
-        <div style="text-align: center; padding: 10px;">
-            <span style="color: {status_color}; font-size: 1.2rem;">●</span>
-            <span style="color: #888; margin-left: 8px;">Kafka: {status_text}</span>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
-
-    with col2:
-        st.markdown(
-            """
-        <div style="text-align: center; padding: 10px;">
-            <span style="color: #00ff88; font-size: 1.2rem;">●</span>
-            <span style="color: #888; margin-left: 8px;">Neo4j: ONLINE</span>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
-
-    with col3:
-        st.markdown(
-            """
-        <div style="text-align: center; padding: 10px;">
-            <span style="color: #00ff88; font-size: 1.2rem;">●</span>
-            <span style="color: #888; margin-left: 8px;">Redis: ONLINE</span>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
+def render_kafka_status(connected: bool) -> None:
+    """Render the Kafka connection; the panel talks to no other service."""
+    color, text = ("#00ff88", "ONLINE") if connected else ("#ff4444", "CONNECTING...")
+    st.markdown(
+        f"""
+    <div style="text-align: center; padding: 10px;">
+        <span style="color: {color}; font-size: 1.2rem;">●</span>
+        <span style="color: #888; margin-left: 8px;">Kafka: {text}</span>
+    </div>
+    """,
+        unsafe_allow_html=True,
+    )
 
 
 # =============================================================================
@@ -581,9 +560,8 @@ def render_system_status():
 
 
 def add_demo_alert():
-    """Add a demo alert for testing."""
+    """Add a made-up alert, marked DEMO, to show the page without Kafka."""
     import random
-    from uuid import uuid4
 
     fraud_types = [
         ("circular_ring", "Circular transaction ring detected: TR001 → TR002 → TR003 → TR001"),
@@ -595,8 +573,10 @@ def add_demo_alert():
     ]
 
     fraud_type, description = random.choice(fraud_types)
+    ring = [f"TR{uuid4().hex[:24].upper()}" for _ in range(3)]
 
     alert = {
+        "demo": True,
         "alert_id": f"ALERT-{uuid4().hex[:12].upper()}",
         "fraud_type": fraud_type,
         "severity": random.choice(["critical", "high", "medium"]),
@@ -611,12 +591,7 @@ def add_demo_alert():
         "detected_at": datetime.now(timezone.utc).isoformat(),
         "evidence": (
             {
-                "ring_path": [
-                    f"TR{uuid4().hex[:24].upper()}",
-                    f"TR{uuid4().hex[:24].upper()}",
-                    f"TR{uuid4().hex[:24].upper()}",
-                    f"TR{uuid4().hex[:24].upper()}",  # Back to first
-                ],
+                "ring_path": [*ring, ring[0]],
                 "total_amount": random.uniform(10000, 100000),
             }
             if fraud_type == "circular_ring"
@@ -641,12 +616,6 @@ def main():
     kafka_servers = settings.kafka.bootstrap_servers
     kafka_topic = settings.kafka.topic_alerts
 
-    # Auto-initialize with demo data on first load
-    if not st.session_state.demo_initialized:
-        for _ in range(5):
-            add_demo_alert()
-        st.session_state.demo_initialized = True
-
     # Header
     render_header()
 
@@ -668,8 +637,9 @@ def main():
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    # System status
-    render_system_status()
+    # Connection
+    consumer = get_consumer(kafka_servers, kafka_topic)
+    render_kafka_status(is_connected(consumer))
 
     # Sidebar controls
     with st.sidebar:
@@ -696,29 +666,11 @@ def main():
         st.markdown("### 📈 Stats")
         dashboard = st.session_state.dashboard
         st.metric("Total Alerts", len(dashboard.alerts))
-        st.metric("Last Update", dashboard.last_update.strftime("%H:%M:%S"))
+        last = dashboard.last_alert_at
+        st.metric("Last Alert (UTC)", last.strftime("%H:%M:%S") if last else "-")
 
-    # Auto-refresh and Kafka polling
-    # Create Kafka consumer placeholder
-    st.empty()
-
-    try:
-        consumer = create_kafka_consumer(kafka_servers, kafka_topic, "sentinelflow-dashboard")
-        if consumer:
-            st.session_state.dashboard.is_connected = True
-
-            # Poll for new alerts
-            alerts = poll_alerts(consumer, timeout=0.5)
-            if alerts:
-                process_alerts(alerts)
-                st.rerun()
-
-            consumer.close()
-    except Exception:
-        st.session_state.dashboard.is_connected = False
-
-    # Auto-refresh every 2 seconds
-    time.sleep(2)
+    # Wait for alerts, then draw the page again.
+    process_alerts(poll_alerts(consumer))
     st.rerun()
 
 

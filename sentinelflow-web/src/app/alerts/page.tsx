@@ -1,11 +1,12 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { LinkCaseDialog } from "@/components/alerts/link-case-dialog"
 import { ModelEvaluation } from "@/components/alerts/model-evaluation"
 import { keyboardFocusWithin } from "@/components/ui/keyboard-focus"
 import { Header } from "@/components/layout/header"
+import { CsvButton } from "@/components/ui/csv-button"
 import { useWebSocket } from "@/hooks/use-websocket"
 import { 
   ShieldAlert, 
@@ -69,14 +70,48 @@ const severityColors: Record<string, string> = {
   critical: "bg-red-500/10 text-red-400 border-red-500/20",
 }
 
+type LiveAlert = ReturnType<typeof useWebSocket>["alerts"][number]
+
+/** What the API answered, and the live alerts that were already stored by then. */
+interface LoadedPage {
+  alerts: Alert[]
+  total: number
+  known: ReadonlySet<string>
+}
+
+// Live alerts of this time share one reload.
+const RELOAD_DELAY_MS = 1000
+
+const NOTHING_LOADED: LoadedPage = { alerts: [], total: 0, known: new Set() }
+
+function fromLive(live: LiveAlert): Alert {
+  return {
+    ...live,
+    transaction_id: live.transaction_id || live.alert_id,
+    sender_iban: live.sender_iban || "",
+    sender_name: live.sender_name || "",
+    sender_city: live.sender_city || "",
+    receiver_iban: live.receiver_iban || "",
+    receiver_name: live.receiver_name || "",
+    receiver_city: live.receiver_city || "",
+    currency: live.currency || "TRY",
+    title: live.title || live.fraud_type,
+    is_dismissed: live.is_dismissed ?? false,
+    case_id: live.case_id ?? null,
+  }
+}
+
 export default function AlertsPage() {
   const { isConnected, alerts: wsAlerts } = useWebSocket()
   const { user } = useAuth()
   
-  const [alerts, setAlerts] = useState<Alert[]>([])
+  const [loaded, setLoaded] = useState(NOTHING_LOADED)
+  // Dismissals and case links made here, for loaded and live alerts alike
+  const [changes, setChanges] = useState<Record<string, Partial<Alert>>>({})
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState<unknown>(null)
-  const [total, setTotal] = useState(0)
+  const [reloads, setReloads] = useState(0)
+  const reload = () => setReloads((n) => n + 1)
   const [page, setPage] = useState(1)
   const [pageSize] = useState(20)
   
@@ -90,81 +125,86 @@ export default function AlertsPage() {
   const [caseAlert, setCaseAlert] = useState<Alert | null>(null)
 
   const handleCaseLinked = (alertId: string, caseId: string) => {
-    setAlerts((prev) => prev.map((alert) => alert.alert_id === alertId ? { ...alert, case_id: caseId } : alert))
+    setChanges((prev) => ({ ...prev, [alertId]: { ...prev[alertId], case_id: caseId } }))
     setSelectedAlert((prev) => prev?.alert_id === alertId ? { ...prev, case_id: caseId } : prev)
   }
   
-  const fetchAlerts = useCallback(async () => {
-    setLoading(true)
-    setListError(null)
-    try {
-      const params = new URLSearchParams({
-        page: page.toString(),
-        page_size: pageSize.toString(),
-      })
-      
-      if (severityFilter) params.append("severity", severityFilter)
-      if (fraudTypeFilter) params.append("fraud_type", fraudTypeFilter)
-      
-      const data = await apiRequest<AlertsResponse>(`${config.endpoints.alerts}?${params}`)
-      setAlerts(data.alerts)
-      setTotal(data.total)
-    } catch (e) {
-      setListError(e)
-    } finally {
-      setLoading(false)
-    }
-  }, [page, pageSize, severityFilter, fraudTypeFilter])
-  
+  const liveAlerts = useRef(wsAlerts)
   useEffect(() => {
-    fetchAlerts()
-  }, [fetchAlerts])
-  
-  // Merge WebSocket alerts
+    liveAlerts.current = wsAlerts
+  }, [wsAlerts])
+
   useEffect(() => {
-    if (wsAlerts.length > 0 && page === 1) {
-      const newAlerts = wsAlerts.filter(
-        (wa) => !alerts.find((a) => a.alert_id === wa.alert_id)
-      )
-      if (newAlerts.length > 0) {
-        setAlerts((prev) => {
-          const wsMapped: Alert[] = newAlerts.map((wa) => ({
-            alert_id: wa.alert_id,
-            fraud_type: wa.fraud_type,
-            severity: wa.severity,
-            confidence: wa.confidence,
-            transaction_id: wa.transaction_id || wa.alert_id,
-            sender_iban: wa.sender_iban || "",
-            sender_name: wa.sender_name || "",
-            sender_city: wa.sender_city || "",
-            receiver_iban: wa.receiver_iban || "",
-            receiver_name: wa.receiver_name || "",
-            receiver_city: wa.receiver_city || "",
-            amount: wa.amount,
-            currency: wa.currency || "TRY",
-            title: wa.title || wa.fraud_type,
-            description: wa.description,
-            detected_at: wa.detected_at,
-            is_dismissed: wa.is_dismissed ?? false,
-            case_id: wa.case_id ?? null,
-            evidence: wa.evidence,
-          }))
-          return [...wsMapped, ...prev].slice(0, pageSize)
-        })
-        setTotal((prevCount) => prevCount + newAlerts.length)
+    let current = true
+    // The API stores an alert before it announces it: the answer covers these.
+    const known = new Set(liveAlerts.current.map((a) => a.alert_id))
+    const params = new URLSearchParams({
+      page: page.toString(),
+      page_size: pageSize.toString(),
+    })
+    if (severityFilter) params.append("severity", severityFilter)
+    if (fraudTypeFilter) params.append("fraud_type", fraudTypeFilter)
+
+    const load = async () => {
+      setLoading(true)
+      setListError(null)
+      try {
+        const data = await apiRequest<AlertsResponse>(`${config.endpoints.alerts}?${params}`)
+        if (!current) return
+        setLoaded({ alerts: data.alerts, total: data.total, known })
+      } catch (e) {
+        if (current) setListError(e)
+      } finally {
+        if (current) setLoading(false)
       }
     }
-  }, [wsAlerts, page, alerts, pageSize])
-  
+    void load()
+    // A slow answer for the previous filter or page must not replace the next one.
+    return () => {
+      current = false
+    }
+  }, [page, pageSize, severityFilter, fraudTypeFilter, reloads])
+
+  // Live alerts since the last load that belong in this list
+  const arrived = useMemo(() => {
+    const listed = new Set(loaded.alerts.map((a) => a.alert_id))
+    return wsAlerts.filter(
+      (a) =>
+        !loaded.known.has(a.alert_id) &&
+        !listed.has(a.alert_id) &&
+        (!severityFilter || a.severity === severityFilter) &&
+        (!fraudTypeFilter || a.fraud_type === fraudTypeFilter)
+    )
+  }, [wsAlerts, loaded, severityFilter, fraudTypeFilter])
+
+  const alerts = useMemo(() => {
+    const rows = page === 1 ? [...arrived.map(fromLive), ...loaded.alerts] : loaded.alerts
+    return rows.slice(0, pageSize).map((a) => ({ ...a, ...changes[a.alert_id] }))
+  }, [arrived, loaded, changes, page, pageSize])
+
+  // Only the API knows the total: the last answer can already count an alert that the
+  // stream delivers later. So live alerts are never added up, the page loads again.
+  const total = Math.max(loaded.total, alerts.length)
+  const outdated = arrived.length > 0
+  useEffect(() => {
+    if (!outdated) return
+    const timer = setTimeout(reload, RELOAD_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [outdated, loaded])
+
+  // Alerts raised while the stream was down are only in the list.
+  const wasConnected = useRef(false)
+  useEffect(() => {
+    if (!isConnected) return
+    if (wasConnected.current) reload()
+    wasConnected.current = true
+  }, [isConnected])
+
   const handleDismiss = async (alertId: string) => {
     setDismissError(null)
     try {
       await apiRequest(config.endpoints.alertDismiss(alertId), { method: "POST" })
-      setAlerts((prev) =>
-        prev.map((a) =>
-          a.alert_id === alertId ? { ...a, is_dismissed: true } : a
-        )
-      )
+      setChanges((prev) => ({ ...prev, [alertId]: { ...prev[alertId], is_dismissed: true } }))
       if (selectedAlert?.alert_id === alertId) {
         setSelectedAlert({ ...selectedAlert, is_dismissed: true })
       }
@@ -196,7 +236,7 @@ export default function AlertsPage() {
               <select
                 aria-label="Seviye filtresi"
                 value={severityFilter || ""}
-                onChange={(e) => setSeverityFilter(e.target.value || null)}
+                onChange={(e) => { setSeverityFilter(e.target.value || null); setPage(1) }}
                 className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Tüm Seviyeler</option>
@@ -210,7 +250,7 @@ export default function AlertsPage() {
               <select
                 aria-label="Tip filtresi"
                 value={fraudTypeFilter || ""}
-                onChange={(e) => setFraudTypeFilter(e.target.value || null)}
+                onChange={(e) => { setFraudTypeFilter(e.target.value || null); setPage(1) }}
                 className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Tüm Tipler</option>
@@ -222,11 +262,12 @@ export default function AlertsPage() {
               <button
                 aria-label="Yenile"
                 disabled={loading}
-                onClick={fetchAlerts}
+                onClick={reload}
                 className="p-2 bg-zinc-900 border border-zinc-800 rounded-lg text-zinc-400 hover:text-white transition-colors disabled:cursor-not-allowed"
               >
                 <RefreshCw className={cn("h-5 w-5", loading && "animate-spin")} />
               </button>
+              <CsvButton list="alerts" filters={{ severity: severityFilter, fraud_type: fraudTypeFilter }} />
             </div>
           </div>
           
@@ -238,7 +279,7 @@ export default function AlertsPage() {
                 {loading && alerts.length === 0 ? (
                   <LoadingState label="Alarmlar yükleniyor..." />
                 ) : listError && alerts.length === 0 ? (
-                  <ErrorState error={listError} onRetry={fetchAlerts} />
+                  <ErrorState error={listError} onRetry={reload} />
                 ) : alerts.length === 0 ? (
                   <EmptyState message="Alarm bulunamadı" />
                 ) : (

@@ -1,9 +1,8 @@
 "use client"
 
 // =============================================================================
-// PerformanceMetrics — kilitli test raporundaki (reports/ml04) ölçülmüş model
-// rakamlarını büyük tipografiyle, scroll'da count-up ile gösterir. Uçtan uca
-// gecikme ve Kafka verimi ölçülmediği için burada sayı olarak verilmez.
+// PerformanceMetrics — ölçülmüş rakamları (reports/ml04, docs/PERFORMANCE.md)
+// büyük tipografiyle, scroll'da count-up ile gösterir.
 // =============================================================================
 
 import { motion } from "motion/react"
@@ -44,8 +43,8 @@ export function PerformanceMetrics() {
           </h2>
           <p className="mt-4 text-muted leading-relaxed">
             Model rakamları SAML-D&apos;nin bir kez açılan kilitli test bölmesinden;
-            gecikme eğitim makinesinde tek işlem için ölçüldü. Uçtan uca alarm
-            gecikmesi ve Kafka verimi henüz ölçülmedi.
+            skor süresi eğitim makinesinde tek işlem için ölçüldü. Kafka&apos;dan alarma
+            geçen süre 4 çekirdekli bir bulut makinesinde ölçüldü.
           </p>
         </motion.div>
 

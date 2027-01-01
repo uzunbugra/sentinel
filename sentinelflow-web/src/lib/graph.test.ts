@@ -5,20 +5,34 @@ vi.mock("./auth", async (orig) => ({ ...(await orig()), apiRequest: vi.fn() }))
 import { ApiError, apiRequest } from "./auth"
 import { config } from "./config"
 import { fetchAccountNetwork, fetchGraphOverview, ringAccounts, shortIban, validateIban } from "./graph"
-import { mockGraph, realGraph, ring, RING_A } from "@/test/graph-fixtures"
+import { realGraph, ring, RING_A } from "@/test/graph-fixtures"
 
 const mockApi = vi.mocked(apiRequest)
 beforeEach(() => mockApi.mockReset())
 
 describe("fetchGraphOverview", () => {
-  it("treats mock data as Neo4j unavailable and does not ask for rings", async () => {
-    mockApi.mockResolvedValueOnce(mockGraph)
+  it("reads a 503 as Neo4j unavailable and does not ask for rings", async () => {
+    mockApi.mockRejectedValueOnce(new ApiError(503, "Graph database not available"))
     expect(await fetchGraphOverview()).toEqual({ kind: "unavailable" })
     expect(mockApi).toHaveBeenCalledTimes(1)
     expect(mockApi.mock.calls[0][0]).toBe(`${config.endpoints.graphData}?limit=100&hours=24`)
   })
 
-  it("returns real data with its rings", async () => {
+  it("reads a 503 of the rings the same way", async () => {
+    mockApi
+      .mockResolvedValueOnce(realGraph)
+      .mockRejectedValueOnce(new ApiError(503, "Graph database not available"))
+    expect(await fetchGraphOverview()).toEqual({ kind: "unavailable" })
+  })
+
+  it("keeps the graph when only the ring search took too long", async () => {
+    mockApi
+      .mockResolvedValueOnce(realGraph)
+      .mockRejectedValueOnce(new ApiError(504, "Graph query took too long"))
+    expect(await fetchGraphOverview()).toEqual({ kind: "ok", data: realGraph, rings: null })
+  })
+
+  it("returns the graph with its rings", async () => {
     mockApi.mockResolvedValueOnce(realGraph).mockResolvedValueOnce([ring])
     expect(await fetchGraphOverview()).toEqual({ kind: "ok", data: realGraph, rings: [ring] })
     expect(mockApi.mock.calls[1][0]).toBe(config.endpoints.graphRings)

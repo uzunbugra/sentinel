@@ -28,7 +28,7 @@ Usage:
     rings = engine.detect_fraud_rings(sender_iban="TR123...")
 """
 
-from .engine import GraphEngine
+from .engine import GraphEngine, is_query_timeout
 from .types import FraudRing, TransactionData
 
-__all__ = ["FraudRing", "GraphEngine", "TransactionData"]
+__all__ = ["FraudRing", "GraphEngine", "TransactionData", "is_query_timeout"]

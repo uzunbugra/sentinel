@@ -21,7 +21,7 @@
 - 🔄 **Money Laundering Rings (AML)**: Circular fund flow detection ($A \rightarrow B \rightarrow C \rightarrow A$) using graph algorithms.
 - ✈️ **Impossible Travel Anomalies**: Geo-spatial velocity validation across consecutive card/transfer events via Redis Geo.
 - 🤖 **ML Fraud Scoring**: One LightGBM model trained offline on the SAML-D AML dataset, served by the API and the Kafka detector, with the top 5 feature contributions on every alert ([ML guide](docs/ml/README.md)).
-- 📋 **KYC & Sanctions Compliance**: Real-time screening against PEP (Politically Exposed Persons) and international sanction lists (OFAC, EU, UN).
+- 📋 **KYC & Sanctions Screening**: Name screening against a small built-in sample list in the style of the OFAC, EU, UN and PEP lists. The real lists are not included.
 
 ---
 
@@ -29,49 +29,43 @@
 
 ```mermaid
 flowchart TB
-    subgraph DataIngestion["1. Streaming Ingestion"]
+    subgraph Sources["1. Transactions"]
         GEN["Synthetic Data Generator\n(sentinelflow-generate)"]
-        CLIENT["Core Banking / API Clients"]
-        KAFKA["Apache Kafka Cluster\n(Topic: transactions)"]
+        CLIENT["Web Demo Form / API Clients"]
+        KAFKA["Apache Kafka\n(topics: transactions, alerts)"]
         GEN --> KAFKA
-        CLIENT --> KAFKA
     end
 
-    subgraph CoreEngine["2. Real-Time Fraud Engine"]
-        INGEST["Kafka Ingestor / Bridge"]
-        KAFKA --> INGEST
-
-        subgraph Detectors["Detection Pipeline"]
-            GRAPH["Neo4j Engine\n(Cypher Graph Ring Matching)"]
-            GEO["Redis Geo Engine\n(Impossible Travel Speed Test)"]
-            NLP["NLP & Blacklist Engine\n(Suspicious Keyword Matcher)"]
-            ML["Fraud Model\n(LightGBM, fs-1 features)"]
-            EXPLAIN["Feature Contributions\n(top 5 per alert)"]
-        end
-
-        INGEST --> GRAPH & GEO & NLP & ML
-        ML --> EXPLAIN
+    subgraph Detector["2. Detector Service (reads Kafka)"]
+        GRAPH["Neo4j Engine\n(Money Rings)"]
+        GEO["Redis Geo Engine\n(Impossible Travel)"]
+        NLP["Keyword Blacklist"]
+        ML["Fraud Model\n(LightGBM, top 5 contributions)"]
     end
 
-    subgraph StorageLayer["3. Persistence & Cache"]
-        PG[("PostgreSQL\n(Alerts, Cases, Audit Trails)")]
-        NEO[("Neo4j Graph DB\n(User Transaction Networks)")]
-        REDIS[("Redis Cache & Geo\n(Session & Geolocation Logs)")]
-
-        GRAPH --> NEO
-        GEO --> REDIS
-        Detectors --> PG
+    subgraph Storage["3. Storage"]
+        PG[("PostgreSQL\n(Users, Alerts, Cases, Account History)")]
+        NEO[("Neo4j\n(Transaction Graph)")]
+        REDIS[("Redis\n(Last Location of an Account)")]
     end
 
-    subgraph PresentationLayer["4. Analytics & Operation"]
-        FASTAPI["FastAPI REST & WebSocket Server\n(Port 8000)"]
-        NEXT["Next.js 16 Web Application\n(SOC Analyst Dashboard)"]
+    subgraph Presentation["4. API & Interfaces"]
+        FASTAPI["FastAPI REST & WebSocket Server\n(Port 8000, scores with the same model)"]
+        NEXT["Next.js 16 Web Application\n(Analyst Dashboard)"]
         STREAMLIT["Streamlit Operations Hub\n(Port 8501)"]
-
-        PG & NEO & REDIS --> FASTAPI
-        FASTAPI <-->|REST / WS| NEXT
-        FASTAPI <--> STREAMLIT
     end
+
+    KAFKA -->|transactions| Detector
+    Detector -->|alerts| KAFKA
+    Detector --> PG
+    GRAPH <--> NEO
+    GEO <--> REDIS
+    CLIENT --> FASTAPI
+    KAFKA -->|alerts| FASTAPI
+    KAFKA -->|alerts| STREAMLIT
+    PG <--> FASTAPI
+    NEO --> FASTAPI
+    FASTAPI <-->|REST / WS| NEXT
 ```
 
 ---
@@ -81,10 +75,10 @@ flowchart TB
 ### 🚀 Performance & Scalability
 - **Fast model inference**: single-transaction LightGBM predict + contributions p95 1.1 ms (locked-test report, training machine). End-to-end latency and Kafka throughput are measured with `scripts/benchmark.py`; see [docs/PERFORMANCE.md](docs/PERFORMANCE.md) and the results in [reports/performance/](reports/performance/).
 - **Streaming ingestion**: Apache Kafka topic consumed by the detector; API ingestion for direct clients.
-- **Asynchronous Architecture**: Fully async Python stack utilizing FastAPI, asyncpg, and Redis asyncio.
+- **Responsive API**: database and model work runs in worker threads, so a slow query does not stop other requests or the WebSocket feed.
 
 ### 🛡️ Multi-Layer Security & AML Compliance
-- **PEP & Sanctions Screening**: Automatic match verification against sanctions datasets (OFAC, EU, UN).
+- **PEP & Sanctions Screening**: exact, alias and fuzzy name matches with a confidence, against the sample list.
 - **Role-Based Access Control (RBAC)**: JWT authentication with role enforcement on every data route (`viewer` = read-only, `analyst` = investigate, `admin` = manage). Transaction ingestion additionally supports `X-API-Key` for service accounts.
 
 ### 📊 Explainable ML & Model Pipeline
@@ -98,9 +92,9 @@ flowchart TB
 
 | Engine | Technology | Detection Strategy | Severity |
 | :--- | :--- | :--- | :--- |
-| **Circular Money Ring** | Neo4j Graph DB | Scans transaction topology for directed cyclic paths ($N$-hop loops) within 7-day windows. | 🔴 **CRITICAL** |
+| **Circular Money Ring** | Neo4j Graph DB | Scans transaction topology for directed cyclic paths ($N$-hop loops) within 7-day windows (3 to 5 transfers). | 🔴 **CRITICAL** |
 | **Impossible Travel** | Redis GeoSpatial | Computes geographical distance & velocity between sequential card/transfer events. Flags $>900\text{ km/h}$. | 🟠 **HIGH** |
-| **NLP & Blacklist** | Regex / Keyword | Scans transaction descriptions against categorized dictionaries (Gambling, Crypto, Anonymizers, Urgency). | 🟡 **MEDIUM - CRITICAL** |
+| **Keyword Blacklist** | Keyword list | Looks for Turkish and English keywords in the transaction description (gambling, crypto, anonymity, urgency). | 🟡 **MEDIUM** – 🔴 **CRITICAL** |
 | **Fraud Model** | LightGBM (`fs-1`, 15 features) | Scores each transaction against the account history before it; alerts at the validation-chosen threshold (test PR-AUC 0.615, recall 0.667, precision 0.246). | 🟠 **HIGH** – 🔴 **CRITICAL** (score ≥ 0.85) |
 
 ---
@@ -110,7 +104,7 @@ flowchart TB
 ### Backend & Core Logic
 - **Language**: Python 3.10+ (CI matrix: 3.10 / 3.11 / 3.12)
 - **API Framework**: FastAPI, Pydantic v2, Uvicorn
-- **ORM & Database**: SQLAlchemy 2.0 (Async), Alembic, PostgreSQL 16
+- **ORM & Database**: SQLAlchemy 2.0 (psycopg2), Alembic, PostgreSQL 16
 - **Cache & Key-Value**: Redis 7.2
 
 ### Machine Learning & Data Science
@@ -119,8 +113,8 @@ flowchart TB
 - **Explainability**: LightGBM per-feature contributions (log-odds), top 5 per alert
 
 ### Streaming & Graph Storage
-- **Message Broker**: Apache Kafka 7.5.0 + Zookeeper
-- **Graph Database**: Neo4j 5.15 Enterprise/Community (Cypher Query Language)
+- **Message Broker**: Apache Kafka 3.5 (Confluent Platform 7.5.0) + Zookeeper
+- **Graph Database**: Neo4j 5.15 Community (Cypher Query Language)
 
 ### Frontend & Dashboards
 - **Web App**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Lucide Icons
@@ -133,7 +127,7 @@ flowchart TB
 ### Prerequisites
 - Docker & Docker Compose v2.0+
 - Python 3.10+
-- Node.js 18+ *(for web dashboard)*
+- Node.js 22.12+ (22.x) *(for web dashboard)*
 
 ---
 
@@ -169,6 +163,7 @@ docker-compose ps
 | :--- | :--- | :--- |
 | **FastAPI Backend** | `8000` | REST API, WebSockets, OpenAPI docs (`/docs`) |
 | **Next.js Web Portal** | `3000` | Modern Frontend Application (`--profile frontend`) |
+| **PostgreSQL** | `5432` | Users, alerts, cases, audit events, account history |
 | **Kafka Broker** | `9092` | Event Streaming Bus |
 | **Kafka UI** | `8080` | Web UI for Topic & Message Inspection |
 | **Neo4j Graph DB** | `7474` (HTTP), `7687` (Bolt) | Graph Database Browser |
@@ -265,14 +260,15 @@ Interactive API Swagger documentation is available at `http://localhost:8000/doc
 | `GET` | `/api/v1/graph/rings` | Query graph database for money laundering rings (viewer+) | 🔒 |
 | `GET` | `/api/v1/graph/data` | Transaction network graph data for visualization (viewer+) | 🔒 |
 | `POST` | `/api/v1/kyc/screen` | Perform PEP & Sanctions screening on a customer (analyst+) | 🔒 |
-| `POST` | `/api/v1/risk/score` | Score a transaction with the risk engine (analyst+) | 🔒 |
+| `POST` | `/api/v1/risk/score` | Score a transaction with the fraud model without saving it (analyst+) | 🔒 |
+| `GET` `POST` | `/api/v1/users` | List and open user accounts (admin) | 🔒 |
 | `GET` | `/metrics` | Prometheus operational & detection metrics | ❌ |
 
 ---
 
 ## 🧪 Testing & Quality Assurance
 
-SentinelFlow includes an automated test suite of **300+ backend tests** (unit, API/RBAC, case workflow, ML validation; Redis/Neo4j integration tests behind the `integration` marker) and a **Vitest + Testing Library** frontend suite in `sentinelflow-web` (`npm test`).
+SentinelFlow includes an automated test suite of **650+ backend tests** (unit, API/RBAC, case workflow, ML validation; PostgreSQL, Redis and Neo4j tests run when the service is there), a **Vitest + Testing Library** frontend suite in `sentinelflow-web` (`npm test`) and **Playwright** browser tests ([e2e/README.md](sentinelflow-web/e2e/README.md)).
 
 ```bash
 # Run complete test suite with coverage
@@ -315,7 +311,7 @@ sentinel/
 │   └── init_neo4j_schema.cypher # Neo4j Graph Schema Initialization
 │
 ├── sentinelflow-web/          # Next.js 16 Frontend Web Application
-│   ├── src/app/               # App Router Pages (Dashboard, Alerts, Login)
+│   ├── src/app/               # App Router Pages (Dashboard, Alerts, Cases, Graph, KYC, Users, ...)
 │   ├── src/components/        # UI Components & Interactive Charts
 │   └── package.json           # Frontend Dependencies
 │
@@ -326,7 +322,7 @@ sentinel/
 │   ├── contracts/             # Pydantic Schemas & Data Contracts
 │   ├── database/              # PostgreSQL Connection & ORM Models
 │   ├── generator/             # Transaction Generator Engine
-│   ├── ingestor/              # Kafka Ingestion & Event Bridge
+│   ├── ingestor/              # Optional Bridge from Kafka to the API
 │   ├── kyc/                   # PEP & Sanctions Screening Engine
 │   ├── ml/                    # SAML-D dataset, fs-1 features, training, model serving
 │   ├── processor/             # Main Fraud Detector Engine (Neo4j, Redis, ML)
@@ -343,7 +339,7 @@ Key configuration parameters (set in `.env`):
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `POSTGRES_SERVER` | PostgreSQL host | `localhost` |
+| `POSTGRES_HOST` | PostgreSQL host | `localhost` |
 | `POSTGRES_DB` | Database name | `sentinelflow` |
 | `KAFKA_BOOTSTRAP_SERVERS` | Kafka cluster address | `localhost:9092` |
 | `KAFKA_TOPIC_TRANSACTIONS` | Streaming transaction topic | `transactions` |

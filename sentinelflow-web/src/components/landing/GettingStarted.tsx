@@ -22,13 +22,13 @@ export function GettingStarted() {
           className="max-w-2xl"
         >
           <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-signal">
-            {"// Baslarken"}
+            {"// Başlarken"}
           </span>
           <h2 className="mt-3 font-display text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
-            Tek <span className="text-signal">docker-compose</span> komutu.
+            Altı adımda <span className="text-signal">kurulum.</span>
           </h2>
           <p className="mt-4 text-muted leading-relaxed">
-            Kafka, Neo4j ve Redis saniyeler içinde ayağa kalkar. Ardından
+            Docker Compose siteyi, API&apos;yi ve altyapıyı başlatır. Ardından
             sentetik işlem üreticisini çalıştır — uyarılar dashboard&apos;a düşmeye
             başlar.
           </p>

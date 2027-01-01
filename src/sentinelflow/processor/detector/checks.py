@@ -11,18 +11,72 @@ access to the shared engines/stats via `self`.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
+from typing import Any, cast
 
 from loguru import logger
 
 from sentinelflow.ml.features import FeatureInputError
 from sentinelflow.ml.serving import model_evidence, model_severity
+from sentinelflow.ml.serving.scorer import parse_iso_timestamp
+from sentinelflow.processor.graph_engine import TransactionData
 from sentinelflow.processor.redis_geo import get_city_coordinates
+from sentinelflow.text import fold_case
 
+from .base import DetectorBase
 from .types import BLACKLIST_KEYWORDS, FraudAlert, FraudType
 
+# Short words that are also part of other ones ("Hacılar", "bacılar") count only at the
+# beginning of a word. The rest also count inside: "superbahis".
+_WORD_START = {"acil", "hemen", "gizli", "secret", "urgent"}
+# Ordinary business words: joint-stock company, confidentiality, secretary.
+_HARMLESS = re.compile(r"anonim (?=şirket|sirket|ortakl)|gizlilik|secretar")
 
-class DetectionChecksMixin:
+
+def _find_keywords(description: str) -> list[str]:
+    """Blacklist keywords in a description, in any case, with or without Turkish letters."""
+    # A small "ı" is surely not an "i" ("acılı"); a capital "I" can be either.
+    text = _HARMLESS.sub(" ", fold_case(description.replace("ı", "ï")))
+    return [
+        keyword
+        for keyword in BLACKLIST_KEYWORDS
+        if re.search(rf"\b{keyword}" if keyword in _WORD_START else keyword, text)
+    ]
+
+
+def _transaction_time(value: object) -> datetime:
+    """Time of a transaction in UTC; now if it has none.
+
+    Without an offset the time is UTC, as for the fraud model.
+    Raises ``ValueError`` when the value is not a time.
+    """
+    if value is None or value == "":
+        return datetime.now(timezone.utc)
+    timestamp = value if isinstance(value, datetime) else parse_iso_timestamp(str(value))
+    return timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=timezone.utc)
+
+
+def _transaction_fields(tx_data: dict) -> dict[str, Any]:
+    """What an alert repeats from its transaction."""
+    try:
+        amount = float(tx_data.get("amount") or 0)
+    except (TypeError, ValueError):
+        amount = 0.0  # still worth an alert; the fraud model reports the bad amount
+    return {
+        "transaction_id": str(tx_data.get("transaction_id") or ""),
+        "sender_iban": tx_data.get("sender_iban") or "",
+        "sender_name": tx_data.get("sender_name") or "",
+        "sender_city": tx_data.get("sender_city") or "",
+        "receiver_iban": tx_data.get("receiver_iban") or "",
+        "receiver_name": tx_data.get("receiver_name") or "",
+        "receiver_city": tx_data.get("receiver_city") or "",
+        "amount": amount,
+        "currency": tx_data.get("currency") or "TRY",
+    }
+
+
+class DetectionChecksMixin(DetectorBase):
     """The four fraud detection engines (graph, geo, blacklist, ML)."""
 
     def _check_circular_ring(self, tx_data: dict) -> FraudAlert | None:
@@ -43,13 +97,14 @@ class DetectionChecksMixin:
 
         try:
             # Step 1: Add transaction to graph
-            self._graph_engine.add_transaction(tx_data)
+            self._graph_engine.add_transaction(cast(TransactionData, tx_data))
 
-            # Step 2: Check for rings starting from this sender
+            # Step 2: Check for rings that this transaction closes
             rings = self._graph_engine.detect_fraud_rings(
                 sender_iban=tx_data.get("sender_iban"),
-                min_hops=3,
-                max_hops=5,
+                min_hops=self.settings.fraud.circular_min_depth,
+                max_hops=self.settings.fraud.circular_max_depth,
+                transaction_id=tx_data.get("transaction_id"),
             )
 
             if rings:
@@ -61,12 +116,7 @@ class DetectionChecksMixin:
                     fraud_type=FraudType.CIRCULAR_RING,
                     severity="critical",
                     confidence=0.95,
-                    transaction_id=tx_data.get("transaction_id", ""),
-                    sender_iban=tx_data.get("sender_iban", ""),
-                    sender_name=tx_data.get("sender_name", ""),
-                    receiver_iban=tx_data.get("receiver_iban", ""),
-                    receiver_name=tx_data.get("receiver_name", ""),
-                    amount=tx_data.get("amount", 0),
+                    **_transaction_fields(tx_data),
                     description=(
                         f"Circular transaction ring detected: {' → '.join(ring['path'][:4])}..."
                     ),
@@ -104,7 +154,7 @@ class DetectionChecksMixin:
 
         try:
             sender_iban = tx_data.get("sender_iban", "")
-            sender_city = tx_data.get("sender_city", "")
+            sender_city = tx_data.get("sender_city") or ""
 
             # Get coordinates for the city
             coords = get_city_coordinates(sender_city)
@@ -115,15 +165,13 @@ class DetectionChecksMixin:
 
             latitude, longitude = coords
 
-            # Parse timestamp
-            timestamp_str = tx_data.get("timestamp", "")
             try:
-                if "T" in timestamp_str:
-                    timestamp = datetime.fromisoformat(timestamp_str.replace("Z", "+00:00"))
-                else:
-                    timestamp = datetime.now(timezone.utc)
+                timestamp = _transaction_time(tx_data.get("timestamp"))
             except ValueError:
-                timestamp = datetime.now(timezone.utc)
+                # Any other time could raise a false alert or hide a real one. The
+                # fraud model rejects this transaction too and counts the error.
+                logger.warning(f"Travel not checked, bad time: {tx_data.get('timestamp')!r}")
+                return None
 
             # Check for impossible travel
             is_impossible, details = self._redis_client.check_impossible_travel(
@@ -156,12 +204,7 @@ class DetectionChecksMixin:
                     fraud_type=FraudType.IMPOSSIBLE_TRAVEL,
                     severity="high",
                     confidence=0.90,
-                    transaction_id=tx_data.get("transaction_id", ""),
-                    sender_iban=sender_iban,
-                    sender_name=tx_data.get("sender_name", ""),
-                    receiver_iban=tx_data.get("receiver_iban", ""),
-                    receiver_name=tx_data.get("receiver_name", ""),
-                    amount=tx_data.get("amount", 0),
+                    **_transaction_fields(tx_data),
                     description=(
                         f"Impossible travel detected: {details['from_city']} → {details['to_city']} "
                         f"({details['distance_km']} km in {details['time_elapsed_minutes']} min = "
@@ -191,13 +234,7 @@ class DetectionChecksMixin:
         Returns:
             FraudAlert if blacklist hit detected, None otherwise
         """
-        description = tx_data.get("description", "").lower()
-
-        if not description:
-            return None
-
-        # Check for any blacklisted keyword
-        found_keywords = [kw for kw in BLACKLIST_KEYWORDS if kw in description]
+        found_keywords = _find_keywords(tx_data.get("description") or "")
 
         if found_keywords:
             self.stats.blacklist_hits += 1
@@ -210,12 +247,7 @@ class DetectionChecksMixin:
                 fraud_type=FraudType.BLACKLIST_KEYWORD,
                 severity="critical" if is_critical else "medium",
                 confidence=0.85,
-                transaction_id=tx_data.get("transaction_id", ""),
-                sender_iban=tx_data.get("sender_iban", ""),
-                sender_name=tx_data.get("sender_name", ""),
-                receiver_iban=tx_data.get("receiver_iban", ""),
-                receiver_name=tx_data.get("receiver_name", ""),
-                amount=tx_data.get("amount", 0),
+                **_transaction_fields(tx_data),
                 description=(
                     f"Suspicious keywords detected in description: {', '.join(found_keywords)}"
                 ),
@@ -263,12 +295,7 @@ class DetectionChecksMixin:
             fraud_type=FraudType.ML_MODEL,
             severity=model_severity(result.score).value,
             confidence=result.score,
-            transaction_id=scored.transaction_id,
-            sender_iban=tx_data.get("sender_iban", ""),
-            sender_name=tx_data.get("sender_name", ""),
-            receiver_iban=tx_data.get("receiver_iban", ""),
-            receiver_name=tx_data.get("receiver_name", ""),
-            amount=float(tx_data.get("amount", 0.0)),
+            **_transaction_fields(tx_data),
             description=f"Fraud model flagged the transaction (score: {result.score:.2f})",
             evidence=evidence.model_dump(mode="json"),
             related_transactions=[scored.transaction_id],

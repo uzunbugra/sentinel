@@ -25,14 +25,12 @@ from sentinelflow.processor.graph_engine import GraphEngine
 from sentinelflow.processor.redis_geo import RedisGeoClient
 from sentinelflow.repository.transaction_repository import persist_history
 
-from .checks import DetectionChecksMixin
 from .metrics import DetectorMetrics
-from .publishing import AlertPublishingMixin
 from .runtime import RuntimeMixin
 from .types import DetectorStats
 
 
-class FraudDetectorService(RuntimeMixin, AlertPublishingMixin, DetectionChecksMixin):
+class FraudDetectorService(RuntimeMixin):
     """
     The main fraud detection service.
 
@@ -53,8 +51,8 @@ class FraudDetectorService(RuntimeMixin, AlertPublishingMixin, DetectionChecksMi
     def __init__(
         self,
         kafka_servers: str | None = None,
-        kafka_topic_in: str = "transactions",
-        kafka_topic_out: str = "alerts",
+        kafka_topic_in: str | None = None,
+        kafka_topic_out: str | None = None,
         consumer_group: str = "sentinelflow-detectors",
         scorer: TransactionScorer | None = None,
     ) -> None:
@@ -63,8 +61,8 @@ class FraudDetectorService(RuntimeMixin, AlertPublishingMixin, DetectionChecksMi
 
         Args:
             kafka_servers: Kafka bootstrap servers
-            kafka_topic_in: Topic to consume transactions from
-            kafka_topic_out: Topic to publish alerts to
+            kafka_topic_in: Topic to consume transactions from (default: from config)
+            kafka_topic_out: Topic to publish alerts to (default: from config)
             consumer_group: Kafka consumer group ID
             scorer: Fraud model scorer (default: ``build_scorer()``)
         """
@@ -72,8 +70,8 @@ class FraudDetectorService(RuntimeMixin, AlertPublishingMixin, DetectionChecksMi
 
         # Kafka configuration
         self.kafka_servers = kafka_servers or self.settings.kafka.bootstrap_servers
-        self.topic_in = kafka_topic_in
-        self.topic_out = kafka_topic_out
+        self.topic_in = kafka_topic_in or self.settings.kafka.topic_transactions
+        self.topic_out = kafka_topic_out or self.settings.kafka.topic_alerts
         self.consumer_group = consumer_group
 
         # Statistics

@@ -79,7 +79,7 @@ gibi paketler **yoktur**; çalışan işlevler yukarıdaki `processor/`, `contra
 ```
 İşlem olayı
   ├─ Kafka(topic=transactions) ─→ processor/detector
-  │       ├─ graph_engine  → Neo4j döngüsel halka tespiti (3-6 hop, 7 gün)
+  │       ├─ graph_engine  → Neo4j döngüsel halka tespiti (3-5 hop, 7 gün)
   │       ├─ redis_geo     → imkansız seyahat (> 900 km/h)
   │       ├─ kelime taraması → şüpheli açıklama kalıpları
   │       └─ ml/serving    → fraud model skoru (ml_model alarmı)
@@ -116,8 +116,8 @@ otomatik yüklenir):
 
 - Düğümler: `:User {iban}` — ayrıca `:Account`, `:Transaction`, `:Customer` indeksleri
 - İlişki: `(a:User)-[:TRANSACTION]->(b:User)` / motor `:SENT` kenarlarıyla yazar
-- Döngü tespiti: `processor/graph_engine.py` içinde `detect_fraud_rings()`;
-  APOC kuruluysa prosedür, değilse saf Cypher fallback (`_detect_rings_without_apoc`)
+- Döngü tespiti: `processor/graph_engine/engine.py` içinde `detect_fraud_rings()` (saf Cypher).
+  Halkada her hesap bir kez geçer ve detector yalnız yeni işlemin kapattığı halkaya alarm üretir
 
 ## 6. İzleme (Monitoring)
 
