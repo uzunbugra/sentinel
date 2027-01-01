@@ -260,7 +260,8 @@ class AlertWriter:
         while self._unsaved:
             alert, announce = self._unsaved[0]
             try:
-                self._write_to_postgres(alert)
+                # The stored one: a transaction that came twice has an alert already.
+                alert = self._write_to_postgres(alert)
                 saved += 1
             except _UNAVAILABLE as e:
                 self._next_attempt = time.monotonic() + RETRY_SECONDS

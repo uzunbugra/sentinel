@@ -128,6 +128,19 @@ def test_an_alert_of_an_outage_reaches_the_live_stream(detector, database, monke
     assert shown == ["T-1", "T-2", "T-3"]
 
 
+def test_a_waiting_alert_that_is_already_stored_is_published_under_its_stored_id(
+    detector, database
+):
+    """Kafka delivers a transaction again during an outage; its alert is in the database."""
+    _process(detector, "T-1")
+    database.up = False
+    _process(detector, "T-1", "T-2")
+    database.up = True
+    detector._alert_writer.save_waiting(now=True)
+    stored = database.alerts()
+    assert [m["alert_id"] for m in detector.sent] == [stored["T-1"], stored["T-1"], stored["T-2"]]
+
+
 def test_waiting_alerts_keep_their_time_of_detection(detector, database):
     database.up = False
     _process(detector, "T-1")
