@@ -2221,6 +2221,16 @@ export const apiSchema = {
               }
             }
           },
+          "503": {
+            "description": "The database did not take the alert of a fraudulent transaction. Send the transaction again with the `transaction_id` of `detail`",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too many requests; `Retry-After` has the seconds to wait",
             "headers": {

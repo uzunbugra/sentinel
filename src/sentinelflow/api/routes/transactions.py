@@ -10,10 +10,12 @@ import hmac
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from loguru import logger
+from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
 
 from sentinelflow.api.rate_limit import RATE_LIMITED, scorings
 from sentinelflow.api.schemas import FraudType, TransactionCreate, TransactionResponse
@@ -34,6 +36,10 @@ router = APIRouter()
 # Set SENTINELFLOW_API_KEY in the environment to enable this fallback.
 _INGEST_API_KEY = os.getenv("SENTINELFLOW_API_KEY", "")
 _INGEST_ROLES = frozenset({UserRole.ADMIN.value, UserRole.ANALYST.value})
+
+# The database does not answer. Any other error would only happen again.
+_UNAVAILABLE = (InterfaceError, OperationalError, TimeoutError, ConnectionError)
+_RETRY_AFTER_SECONDS = 10
 
 
 async def require_ingest_auth(
@@ -92,7 +98,14 @@ def _ingest(tx_data: dict[str, Any]) -> tuple[ScoredTransaction | None, Any]:
     response_model=TransactionResponse,
     tags=["Transactions"],
     summary="Submit a transaction for fraud analysis",
-    responses=RATE_LIMITED,
+    responses={
+        503: {
+            "description": "The database did not take the alert of a fraudulent transaction. "
+            "Send the transaction again with the `transaction_id` of `detail`",
+            "headers": {"Retry-After": {"schema": {"type": "integer"}}},
+        },
+        **RATE_LIMITED,
+    },
 )
 async def submit_transaction(
     tx: TransactionCreate,
@@ -100,6 +113,7 @@ async def submit_transaction(
 ) -> TransactionResponse:
     """Analyze a transaction for fraud."""
     start_time = time.perf_counter()
+    started = datetime.now(timezone.utc)
     tx_data = tx.with_defaults().model_dump()
     tx_id = tx_data["transaction_id"]
 
@@ -110,6 +124,19 @@ async def submit_transaction(
     except FeatureInputError as exc:
         state.errors += 1
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except _UNAVAILABLE as exc:
+        # "Fraud detected" without an alert that anybody can find would hide it.
+        state.errors += 1
+        logger.error(f"Alert of {tx_id} not stored, the sender has to try again: {exc}")
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "alert_not_stored",
+                "message": "The alert could not be stored; send the transaction again",
+                "transaction_id": tx_id,
+            },
+            headers={"Retry-After": str(_RETRY_AFTER_SECONDS)},
+        ) from exc
 
     try:
         state.transactions_processed += 1
@@ -119,11 +146,13 @@ async def submit_transaction(
 
         if scored is not None and is_fraud:
             # A duplicate gets its existing alert back, but is not counted or broadcast again.
-            if not scored.duplicate:
+            # It is new if the alert could not be stored the first time.
+            is_new = not scored.duplicate or (alert and alert.detected_at >= started)
+            if is_new:
                 state.fraud_detected += 1
             if alert is not None:
                 alerts_list.append(alert)
-                if not scored.duplicate:
+                if is_new:
                     await state.broadcast_alert(alert.model_dump(mode="json"))
 
         elapsed = (time.perf_counter() - start_time) * 1000
@@ -146,7 +175,10 @@ async def submit_transaction(
 
 
 def _persist_model_alert(scored: ScoredTransaction, tx_data: dict[str, Any]) -> Any:
-    """Create and store the ``ml_model`` alert; returns None if it cannot be saved."""
+    """Create and store the ``ml_model`` alert; returns None if it can never be saved.
+
+    Raises one of ``_UNAVAILABLE`` if the database does not answer.
+    """
     from sentinelflow.api.deps import get_db_session
     from sentinelflow.processor.alert_writer import create_alert_from_detection
     from sentinelflow.repository import AlertRepository
@@ -169,6 +201,8 @@ def _persist_model_alert(scored: ScoredTransaction, tx_data: dict[str, Any]) -> 
             return alert
         finally:
             session.close()
+    except _UNAVAILABLE:
+        raise
     except Exception as e:
         logger.error(f"Failed to persist alert: {e}")
         return None

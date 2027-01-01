@@ -440,3 +440,54 @@ def test_duplicate_ingestion_returns_the_alert_without_rebroadcast(
     assert [a["alert_id"] for a in again["alerts"]] == ["ALR-1"]
     assert [b["alert_id"] for b in broadcasts] == ["ALR-1"]
     assert state.fraud_detected == 1
+
+
+def test_an_alert_that_cannot_be_stored_is_asked_for_again(
+    client, use_scorer, tmp_path, monkeypatch
+):
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    from sentinelflow.api import deps
+    from sentinelflow.api.state import state
+    from sentinelflow.database.models import Base
+    from sentinelflow.repository import AlertRepository
+
+    model_text = train_booster().model_to_string()
+    write_artifact(
+        tmp_path / "model", model_text=model_text, metadata=metadata_for(model_text, threshold=1e-6)
+    )
+    use_scorer(_service(tmp_path / "model"))
+    engine = create_engine(
+        "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+    )
+    Base.metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine)
+    broadcasts: list[str] = []
+
+    async def _broadcast(payload):
+        broadcasts.append(payload["alert_id"])
+
+    def no_database():
+        raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+
+    monkeypatch.setattr(state, "broadcast_alert", _broadcast)
+    monkeypatch.setattr(state, "fraud_detected", 0)
+    monkeypatch.setattr(deps, "get_session", no_database)
+    tx = {key: value for key, value in TX.items() if key != "transaction_id"}
+    response = client.post("/api/v1/transactions", json=tx)
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == "10"
+    detail = response.json()["detail"]
+    assert detail["code"] == "alert_not_stored"
+    assert (broadcasts, state.fraud_detected) == ([], 0)
+
+    monkeypatch.setattr(deps, "get_session", sessions)
+    tx["transaction_id"] = detail["transaction_id"]  # the server had chosen it
+    body = client.post("/api/v1/transactions", json=tx).json()
+    assert body["is_fraud"]
+    (stored,), _ = AlertRepository(sessions()).list()
+    assert [a["alert_id"] for a in body["alerts"]] == [stored.alert_id] == broadcasts
+    assert state.fraud_detected == 1

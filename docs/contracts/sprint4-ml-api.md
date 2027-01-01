@@ -324,6 +324,11 @@ Duplicate (§2) ingestion: işlem skorlanır, geçmişe yazılmaz. Orijinalin ve
 Alarm yeniden yazılmaz: yanıtta mevcut alarm döner, WebSocket'e ikinci kez yayınlanmaz ve
 `fraud_detected` sayacı artmaz.
 
+Veritabanı yanıt vermediği için ML alarmı yazılamazsa yanıt `503` olur:
+`detail = {code: "alert_not_stored", message, transaction_id}` ve `Retry-After`. Gönderen,
+işlemi bu `transaction_id` ile yeniden göndermelidir; skor aynı kalır, alarm o zaman yazılır ve
+ilk kez yayınlanır. `is_fraud: false` olan işlemler veritabanı yokken de `200` alır.
+
 ### 4.5 ML alarmının `evidence` kaydı
 
 Alarm `fraud_type = "ml_model"` (yeni enum değeri). Evidence listesinde bir öğe:
