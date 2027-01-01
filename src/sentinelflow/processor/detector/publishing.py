@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 from loguru import logger
 from rich.markup import escape
@@ -91,6 +92,8 @@ class AlertPublishingMixin:
             "critical": "red bold",
         }
         color = severity_colors.get(alert.severity, "red")
+        # Names and descriptions come from the payer: "[/b]" in them is not markup.
+        alert = replace(alert, **{k: escape(v) for k, v in vars(alert).items() if type(v) is str})
 
         # Build alert panel
         content = f"""
@@ -101,13 +104,13 @@ class AlertPublishingMixin:
 [bold]Severity:[/bold] [{color}]{alert.severity.upper()}[/{color}]
 [bold]Confidence:[/bold] {alert.confidence * 100:.0f}%
 
-[bold]Transaction:[/bold] {escape(alert.transaction_id[:12])}...
-[bold]Sender:[/bold] {escape(alert.sender_name)} ({escape(alert.sender_iban[:12])}...)
-[bold]Receiver:[/bold] {escape(alert.receiver_name)} ({escape(alert.receiver_iban[:12])}...)
+[bold]Transaction:[/bold] {alert.transaction_id[:12]}...
+[bold]Sender:[/bold] {alert.sender_name} ({alert.sender_iban[:12]}...)
+[bold]Receiver:[/bold] {alert.receiver_name} ({alert.receiver_iban[:12]}...)
 [bold]Amount:[/bold] {alert.amount:,.2f} TRY
 
 [bold]Description:[/bold]
-{escape(alert.description)}
+{alert.description}
 """
 
         self.console.print(
