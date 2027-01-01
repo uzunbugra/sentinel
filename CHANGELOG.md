@@ -26,6 +26,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **A transaction with `description: null` lost the alerts of the other detector engines.** It is checked like an empty description now.
 - **Screening match ids changed at every start.** `match_id` is now derived from the list entry (`PEP-` or `SAN-` and 12 characters).
 - **Different accounts of the same bank could appear as one node,** because the graph API cut account numbers to 12 characters. It returns the full number now.
+- **False money ring alerts.** Two accounts that paid each other twice were reported as a critical ring, and after a real ring every later payment of its members raised a new alert. A ring now needs different accounts, and only the transaction that closes it raises an alert. Repeated payments between the same accounts are one ring.
+- **The ring list showed the accounts in the wrong order,** sorted by IBAN instead of along the money, and under another id than the alert. Both now name a ring alike; ids differ from the ones shown before.
+- **A transaction that Kafka delivered twice was stored twice in the graph.** New transactions are stored once. One without a name or amount no longer stops the ring check.
 - **A slow graph query stopped the whole API** until it finished. Graph queries run in the thread pool now.
 - **Prometheus never read the API's metrics.** `/metrics` returned the text as one JSON string; it is plain text now. The alert rules were not mounted into the Prometheus container, so none was ever loaded. `HighErrorRate` compared errors per second with a limit meant per minute.
 - **A Redis outage looked like a quiet detector.** Failed location reads were logged and treated as "no earlier location"; they now count as detector errors, and so do transactions that could not be stored for the account history.

@@ -67,11 +67,12 @@ class DetectionChecksMixin(DetectorBase):
             # Step 1: Add transaction to graph
             self._graph_engine.add_transaction(cast(TransactionData, tx_data))
 
-            # Step 2: Check for rings starting from this sender
+            # Step 2: Check for rings that this transaction closes
             rings = self._graph_engine.detect_fraud_rings(
                 sender_iban=tx_data.get("sender_iban"),
                 min_hops=3,
                 max_hops=5,
+                transaction_id=tx_data.get("transaction_id"),
             )
 
             if rings:
