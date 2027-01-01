@@ -43,7 +43,7 @@ except ImportError:
 from loguru import logger
 
 from sentinelflow.config import get_settings
-from sentinelflow.text import fold_text
+from sentinelflow.geo import haversine_distance
 
 # =============================================================================
 # Data Classes
@@ -86,96 +86,6 @@ class UserLocation:
             timestamp=timestamp,
             transaction_id=data.get("transaction_id"),
         )
-
-
-# =============================================================================
-# Geo Utilities
-# =============================================================================
-
-
-def haversine_distance(
-    lat1: float,
-    lon1: float,
-    lat2: float,
-    lon2: float,
-) -> float:
-    """
-    Calculate the great-circle distance between two points on Earth.
-
-    Uses the Haversine formula to compute distance in kilometers.
-
-    Args:
-        lat1, lon1: First point coordinates (degrees)
-        lat2, lon2: Second point coordinates (degrees)
-
-    Returns:
-        Distance in kilometers
-    """
-    from math import atan2, cos, radians, sin, sqrt
-
-    # Earth's radius in kilometers
-    R = 6371.0
-
-    # Convert to radians
-    lat1_rad = radians(lat1)
-    lat2_rad = radians(lat2)
-    delta_lat = radians(lat2 - lat1)
-    delta_lon = radians(lon2 - lon1)
-
-    # Haversine formula
-    a = sin(delta_lat / 2) ** 2 + cos(lat1_rad) * cos(lat2_rad) * sin(delta_lon / 2) ** 2
-    c = 2 * atan2(sqrt(a), sqrt(1 - a))
-
-    return R * c
-
-
-# City coordinates lookup (for cities we know about)
-CITY_COORDINATES: dict[str, tuple[float, float]] = {
-    # Turkish cities
-    "İstanbul": (41.0082, 28.9784),
-    "Istanbul": (41.0082, 28.9784),
-    "Ankara": (39.9334, 32.8597),
-    "İzmir": (38.4192, 27.1287),
-    "Izmir": (38.4192, 27.1287),
-    "Bursa": (40.1885, 29.0610),
-    "Antalya": (36.8969, 30.7133),
-    "Adana": (37.0000, 35.3213),
-    "Konya": (37.8746, 32.4932),
-    "Gaziantep": (37.0662, 37.3833),
-    "Mersin": (36.8121, 34.6415),
-    "Diyarbakır": (37.9144, 40.2306),
-    "Diyarbakir": (37.9144, 40.2306),
-    "Kayseri": (38.7312, 35.4787),
-    "Eskişehir": (39.7767, 30.5206),
-    "Eskisehir": (39.7767, 30.5206),
-    "Trabzon": (41.0027, 39.7168),
-    "Samsun": (41.2867, 36.3300),
-    "Denizli": (37.7765, 29.0864),
-    # Foreign cities (for impossible travel)
-    "Berlin": (52.5200, 13.4050),
-    "London": (51.5074, -0.1278),
-    "Paris": (48.8566, 2.3522),
-    "Dubai": (25.2048, 55.2708),
-    "Moscow": (55.7558, 37.6173),
-    "New York": (40.7128, -74.0060),
-    "Tokyo": (35.6762, 139.6503),
-}
-
-
-_COORDINATES_BY_FOLDED_NAME = {fold_text(name): c for name, c in CITY_COORDINATES.items()}
-
-
-def get_city_coordinates(city_name: str) -> tuple[float, float] | None:
-    """
-    Get coordinates for a city name.
-
-    Args:
-        city_name: Name of the city
-
-    Returns:
-        (latitude, longitude) tuple or None if unknown
-    """
-    return _COORDINATES_BY_FOLDED_NAME.get(fold_text(city_name.strip()))
 
 
 # =============================================================================
@@ -355,6 +265,7 @@ class RedisGeoClient:
         new_latitude: float,
         new_longitude: float,
         new_timestamp: datetime,
+        min_distance_km: float = 150.0,
         max_speed_kmh: float = 900.0,
     ) -> tuple[bool, dict | None]:
         """
@@ -366,6 +277,9 @@ class RedisGeoClient:
             new_latitude: New latitude
             new_longitude: New longitude
             new_timestamp: New transaction timestamp
+            min_distance_km: Closer cities are never impossible. Only the centre of a
+                city is known: who crosses the border between two provinces is in both
+                within minutes, although their centres are 100 km apart.
             max_speed_kmh: Maximum realistic speed (default: 900 km/h = fast jet)
 
         Returns:
@@ -412,7 +326,7 @@ class RedisGeoClient:
         }
 
         # Check if speed exceeds maximum
-        is_impossible = required_speed_kmh > max_speed_kmh
+        is_impossible = distance_km >= min_distance_km and required_speed_kmh > max_speed_kmh
 
         if is_impossible:
             logger.warning(

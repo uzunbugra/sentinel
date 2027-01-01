@@ -19,7 +19,7 @@ export function TechStack() {
           className="max-w-2xl"
         >
           <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-signal">
-            {"// Teknoloji Yigini"}
+            {"// Teknoloji Yığını"}
           </span>
           <h2 className="mt-3 font-display text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
             Doğru iş için doğru araç.
@@ -27,7 +27,7 @@ export function TechStack() {
           <p className="mt-4 text-muted leading-relaxed">
             Her katman, çözdüğü probleme en uygun teknolojiyle inşa edildi —
             graf döngüleri için graf veritabanı, coğrafi hız için geo-spatial
-            önbellek, istatistiksel aykırılık için denetimsiz model.
+            önbellek, aklama örüntüleri için etiketli veriyle eğitilmiş model.
           </p>
         </motion.div>
 

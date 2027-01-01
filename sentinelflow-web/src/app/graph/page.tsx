@@ -1,9 +1,13 @@
 "use client"
 
-import { useCallback, useEffect, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { DatabaseZap, Info, Network } from "lucide-react"
 
+import { Suspense } from "react"
+import { useSearchParams } from "next/navigation"
+
 import { NetworkGraph } from "@/components/dashboard/network-graph"
+import { AccountPayments } from "@/components/graph/account-payments"
 import { Header } from "@/components/layout/header"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/request-state"
 import { useWebSocket } from "@/hooks/use-websocket"
@@ -30,7 +34,12 @@ const severityStyle: Record<string, string> = {
 
 export default function GraphPage() {
   if (!config.features.enableNetworkGraph) return <GraphDisabled />
-  return <GraphView />
+  return (
+    // The address is only known in the browser.
+    <Suspense>
+      <GraphView />
+    </Suspense>
+  )
 }
 
 /** NEXT_PUBLIC_ENABLE_NETWORK_GRAPH=false turns the page and its links off. */
@@ -66,23 +75,35 @@ function GraphView() {
     void loadOverview()
   }, [loadOverview])
 
+  // A slow answer for an earlier account must not replace the one opened last.
+  const lastAccount = useRef(0)
   const openAccount = useCallback(async (target: string) => {
     const invalid = validateIban(target)
     setIbanError(invalid)
     if (invalid) return
+    const request = ++lastAccount.current
+    const show = (state: Load<AccountNetwork>) => {
+      if (request === lastAccount.current) setAccount({ iban: target, state })
+    }
     setIban(target)
-    setAccount({ iban: target, state: { phase: "loading" } })
+    show({ phase: "loading" })
     try {
-      const value = await fetchAccountNetwork(target)
-      setAccount({ iban: target, state: { phase: "done", value } })
+      show({ phase: "done", value: await fetchAccountNetwork(target) })
     } catch (error) {
-      setAccount({ iban: target, state: { phase: "error", error } })
+      show({ phase: "error", error })
     }
   }, [])
 
+  // Opened from an alert: /graph?iban=TR…
+  const linkedIban = useSearchParams()?.get("iban")
+  useEffect(() => {
+    if (linkedIban) void openAccount(linkedIban)
+  }, [linkedIban, openAccount])
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    void openAccount(iban.trim())
+    // Banks print an IBAN in groups of four.
+    void openAccount(iban.replace(/\s/g, ""))
   }
 
   return (
@@ -124,8 +145,11 @@ function GraphView() {
               {ibanError}
             </p>
           )}
-          {account && <AccountResult iban={account.iban} state={account.state} />}
+          {account && <AccountResult iban={account.iban} state={account.state} onAccount={openAccount} />}
         </section>
+
+        {/* Another account starts again with its first payments. */}
+        {account && <AccountPayments key={account.iban} iban={account.iban} onAccount={openAccount} />}
       </main>
     </div>
   )
@@ -153,7 +177,7 @@ function OverviewSection({
             <EmptyState message="Son 24 saatte grafikte işlem yok." />
           </div>
         ) : (
-          <NetworkGraph data={data} title="İşlem ağı (son 24 saat)" onRefresh={onRetry} />
+          <NetworkGraph data={data} title="İşlem ağı (son 24 saat)" onRefresh={onRetry} onAccount={onAccount} />
         )}
       </div>
       <RingList rings={rings} onAccount={onAccount} />
@@ -233,7 +257,15 @@ function RingList({ rings, onAccount }: { rings: FraudRing[] | null; onAccount: 
   )
 }
 
-function AccountResult({ iban, state }: { iban: string; state: Load<AccountNetwork> }) {
+function AccountResult({
+  iban,
+  state,
+  onAccount,
+}: {
+  iban: string
+  state: Load<AccountNetwork>
+  onAccount: (iban: string) => void
+}) {
   if (state.phase === "loading") return <LoadingState label="Komşuluk yükleniyor..." />
   if (state.phase === "error") return <ErrorState error={state.error} />
   if (state.value.kind === "not_found") {
@@ -254,7 +286,7 @@ function AccountResult({ iban, state }: { iban: string; state: Load<AccountNetwo
         {data.links.length} işlem (iki adıma kadar)
       </p>
       <div className="h-[380px]">
-        <NetworkGraph data={data} title="Hesap komşuluğu" />
+        <NetworkGraph data={data} title="Hesap komşuluğu" onAccount={onAccount} />
       </div>
     </div>
   )

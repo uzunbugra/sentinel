@@ -34,6 +34,15 @@ test("analyst turns an alert into a case and the timeline records each step", as
     has: page.getByRole("heading", { name: "Durum değişti" }),
   })
   await expect(statusEvent).toBeVisible()
-  await expect(statusEvent).toContainText("new → investigating")
+  await expect(statusEvent).toContainText("Yeni → İnceleniyor")
   await expect(statusEvent).toContainText("e2e_analyst")
+
+  // Assigned to a person from the list, which has nobody who cannot work on a case.
+  const assignment = page.getByRole("form", { name: "Atama" })
+  const person = assignment.getByLabel("Atanacak kişi")
+  await expect(person.getByRole("option", { name: "E2E admin (e2e_admin)" })).toBeAttached()
+  await expect(person.getByRole("option", { name: /e2e_viewer/ })).toHaveCount(0)
+  await person.selectOption({ label: "E2E analyst (e2e_analyst) – siz" })
+  await assignment.getByRole("button", { name: "Atamayı kaydet" }).click()
+  await expect(timeline.getByRole("heading", { name: "Vaka atandı" })).toBeVisible()
 })

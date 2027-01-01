@@ -15,7 +15,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from sentinelflow.database.models import AlertModel, Base
+from sentinelflow.database.models import AlertModel, Base, UserModel
 
 BASE_TIME = datetime(2026, 10, 12, 8, 0, tzinfo=timezone.utc)
 
@@ -33,6 +33,22 @@ def make_engine() -> Engine:
 def make_session(engine: Engine) -> Session:
     # Mirror production: no autoflush, objects stay usable after commit.
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)()
+
+
+def add_user(
+    session: Session, username: str, role: str = "analyst", status: str = "active"
+) -> UserModel:
+    user = UserModel(
+        username=username,
+        email=f"{username}@example.com",
+        password_hash="-",
+        full_name=f"{username} Soyad",
+        role=role,
+        status=status,
+    )
+    session.add(user)
+    session.commit()
+    return user
 
 
 def add_alert(
