@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+from matplotlib.axes import Axes
 
 pytest.importorskip("streamlit")
 
@@ -88,8 +89,10 @@ def test_starts_without_invented_alerts(panel) -> None:
     assert "Neo4j" not in text(app)
 
 
-def test_shows_the_alerts_of_the_topic(panel) -> None:
-    ring = {"ring_path": [A, B, C, A], "total_amount": 5.0}
+def test_shows_the_alerts_of_the_topic(panel, monkeypatch) -> None:
+    titles: list[str] = []  # the ring is a picture; its title is not in the page text
+    monkeypatch.setattr(Axes, "set_title", lambda self, label, **_: titles.append(label))
+    ring = {"ring_path": [A, B, C, A], "amounts_by_currency": {"TRY": 3.0, "USD": 2.0}}
     alerts = [alert("ml_model"), alert("circular_ring", evidence=ring), alert("blacklist_keyword")]
     app, created = panel(b"not json", *(json.dumps(a).encode() for a in alerts))
 
@@ -98,6 +101,7 @@ def test_shows_the_alerts_of_the_topic(panel) -> None:
     assert (state.model_alerts, state.fraud_rings, state.blacklist_hits) == (1, 1, 1)
     page = text(app)
     assert "1,500.00 EUR" in page
+    assert titles[-1].endswith("Total: 3.00 TRY + 2.00 USD")
     assert "<script>" not in page
     # One consumer for the whole session: a new one each time never receives anything.
     assert len(created) == 1

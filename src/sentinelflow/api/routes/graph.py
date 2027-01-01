@@ -43,7 +43,14 @@ class GraphNode(BaseModel):
     id: str
     label: str
     group: int = Field(default=0, description="0=normal, 1=fraud, 2=suspicious")
-    amount_total: float = 0.0
+    amount_total: float = Field(
+        default=0.0,
+        description="Sum of the amounts sent, whatever their currency; "
+        "use amounts_by_currency to show money",
+    )
+    amounts_by_currency: dict[str, float] = Field(
+        default_factory=dict, description="Amounts sent per currency (ISO 4217)"
+    )
     tx_count: int = 0
     city: str | None = None
     is_fraud: bool = False
@@ -55,6 +62,7 @@ class GraphEdge(BaseModel):
     source: str
     target: str
     amount: float
+    currency: str = "TRY"
     timestamp: str
     color: str | None = None
     is_fraud: bool = False
@@ -73,7 +81,13 @@ class FraudRing(BaseModel):
 
     ring_id: str
     accounts: list[str]
-    total_amount: float
+    total_amount: float = Field(
+        description="Sum of the payments, whatever their currency; "
+        "use amounts_by_currency to show money"
+    )
+    amounts_by_currency: dict[str, float] = Field(
+        default_factory=dict, description="Payments per currency (ISO 4217)"
+    )
     transaction_count: int
     detected_at: str
     severity: str = "high"
@@ -111,6 +125,14 @@ def _ask_graph(ask: Callable[[Any], T]) -> T:
         raise HTTPException(status_code=503, detail="Graph database not available") from e
 
 
+def _add_sent(node: GraphNode, record: dict[str, Any]) -> None:
+    """Count a payment of this account; currencies are never added together."""
+    amount, currency = record["amount"], record["currency"]
+    node.tx_count += 1
+    node.amount_total += amount
+    node.amounts_by_currency[currency] = node.amounts_by_currency.get(currency, 0.0) + amount
+
+
 # =============================================================================
 # Endpoints
 # =============================================================================
@@ -136,7 +158,8 @@ def get_graph_data(
     RETURN s.iban AS sender, r.iban AS receiver,
            s.name AS sender_name, r.name AS receiver_name,
            s.city AS sender_city, r.city AS receiver_city,
-           t.amount AS amount, t.timestamp AS timestamp,
+           t.amount AS amount, coalesce(t.currency, 'TRY') AS currency,
+           t.timestamp AS timestamp,
            t.fraud_type AS fraud_type
     ORDER BY t.timestamp DESC
     LIMIT $limit
@@ -169,8 +192,7 @@ def get_graph_data(
                 city=record["receiver_city"],
             )
 
-        nodes_map[sender_id].tx_count += 1
-        nodes_map[sender_id].amount_total += record["amount"]
+        _add_sent(nodes_map[sender_id], record)
 
         # fraud_type "none"/""/None değilse fraud olarak işaretle
         is_fraud = record.get("fraud_type") not in (None, "none", "")
@@ -186,6 +208,7 @@ def get_graph_data(
                 source=sender_id,
                 target=receiver_id,
                 amount=record["amount"],
+                currency=record["currency"],
                 timestamp=str(record["timestamp"]),
                 color="#ef4444" if is_fraud else "#334155",
                 is_fraud=is_fraud,
@@ -233,9 +256,10 @@ def get_fraud_rings(
             ring_id=ring["ring_id"],
             accounts=ring["path"],
             total_amount=ring["total_amount"],
+            amounts_by_currency=ring["amounts_by_currency"],
             transaction_count=ring["transaction_count"],
             detected_at=datetime.now(timezone.utc).isoformat(),
-            severity="critical" if ring["total_amount"] > 100000 else "high",
+            severity=ring["severity"],
         )
         for ring in rings
     ]
@@ -258,7 +282,8 @@ def get_account_network(
     WITH DISTINCT startNode(rel) AS s, endNode(rel) AS r, rel AS t
     RETURN s.iban AS sender, r.iban AS receiver,
            s.name AS sender_name, r.name AS receiver_name,
-           t.amount AS amount, t.timestamp AS timestamp
+           t.amount AS amount, coalesce(t.currency, 'TRY') AS currency,
+           t.timestamp AS timestamp
     LIMIT 200
     """
 
@@ -290,14 +315,14 @@ def get_account_network(
                 group=2 if record["receiver"] == iban else 0,
             )
 
-        nodes_map[sender_id].tx_count += 1
-        nodes_map[sender_id].amount_total += record["amount"]
+        _add_sent(nodes_map[sender_id], record)
 
         edges.append(
             GraphEdge(
                 source=sender_id,
                 target=receiver_id,
                 amount=record["amount"],
+                currency=record["currency"],
                 timestamp=str(record["timestamp"]),
                 color="#3b82f6" if is_center else "#334155",
             )

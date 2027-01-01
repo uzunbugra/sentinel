@@ -64,7 +64,7 @@ src/sentinelflow/
 ├── ml/             # SAML-D verisi, fs-1 özellikleri, eğitim, artifact, servis (ADR 0003)
 ├── processor/      # Ana motor: detector, graph_engine, redis_geo, alert_writer
 ├── repository/     # Alert/Case/Event kalıcı katman soyutlamaları
-└── dashboard/      # Streamlit operasyon paneli (app.py + i18n)
+└── dashboard/      # Streamlit operasyon paneli (app.py)
 ```
 
 Not: `patterns/`, `core/`, `middleware/`, `security/`, `compliance/`, `monitoring/`
