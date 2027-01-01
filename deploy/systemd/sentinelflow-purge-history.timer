@@ -1,0 +1,9 @@
+[Unit]
+Description=Weekly SentinelFlow transaction history cleanup
+
+[Timer]
+OnCalendar=Sun *-*-* 04:15:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
