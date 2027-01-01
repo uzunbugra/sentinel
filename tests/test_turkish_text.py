@@ -143,3 +143,10 @@ def test_occupation_in_capitals() -> None:
 )
 def test_chat_understands_capitals(message: str, intent: str) -> None:
     assert detect_intent(message)[0] == intent
+
+
+@pytest.mark.parametrize("occupation", ["", "  "])
+def test_an_unknown_occupation_is_not_a_politician(occupation: str) -> None:
+    profile = CustomerProfile(occupation=occupation)
+    risk = CustomerRiskScorer()._assess_occupation_risk(profile)
+    assert risk == (5.0, "Meslek bilgisi yok")

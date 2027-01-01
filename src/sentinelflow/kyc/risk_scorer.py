@@ -490,7 +490,9 @@ class CustomerRiskScorer:
 
     def _assess_occupation_risk(self, profile: CustomerProfile) -> tuple[float, str]:
         """Assess occupation risk."""
-        occupation = profile.occupation
+        occupation = profile.occupation.strip()
+        if not occupation:
+            return 5.0, "Meslek bilgisi yok"
 
         if occupation in HIGH_RISK_OCCUPATIONS:
             return (
