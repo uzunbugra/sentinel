@@ -11,7 +11,7 @@ import pytest
 from sentinelflow.api.routes.chat import detect_intent
 from sentinelflow.geo import get_city_coordinates
 from sentinelflow.kyc.risk_scorer import CustomerProfile, CustomerRiskScorer
-from sentinelflow.kyc.screening import PEPScreener, SanctionsChecker
+from sentinelflow.kyc.screening import CombinedScreener, PEPScreener, SanctionsChecker
 from sentinelflow.processor.detector import FraudDetectorService
 from sentinelflow.text import fold_case, fold_text
 
@@ -104,6 +104,51 @@ def test_pep_screening_finds_the_name(name: str) -> None:
 @pytest.mark.parametrize("name", ["YASAK KİŞİ", "yasak kisi", "BANNED PERSON"])
 def test_sanctions_screening_finds_the_name(name: str) -> None:
     assert any(m.match_score == 100 for m in SanctionsChecker().check(name).matches)
+
+
+@pytest.mark.parametrize("name", ["Lütfi Yılmaz", "Mehmet Valioğlu", "Ali Veli", "Kişi", "!!!"])
+def test_screening_compares_whole_words(name: str) -> None:
+    """ "Lütfi" holds the letters of the alias "TF", and "Valioğlu" those of "Vali"."""
+    people = [m.matched_name for m in CombinedScreener().screen_full(name).matches]
+    assert people == (["Yasak Kişi"] if name == "Kişi" else [])
+
+
+@pytest.mark.parametrize(
+    ("name", "person"),
+    [
+        ("Ahmet Politika", "Ahmet Politikacı"),
+        ("Sayın Ahmet Politikacı", "Ahmet Politikacı"),
+        ("Ahmet-Politikacı", "Ahmet Politikacı"),
+        ("Ali", "Ali Akraba"),
+        ("T.F.", "Terror Financer"),
+        ("TF Ltd", "Terror Financer"),
+    ],
+)
+def test_screening_still_finds_a_part_of_a_name(name: str, person: str) -> None:
+    (match,) = CombinedScreener().screen_full(name).matches
+    assert match.matched_name == person
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Yas-ak Kişi",
+        "Yasak Ki.şi",
+        "Yas\u200bak Kişi",  # zero width space
+        "Yas\u00adak Kişi",  # soft hyphen
+        "Yas\u034fak Kişi",  # combining grapheme joiner
+        "Yas_ak Kişi",
+        "Y.a.s.a.k K.i.ş.i",
+        "Yas-ak-Kişi",
+        "Yasak\u200bKişi",
+        "Ya sak Ki şi",
+    ],
+)
+def test_screening_sees_through_characters_inside_a_name(name: str) -> None:
+    (match,) = CombinedScreener().screen_full(name).matches
+    assert (match.matched_name, match.match_score) == ("Yasak Kişi", 100)
+    (match,) = CombinedScreener().screen_full(f"Sayın {name} Ltd").matches
+    assert (match.matched_name, match.match_score) == ("Yasak Kişi", 90)
 
 
 def test_match_id_is_the_same_in_every_process() -> None:
