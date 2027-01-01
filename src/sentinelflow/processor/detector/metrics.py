@@ -57,6 +57,11 @@ class DetectorMetrics(Collector):
         }.items():
             alerts.add_metric([fraud_type], count)
         yield alerts
+        yield GaugeMetricFamily(
+            f"{PREFIX}_alerts_waiting",
+            "Alerts that wait for the database",
+            value=writer.stats["alerts_waiting"] if writer else 0,
+        )
         # The detector runs on without these; nothing else shows that one is missing.
         parts = GaugeMetricFamily(
             f"{PREFIX}_component_up",

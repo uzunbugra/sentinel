@@ -138,7 +138,7 @@ def test_published_alert_persists_the_evidence(tmp_path):
     written = []
 
     class _Writer:
-        def write(self, alert_create):
+        def write(self, alert_create, announce=None):
             written.append(alert_create)
             return None
 

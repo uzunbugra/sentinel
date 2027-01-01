@@ -55,6 +55,8 @@ class AlertRepository:
         alert_data: AlertCreate | dict[str, Any],
         *,
         idempotency_key: str | None = None,
+        alert_id: str | None = None,
+        detected_at: datetime | None = None,
     ) -> Alert:
         """
         Create a new alert (sync).
@@ -62,6 +64,8 @@ class AlertRepository:
         Args:
             alert_data: Alert data (AlertCreate or dict)
             idempotency_key: Optional key for idempotent writes (default: transaction_id)
+            alert_id: Id that was already given out for this alert (default: a new one)
+            detected_at: Time of detection, if the alert is stored later (default: now)
 
         Returns:
             Created Alert
@@ -78,7 +82,7 @@ class AlertRepository:
             return Alert.model_validate(existing.to_dict())
 
         # Create new alert
-        alert_id = generate_alert_id()
+        alert_id = alert_id or generate_alert_id()
         now = datetime.now(timezone.utc)
 
         # Serialize evidence
@@ -116,7 +120,7 @@ class AlertRepository:
             evidence=evidence_data,
             related_transactions=alert_data.related_transactions or [],
             related_accounts=alert_data.related_accounts or [],
-            detected_at=now,
+            detected_at=detected_at or now,
             updated_at=now,
         )
 

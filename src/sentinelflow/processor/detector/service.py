@@ -15,7 +15,7 @@ Architecture:
 
 from __future__ import annotations
 
-from confluent_kafka import Consumer, Producer
+from confluent_kafka import Consumer, Message, Producer
 from loguru import logger
 from rich.console import Console
 
@@ -80,6 +80,8 @@ class FraudDetectorService(RuntimeMixin):
         # Control flags
         self._running = False
         self._consumer: Consumer | None = None
+        self._held: Message | None = None  # its alerts wait for the database
+        self._scored_id = ""  # the last transaction; its history is stored after its alerts
         self._producer: Producer | None = None
 
         # Detection engines (initialized lazily)
@@ -113,13 +115,15 @@ class FraudDetectorService(RuntimeMixin):
             "group.id": self.consumer_group,
             "auto.offset.reset": "latest",
             "enable.auto.commit": True,
+            # Only what the detector is done with: see RuntimeMixin._handle_next_message
+            "enable.auto.offset.store": False,
             "auto.commit.interval.ms": 5000,
             "session.timeout.ms": 30000,
             "max.poll.interval.ms": 300000,
         }
 
         self._consumer = Consumer(config)
-        self._consumer.subscribe([self.topic_in])
+        self._consumer.subscribe([self.topic_in], on_assign=self._keep_start)
         logger.info(f"Kafka consumer subscribed to: {self.topic_in}")
 
     def _init_kafka_producer(self) -> None:
@@ -211,9 +215,16 @@ class FraudDetectorService(RuntimeMixin):
 
     def _close_connections(self) -> None:
         """Close all connections gracefully."""
+        # Alerts that still wait are not lost: their transaction is read again
+        if self._held:
+            self._release_held(now=True)
         if self._consumer:
             self._consumer.close()
             self._consumer = None
+
+        if self._alert_writer:
+            self._alert_writer.close()
+            self._alert_writer = None
 
         if self._producer:
             self._producer.flush(timeout=10)

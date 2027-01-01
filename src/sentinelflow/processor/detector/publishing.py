@@ -6,9 +6,10 @@
 from __future__ import annotations
 
 import json
+from copy import copy
 
-from confluent_kafka import KafkaException
 from loguru import logger
+from rich.markup import escape
 from rich.panel import Panel
 
 from sentinelflow.contracts import Evidence
@@ -42,7 +43,10 @@ class AlertPublishingMixin(DetectorBase):
 
     def _publish_alert(self, alert: FraudAlert) -> None:
         """
-        Publish a fraud alert to Kafka and persist to PostgreSQL.
+        Persist a fraud alert to PostgreSQL, then publish it to Kafka.
+
+        In a database outage it is published when it is stored: the live stream
+        of the API skips an alert that is not in the database yet.
 
         Args:
             alert: FraudAlert to publish
@@ -50,6 +54,7 @@ class AlertPublishingMixin(DetectorBase):
         # Step 1: Persist to PostgreSQL (if enabled)
         if self._alert_writer:
             try:
+                from sentinelflow.contracts import Alert
                 from sentinelflow.processor.alert_writer import create_alert_from_detection
 
                 # Convert FraudAlert to AlertCreate
@@ -78,16 +83,24 @@ class AlertPublishingMixin(DetectorBase):
                     related_transactions=alert.related_transactions or None,
                 )
 
-                persisted = self._alert_writer.write(alert_create)
+                def announce(stored: Alert) -> None:
+                    alert.alert_id = stored.alert_id  # Use DB-generated ID
+                    self._send_to_kafka(alert)
+
+                persisted = self._alert_writer.write(alert_create, announce=announce)
                 if persisted:
-                    alert.alert_id = persisted.alert_id  # Use DB-generated ID
-                    logger.debug(f"Alert persisted to PostgreSQL: {alert.alert_id}")
+                    alert.alert_id = persisted.alert_id
+                    return
 
             except Exception as e:
                 logger.error(f"Failed to persist alert to PostgreSQL: {e}")
                 self.stats.errors += 1
 
-        # Step 2: Publish to Kafka
+        # Not stored by this detector, or it can never be stored
+        self._send_to_kafka(alert)
+
+    def _send_to_kafka(self, alert: FraudAlert) -> None:
+        """Announce an alert on the Kafka topic."""
         if self._producer is None:
             logger.warning("Kafka producer not available")
             return
@@ -105,7 +118,7 @@ class AlertPublishingMixin(DetectorBase):
 
             logger.debug(f"Alert published to Kafka: {alert.alert_id}")
 
-        except KafkaException as e:
+        except Exception as e:  # also BufferError, when Kafka is away and the queue is full
             logger.error(f"Failed to publish alert to Kafka: {e}")
             self.stats.errors += 1
 
@@ -118,6 +131,11 @@ class AlertPublishingMixin(DetectorBase):
             "critical": "red bold",
         }
         color = severity_colors.get(alert.severity, "red")
+        # Names and descriptions come from the payer: "[/b]" in them is not markup.
+        alert = copy(alert)
+        for name, value in list(vars(alert).items()):
+            if type(value) is str:
+                setattr(alert, name, escape(value))
 
         # Build alert panel
         content = f"""

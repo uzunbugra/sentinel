@@ -67,6 +67,19 @@ def test_risk_score_never_writes(scorer: TransactionScorer) -> None:
     assert store.saved == []
 
 
+def test_the_caller_can_save_after_its_alert(scorer: TransactionScorer) -> None:
+    store = FakeStore()
+    scorer.attach_store(store)
+    for _ in range(2):  # sent again, because the alert was not stored
+        assert scorer.score(TX, record=True, save=False) is not None
+        assert store.saved == []
+    assert scorer.score(TX, record=False) is not None
+    assert store.saved == []
+    scorer.save("TXN-1")
+    scorer.save("TXN-1")
+    assert store.saved == [("TXN-1", MODEL_VERSION)]
+
+
 def test_history_is_saved_without_a_model(tmp_path: Path) -> None:
     scorer, store = build_scorer(tmp_path / "missing"), FakeStore()
     scorer.attach_store(store)

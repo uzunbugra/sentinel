@@ -5,6 +5,7 @@ Same disposable database and rules as ``test_postgres_cases.py``.
 
 from __future__ import annotations
 
+import json
 import random
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
@@ -16,18 +17,21 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
+from test_alerts_not_lost import TX as ALERT_TX
+from test_alerts_not_lost import Database, Topic, _detector, _read
 from test_postgres_cases import POSTGRES_URL, _reset_schema, pytestmark  # noqa: F401
 
 from sentinelflow.database import postgres
 from sentinelflow.database.models import Base, TransactionSummaryModel
-from sentinelflow.ml.features import AccountHistory
+from sentinelflow.ml.features import FEATURE_NAMES, AccountHistory
 from sentinelflow.ml.serving import (
     ScoreResult,
     TransactionScorer,
     build_scorer,
     canonical_transaction,
 )
-from sentinelflow.repository import purge_history, transaction_repository
+from sentinelflow.processor.detector import FraudDetectorService
+from sentinelflow.repository import AlertRepository, purge_history, transaction_repository
 from sentinelflow.repository.transaction_repository import TransactionRepository
 
 T0 = datetime(2026, 11, 2, 9, 0, tzinfo=timezone.utc)
@@ -144,6 +148,52 @@ def test_database_outage_does_not_change_the_vectors_after_a_restart(
     np.testing.assert_array_equal(
         restarted.history.features_for(probe), plain.history.features_for(probe)
     )
+
+
+class ModelService:
+    """Every payment without an earlier one of its sender is fraud."""
+
+    metadata = None
+    is_loaded = True
+
+    def score(self, vector) -> ScoreResult:
+        first = not vector[FEATURE_NAMES.index("sender_tx_count_24h")]
+        return ScoreResult("m-1", "fs-1", 0.9 if first else 0.1, 0.5, bool(first), 0.0, ())
+
+
+@pytest.mark.parametrize("down", ["alerts", "nothing"])
+def test_the_model_raises_its_alert_again_after_a_crash(factory, tmp_path, down):
+    """PostgreSQL takes the history but not the alert; then the process is killed.
+
+    With its history stored, the transaction would be a duplicate the next time.
+    """
+
+    database = Database(factory)
+
+    def detector() -> FraudDetectorService:
+        service = _detector(tmp_path, database)
+        service._scorer.service = ModelService()
+        service._scorer.attach_store(TransactionRepository(factory))
+        return service
+
+    topic = Topic()
+    first = detector()
+    topic.assign(first)
+    topic.values.append(json.dumps({**ALERT_TX, "description": "kira"}).encode())
+    database.up = down != "alerts"
+    if down == "nothing":  # killed between the two writes
+        first._scorer.save = lambda transaction_id: None
+    _read(first, topic)
+    assert first.stats.ml_model_hits == 1
+
+    database.up = True
+    second = detector()
+    topic.assign(second)
+    _read(second, topic)
+    with factory() as session:
+        (alert,), _ = AlertRepository(session).list()
+    assert (alert.transaction_id, alert.fraud_type) == ("T-1", "ml_model")
+    assert detector()._scorer.history.recorded == 1  # stored after its alert
 
 
 @pytest.mark.parametrize("change", [{"sender_iban": "X" * 40}, {"sender_name": "a\x00b"}])
