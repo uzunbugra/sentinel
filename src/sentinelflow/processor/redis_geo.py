@@ -201,7 +201,7 @@ class RedisGeoClient:
         self,
         host: str | None = None,
         port: int | None = None,
-        db: int = 0,
+        db: int | None = None,
         password: str | None = None,
         ttl_hours: int = 24,
     ) -> None:
@@ -211,7 +211,7 @@ class RedisGeoClient:
         Args:
             host: Redis host (default: from config)
             port: Redis port (default: from config)
-            db: Redis database number
+            db: Redis database number (default: from config)
             password: Redis password (optional)
             ttl_hours: TTL for location entries in hours
         """
@@ -219,7 +219,7 @@ class RedisGeoClient:
 
         self._host = host or os.getenv("REDIS_HOST") or settings.redis.host
         self._port = port or int(os.getenv("REDIS_PORT", "0")) or settings.redis.port
-        self._db = db
+        self._db = settings.redis.db if db is None else db
         self._password = password or os.getenv("REDIS_PASSWORD") or settings.redis.password
         self._ttl_seconds = ttl_hours * 3600
 

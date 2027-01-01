@@ -102,8 +102,8 @@ class DetectionChecksMixin(DetectorBase):
             # Step 2: Check for rings that this transaction closes
             rings = self._graph_engine.detect_fraud_rings(
                 sender_iban=tx_data.get("sender_iban"),
-                min_hops=3,
-                max_hops=5,
+                min_hops=self.settings.fraud.circular_min_depth,
+                max_hops=self.settings.fraud.circular_max_depth,
                 transaction_id=tx_data.get("transaction_id"),
             )
 

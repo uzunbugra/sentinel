@@ -27,7 +27,6 @@ class KafkaSettings(BaseSettings):
         default="transactions", description="Topic for incoming transactions"
     )
     topic_alerts: str = Field(default="alerts", description="Topic for fraud alerts")
-    consumer_group: str = Field(default="sentinelflow-consumers", description="Consumer group ID")
 
 
 class Neo4jSettings(BaseSettings):
@@ -74,7 +73,7 @@ class FraudDetectionSettings(BaseSettings):
         description="Minimum cycle length to detect",
     )
     circular_max_depth: int = Field(
-        default=6,
+        default=5,
         le=10,
         validation_alias=AliasChoices("circular_max_depth", "CIRCULAR_TRANSACTION_MAX_DEPTH"),
         description="Maximum cycle length to search",
@@ -85,27 +84,6 @@ class FraudDetectionSettings(BaseSettings):
         default=900.0,
         validation_alias=AliasChoices("max_travel_speed_kmh", "IMPOSSIBLE_TRAVEL_MAX_SPEED_KMH"),
         description="Maximum plausible travel speed (commercial flight ~900 km/h)",
-    )
-    time_window_minutes: int = Field(
-        default=30,
-        validation_alias=AliasChoices("time_window_minutes", "TRANSACTION_TIME_WINDOW_MINUTES"),
-        description="Time window for travel analysis",
-    )
-
-    # NLP blacklist
-    blacklist_keywords: list[str] = Field(
-        default_factory=lambda: [
-            "betting",
-            "casino",
-            "gambling",
-            "poker",
-            "crypto",
-            "bitcoin",
-            "exchange",
-            "offshore",
-            "anonymous",
-        ],
-        description="Keywords to flag in transaction descriptions",
     )
 
     @field_validator("circular_max_depth")
@@ -165,7 +143,6 @@ class Settings(BaseSettings):
 
     # Application metadata
     app_name: str = Field(default="SentinelFlow")
-    debug: bool = Field(default=False)
     log_level: str = Field(default="INFO")
 
     # Nested settings
