@@ -78,6 +78,9 @@ interface LoadedPage {
   known: ReadonlySet<string>
 }
 
+// Live alerts of this time share one reload.
+const RELOAD_DELAY_MS = 1000
+
 const NOTHING_LOADED: LoadedPage = { alerts: [], total: 0, known: new Set() }
 
 function fromLive(live: LiveAlert): Alert {
@@ -148,7 +151,6 @@ export default function AlertsPage() {
         const data = await apiRequest<AlertsResponse>(`${config.endpoints.alerts}?${params}`)
         if (!current) return
         setLoaded({ alerts: data.alerts, total: data.total, known })
-        setChanges({})
       } catch (e) {
         if (current) setListError(e)
       } finally {
@@ -174,17 +176,20 @@ export default function AlertsPage() {
     )
   }, [wsAlerts, loaded, severityFilter, fraudTypeFilter])
 
-  const total = loaded.total + arrived.length
   const alerts = useMemo(() => {
     const rows = page === 1 ? [...arrived.map(fromLive), ...loaded.alerts] : loaded.alerts
     return rows.slice(0, pageSize).map((a) => ({ ...a, ...changes[a.alert_id] }))
   }, [arrived, loaded, changes, page, pageSize])
 
-  // The stream keeps only its latest alerts; load again before some are missed.
-  const pageIsLive = arrived.length >= pageSize
+  // Only the API knows the total: the last answer can already count an alert that the
+  // stream delivers later. So live alerts are never added up, the page loads again.
+  const total = Math.max(loaded.total, alerts.length)
+  const outdated = arrived.length > 0
   useEffect(() => {
-    if (pageIsLive) reload()
-  }, [pageIsLive])
+    if (!outdated) return
+    const timer = setTimeout(reload, RELOAD_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [outdated, loaded])
 
   // Alerts raised while the stream was down are only in the list.
   const wasConnected = useRef(false)

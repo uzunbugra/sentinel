@@ -449,10 +449,10 @@ describe("Canlı alarmlar", () => {
   })
 
   /** Opens the page on `listResponse` and returns a way to deliver live alerts. */
-  async function openPage() {
-    mockApi.mockResolvedValue(listResponse)
+  async function openPage(response = listResponse) {
+    mockApi.mockResolvedValue(response)
     const view = render(<AlertsPage />)
-    await screen.findByText("1 toplam")
+    await screen.findByText(`${response.total} toplam`)
     return {
       user: userEvent.setup(),
       deliver: (...alerts: ReturnType<typeof live>[]) => {
@@ -470,14 +470,34 @@ describe("Canlı alarmlar", () => {
     const { deliver } = await openPage()
     mockApi.mockResolvedValue({ ...listResponse, total: 26 })
     deliver(...Array.from({ length: 25 }, (_, n) => live(25 - n)))
+    expect(screen.getByText("Canlı 25 → Ayşe Demir")).toBeInTheDocument()
 
-    expect(await screen.findByText("26 toplam")).toBeInTheDocument()
-    await waitFor(() => expect(mockApi).toHaveBeenCalledTimes(2))
-    deliver(live(26))
-    expect(await screen.findByText("27 toplam")).toBeInTheDocument()
-    expect(screen.getByText("Canlı 26 → Ayşe Demir")).toBeInTheDocument()
+    expect(await screen.findByText("26 toplam", {}, { timeout: 2000 })).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 1200))
     expect(mockApi).toHaveBeenCalledTimes(2)
   })
+
+  it.each(["istek sürerken", "yanıttan hemen sonra"])(
+    "2. sayfada, toplamın zaten içerdiği alarm %s gelince iki kez sayılmaz",
+    async (when) => {
+      const { user, deliver } = await openPage({ ...listResponse, total: 40 })
+      let answer: (value: unknown) => void = () => {}
+      mockApi.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+      mockApi.mockResolvedValue({ ...listResponse, page: 2, total: 41 })
+      await user.click(screen.getByRole("button", { name: "Sonraki" }))
+
+      if (when === "istek sürerken") deliver(live(1))
+      await act(async () => answer({ ...listResponse, page: 2, total: 41 }))
+      if (when !== "istek sürerken") deliver(live(1))
+      expect(screen.getByText("41 toplam")).toBeInTheDocument()
+
+      // The page settles with one more request.
+      await waitFor(() => expect(mockApi).toHaveBeenCalledTimes(3), { timeout: 2000 })
+      await new Promise((resolve) => setTimeout(resolve, 1200))
+      expect(screen.getByText("41 toplam")).toBeInTheDocument()
+      expect(mockApi).toHaveBeenCalledTimes(3)
+    }
+  )
 
   it("filtreye uymayan canlı alarmı listeye ve toplama eklemez", async () => {
     const { user, deliver } = await openPage()
