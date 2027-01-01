@@ -9,7 +9,7 @@ Contract: docs/contracts/sprint3-case-api.md.
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from case_db import BASE_TIME, add_alert, make_engine, make_session
+from case_db import BASE_TIME, add_alert, add_user, make_engine, make_session
 
 from sentinelflow.contracts import CaseCreate, CaseStatus, EventType
 from sentinelflow.contracts.case import CaseUpdate
@@ -34,6 +34,8 @@ def session():
     add_alert(s, "A2", amount=500.0, severity="critical", minutes=5)
     add_alert(s, "A3", amount=250.0, severity="low", minutes=10)
     add_alert(s, "DISMISSED", dismissed=True)
+    for username in ("analyst1", "analyst2"):
+        add_user(s, username)
     yield s
     s.close()
     engine.dispose()

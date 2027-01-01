@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import userEvent from "@testing-library/user-event"
-import { render, screen, within } from "@testing-library/react"
+import { act, render, screen, within } from "@testing-library/react"
 import type { User } from "@/lib/auth"
 
 const mocks = vi.hoisted(() => ({ user: null as User | null }))
@@ -20,6 +20,7 @@ vi.mock("@/hooks/use-websocket", () => ({
 }))
 
 import { apiRequest, ApiError } from "@/lib/auth"
+import { KYC_EXAMPLES } from "@/lib/kyc"
 import { clean, pepExact, sanctionsAlias } from "@/test/kyc-fixtures"
 import KycPage from "./page"
 
@@ -102,5 +103,19 @@ describe("KycPage", () => {
     render(<KycPage />)
     await userEvent.click(screen.getByRole("button", { name: "Ayşe Temiz" }))
     expect(await screen.findByText("Bu işlem için yetkiniz yok.")).toBeInTheDocument()
+  })
+
+  it("keeps the last screening when an earlier one answers late", async () => {
+    let answerFirst!: (value: unknown) => void
+    mockApi.mockReturnValueOnce(new Promise((done) => { answerFirst = done }))
+    render(<KycPage />)
+    const [first, second] = KYC_EXAMPLES
+    await userEvent.click(screen.getByRole("button", { name: first }))
+    mockApi.mockResolvedValueOnce(clean)
+    await userEvent.click(screen.getByRole("button", { name: second }))
+    const shown = (await within(result()).findByTestId("kyc-recommendation")).textContent
+    await act(async () => { answerFirst(sanctionsAlias) })
+    expect(within(result()).getByTestId("kyc-recommendation")).toHaveTextContent(shown!)
+    expect(within(result()).queryByText(/Yasak Kişi/)).toBeNull()
   })
 })

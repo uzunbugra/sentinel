@@ -7,8 +7,10 @@ const mocks = vi.hoisted(() => ({
   user: null as User | null,
   wsAlerts: [] as Record<string, unknown>[],
   isConnected: false,
+  query: "",
 }))
 vi.mock("@/lib/auth", async (orig) => ({ ...(await orig()), apiRequest: vi.fn() }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.query) }))
 vi.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({
     user: mocks.user,
@@ -99,6 +101,7 @@ beforeEach(() => {
   mocks.user = null
   mocks.wsAlerts = []
   mocks.isConnected = false
+  mocks.query = ""
   mockApi.mockReset()
 })
 
@@ -251,6 +254,27 @@ describe("Alarmdan vaka akışı", () => {
 })
 
 describe("Alarmlar sayfası", () => {
+  it("adresteki alarm listede olmasa da açılır", async () => {
+    mocks.query = "alert=ALERT-OLD"
+    const old = { ...sampleAlert, alert_id: "ALERT-OLD", sender_name: "Eski Gönderen" }
+    mockApi.mockImplementation(async (url) => url.endsWith("/alerts/ALERT-OLD") ? old : listResponse)
+    render(<AlertsPage />)
+    expect(await screen.findByText("Eski Gönderen")).toBeInTheDocument()
+    expect(screen.getByText("Ali Yılmaz → Ayşe Demir")).toBeInTheDocument()
+  })
+
+  it("adresteki alarm yoksa bunu söyler; listeden başka alarm seçilebilir", async () => {
+    mocks.query = "alert=ALERT-YOK"
+    mockApi.mockImplementation(async (url) => {
+      if (url.endsWith("/alerts/ALERT-YOK")) throw new ApiError(404, "Alert ALERT-YOK not found")
+      return listResponse
+    })
+    render(<AlertsPage />)
+    expect(await screen.findByText("ALERT-YOK numaralı alarm bulunamadı.")).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByText("Ali Yılmaz → Ayşe Demir"))
+    expect(screen.getByRole("heading", { name: "Alarm Detayı" })).toBeInTheDocument()
+  })
+
   it("adlandırılmış filtrelerden Tab ve Enter ile alarm detayına ulaşılır", async () => {
     mockApi.mockResolvedValue(listResponse)
     render(<AlertsPage />)
@@ -260,6 +284,8 @@ describe("Alarmlar sayfası", () => {
     expect(screen.getByRole("combobox", { name: "Seviye filtresi" })).toHaveFocus()
     await user.tab()
     expect(screen.getByRole("combobox", { name: "Tip filtresi" })).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole("combobox", { name: "Durum filtresi" })).toHaveFocus()
     await user.tab()
     expect(screen.getByRole("button", { name: "Yenile" })).toHaveFocus()
     await user.tab()
@@ -423,6 +449,17 @@ describe("Alarmlar sayfası", () => {
     expect(screen.queryByRole("button", { name: "Vaka Oluştur" })).toBeNull()
   })
 
+  it("alarmdaki hesaplardan ağ grafiğine gidilir; IBAN olmayan değere bağlantı verilmez", async () => {
+    mocks.user = viewer
+    mockApi.mockResolvedValue({ ...listResponse, alerts: [{ ...sampleAlert, receiver_iban: "8000A1" }] })
+    render(<AlertsPage />)
+    await userEvent.setup().click(await screen.findByText("Ali Yılmaz → Ayşe Demir"))
+    const links = screen.getAllByRole("link", { name: /ağ grafiğinde aç/ })
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAttribute("href", `/graph?iban=${sampleAlert.sender_iban}`)
+    expect(screen.getByText("8000A1")).toBeInTheDocument()
+  })
+
   it("analyst alarmı reddettiğinde satır güncellenir", async () => {
     mocks.user = analyst
     mockApi.mockResolvedValue(listResponse)
@@ -574,5 +611,47 @@ describe("Canlı alarmlar", () => {
     mockApi.mockResolvedValue({ ...live(1), ...dismissal })
     await user.click(screen.getByRole("button", { name: "Reddet (False Positive)" }))
     expect(await screen.findByText("(Reddedildi)")).toBeInTheDocument()
+  })
+
+  it("açık alarmları süzer; reddedilen alarm listeden çıkar, sayfa boşalınca öncekine dönülür", async () => {
+    mocks.user = analyst
+    const stored = Array.from({ length: 21 }, (_, n) => ({
+      ...sampleAlert, alert_id: `alert-${n}`, sender_name: `Gönderen ${n}`, is_dismissed: false,
+    }))
+    mockApi.mockImplementation(async (endpoint, options) => {
+      if (options?.method === "POST") {
+        stored[20].is_dismissed = true
+        return stored[20]
+      }
+      const params = new URL(endpoint, "http://x").searchParams
+      const wanted = params.get("is_dismissed")
+      const found = stored.filter((a) => !wanted || String(a.is_dismissed) === wanted)
+      const start = (Number(params.get("page")) - 1) * 20
+      return { total: found.length, page: 1, page_size: 20, alerts: found.slice(start, start + 20) }
+    })
+    render(<AlertsPage />)
+    const user = userEvent.setup()
+    await screen.findByText("21 toplam")
+    await user.selectOptions(screen.getByLabelText("Durum filtresi"), "Açık")
+    await waitFor(() => expect(mockApi.mock.lastCall![0]).toContain("is_dismissed=false"))
+    await user.click(await screen.findByRole("button", { name: "Sonraki" }))
+    await user.click(await screen.findByText("Gönderen 20 → Ayşe Demir"))
+    await user.click(screen.getByRole("button", { name: "Reddet (False Positive)" }))
+
+    expect(await screen.findByText("20 toplam", undefined, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByText("Gönderen 0 → Ayşe Demir")).toBeInTheDocument()
+    expect(screen.getByText("Alarm Detayı")).toBeInTheDocument()
+
+    await user.selectOptions(screen.getByLabelText("Durum filtresi"), "Reddedilmiş")
+    expect(await screen.findByText("1 toplam")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /Gönderen 20 →/ })).toBeInTheDocument()
+  })
+
+  it("reddedilmiş alarmlar süzülürken yeni alarm listeye girmez", async () => {
+    const { user, deliver } = await openPage()
+    await user.selectOptions(screen.getByLabelText("Durum filtresi"), "Reddedilmiş")
+    await waitFor(() => expect(mockApi.mock.lastCall![0]).toContain("is_dismissed=true"))
+    deliver(live(1))
+    expect(screen.queryByText("Canlı 1 → Ayşe Demir")).toBeNull()
   })
 })
