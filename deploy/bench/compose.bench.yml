@@ -77,7 +77,5 @@ volumes:
     name: sentinelflow-bench-neo4j-logs
   redis_data:
     name: sentinelflow-bench-redis-data
-  neo4j_plugins:
-    name: sentinelflow-bench-neo4j-plugins
   prometheus_data:
     name: sentinelflow-bench-prometheus-data
