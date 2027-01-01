@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import replace
+from copy import copy
 
 from loguru import logger
 from rich.markup import escape
@@ -93,7 +93,10 @@ class AlertPublishingMixin:
         }
         color = severity_colors.get(alert.severity, "red")
         # Names and descriptions come from the payer: "[/b]" in them is not markup.
-        alert = replace(alert, **{k: escape(v) for k, v in vars(alert).items() if type(v) is str})
+        alert = copy(alert)
+        for name, value in list(vars(alert).items()):
+            if type(value) is str:
+                setattr(alert, name, escape(value))
 
         # Build alert panel
         content = f"""
