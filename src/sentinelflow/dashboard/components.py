@@ -13,6 +13,7 @@ Provides modular UI components:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -90,8 +91,8 @@ def metric_row(metrics: list[dict[str, Any]]) -> None:
 
 def alert_card(
     alert: dict[str, Any],
-    on_investigate: callable = None,
-    on_dismiss: callable = None,
+    on_investigate: Callable[..., Any] | None = None,
+    on_dismiss: Callable[..., Any] | None = None,
 ) -> None:
     """
     Display a fraud alert card.

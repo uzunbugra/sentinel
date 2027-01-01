@@ -103,7 +103,7 @@ class SanctionsList(str, Enum):
 # =============================================================================
 
 # Demo PEP database (in production, use external service)
-DEMO_PEP_DATABASE = {
+DEMO_PEP_DATABASE: dict[str, dict[str, Any]] = {
     "Ahmet Politikacı": {
         "level": PEPLevel.DOMESTIC_HIGH,
         "position": "Eski Bakan",
@@ -138,7 +138,7 @@ DEMO_PEP_DATABASE = {
 }
 
 # Demo sanctions database (in production, use external service)
-DEMO_SANCTIONS_DATABASE = {
+DEMO_SANCTIONS_DATABASE: dict[str, dict[str, Any]] = {
     "Yasak Kişi": {
         "list": SanctionsList.OFAC_SDN,
         "reason": "Money laundering",

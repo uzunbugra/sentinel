@@ -16,10 +16,12 @@ from rich.live import Live
 from rich.panel import Panel
 from rich.table import Table
 
+from .checks import DetectionChecksMixin
+from .publishing import AlertPublishingMixin
 from .types import FraudAlert
 
 
-class RuntimeMixin:
+class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
     """Main processing loop and real-time statistics dashboard."""
 
     def _process_transaction(self, tx_data: dict) -> None:
