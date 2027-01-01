@@ -55,24 +55,44 @@ def _match_id(prefix: str, name: str) -> str:
     return f"{prefix}-{digest[:12].upper()}"
 
 
-def _name_words(name: str) -> list[str]:
-    """The words of a name without case, accents and punctuation ("O'Neil" is one word)."""
-    text = re.sub(r"['’]|(?<=\b\w)\.(?=\w\b)", "", fold_text(name))  # also "T.F." -> "TF"
-    return re.sub(r"[^\w\s]", " ", text).split()
+def _name_forms(name: str) -> list[list[str]]:
+    """The words of a name without case and accents, read in both possible ways.
+
+    Punctuation and invisible characters can join two words ("Ahmet-Politikacı") or
+    hide inside of one ("Yas-ak"), so they separate in one form and vanish in the other.
+    """
+    text = fold_text(name)
+    return [re.sub(r"[^\w\s]|_", gap, text).split() for gap in (" ", "")]
+
+
+def _contains(words: list[str], name: str) -> bool:
+    """Whether some neighbouring words are the name, wherever the spaces are."""
+    return any(
+        "".join(words[i:j]) == name for i in range(len(words)) for j in range(i + 1, len(words) + 1)
+    )
 
 
 def _name_similarity(query: str, target: str) -> float:
     """0-100. Whole words are compared: "Lütfi" does not contain the alias "TF"."""
-    a, b = _name_words(query), _name_words(target)
+    asked, listed = _name_forms(query), _name_forms(target)
+    a, b = "".join(asked[0]), "".join(listed[0])
     if not a or not b:
         return 0.0
     if a == b:
         return 100.0
-    # One name is a part of the other. A full name may end early: "Ahmet Politika".
-    asked, listed = f" {' '.join(a)} ", f" {' '.join(b)} "
-    if (asked.rstrip() if len(a) > 1 else asked) in listed or listed in asked:
+    if any(_contains(words, b) for words in asked) or any(_contains(words, a) for words in listed):
         return 90.0
-    return len(set(a) & set(b)) / max(len(set(a)), len(set(b))) * 100
+    # A name of several words may end early: "Ahmet Politika".
+    if len(asked[0]) > 1 and any(
+        a.startswith(word) and a != word and "".join(words[i:]).startswith(a)
+        for words in listed
+        for i, word in enumerate(words)
+    ):
+        return 90.0
+    return max(
+        len(set(x) & set(y)) / max(len(set(x)), len(set(y))) * 100
+        for x, y in zip(asked, listed, strict=True)
+    )
 
 
 def same_country(a: str, b: str) -> bool:

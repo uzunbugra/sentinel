@@ -129,6 +129,28 @@ def test_screening_still_finds_a_part_of_a_name(name: str, person: str) -> None:
     assert match.matched_name == person
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Yas-ak Kişi",
+        "Yasak Ki.şi",
+        "Yas\u200bak Kişi",  # zero width space
+        "Yas\u00adak Kişi",  # soft hyphen
+        "Yas\u034fak Kişi",  # combining grapheme joiner
+        "Yas_ak Kişi",
+        "Y.a.s.a.k K.i.ş.i",
+        "Yas-ak-Kişi",
+        "Yasak\u200bKişi",
+        "Ya sak Ki şi",
+    ],
+)
+def test_screening_sees_through_characters_inside_a_name(name: str) -> None:
+    (match,) = CombinedScreener().screen_full(name).matches
+    assert (match.matched_name, match.match_score) == ("Yasak Kişi", 100)
+    (match,) = CombinedScreener().screen_full(f"Sayın {name} Ltd").matches
+    assert (match.matched_name, match.match_score) == ("Yasak Kişi", 90)
+
+
 def test_match_id_is_the_same_in_every_process() -> None:
     code = (
         "from sentinelflow.kyc.screening import PEPScreener;"
