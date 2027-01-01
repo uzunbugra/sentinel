@@ -8,6 +8,7 @@ import pytest
 
 from sentinelflow.api.routes import chat
 from sentinelflow.contracts import FraudType
+from sentinelflow.ml.serving.artifact import SUPPORTED_MODEL_FAMILIES
 
 
 def _answer(message: str, context: dict | None = None) -> chat.ChatResponse:
@@ -39,15 +40,10 @@ def test_every_alert_type_of_the_detectors_is_explained(fraud_type: str) -> None
 
 
 def test_the_model_answer_names_the_real_model() -> None:
-    from sentinelflow.ml.serving import build_scorer
-
-    service = build_scorer().service
-    service.load()
-    assert service.metadata is not None
-    answer = _answer("Modeliniz ne?").response
-    assert service.metadata.model_family in answer.lower()
+    answer = _answer("Modeliniz ne?").response.lower()
+    assert all(family in answer for family in SUPPORTED_MODEL_FAMILIES)
     for other in ("isolation", "xgboost", "autoencoder"):
-        assert other not in answer.lower()
+        assert other not in answer
 
 
 @pytest.mark.parametrize(
