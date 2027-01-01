@@ -261,6 +261,13 @@ class CaseSummary(ContractBase):
 # =============================================================================
 
 
+class CaseAssignee(ContractBase):
+    """A user that a case can be assigned to."""
+
+    username: str
+    full_name: str
+
+
 class CaseAlertLink(ContractBase):
     """Request body for linking an existing alert to a case."""
 
