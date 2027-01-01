@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,7 +17,7 @@ C = "TR640001200123400000000001"
 URLS = ["/api/v1/graph/data", "/api/v1/graph/rings", f"/api/v1/graph/account/{A}"]
 
 
-def row(sender: str, receiver: str, fraud_type: str = "none", currency: str = "TRY") -> dict:
+def row(sender: str, receiver: str, currency: str = "TRY") -> dict:
     return {
         "sender": sender,
         "receiver": receiver,
@@ -27,7 +28,6 @@ def row(sender: str, receiver: str, fraud_type: str = "none", currency: str = "T
         "amount": 100.0,
         "currency": currency,
         "timestamp": "2026-12-31T10:00:00Z",
-        "fraud_type": fraud_type,
     }
 
 
@@ -93,7 +93,9 @@ def test_accounts_of_one_bank_stay_apart(client, monkeypatch, url) -> None:
 
 
 def test_fraud_only_has_no_link_to_a_missing_account(client, monkeypatch) -> None:
-    rows = [row(A, B, "circular_ring"), row(B, C)]
+    rows = [{**row(A, B), "transaction_id": "T1"}, {**row(B, C), "transaction_id": "T2"}]
+    alert = SimpleNamespace(transaction_id="T1", evidence=[])
+    monkeypatch.setattr(graph, "_open_alerts", lambda _session, _ids: [alert])
     monkeypatch.setattr(graph, "_graph_engine", FakeEngine(rows))
     data = client.get(URLS[0], params={"include_fraud_only": True}).json()
     assert {node["id"] for node in data["nodes"]} == {A, B}

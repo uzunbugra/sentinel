@@ -97,7 +97,7 @@ export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh }: Netwo
                     {fraudCount > 0 && (
                         <span className="text-[10px] text-red-400 px-2 py-0.5 rounded-full bg-red-500/10 border border-red-500/20 flex items-center gap-1">
                             <AlertTriangle className="w-3 h-3" />
-                            {fraudCount} şüpheli
+                            {fraudCount} alarmlı
                         </span>
                     )}
                 </div>
@@ -183,7 +183,7 @@ export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh }: Netwo
                         </div>
                         {selectedNode.is_fraud && (
                             <span className="px-2 py-1 text-xs bg-red-500/20 text-red-400 rounded border border-red-500/30">
-                                Şüpheli
+                                Alarmlı
                             </span>
                         )}
                         <button 
@@ -200,7 +200,7 @@ export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh }: Netwo
             <div className="absolute bottom-4 right-4 flex items-center gap-3 text-[10px] text-zinc-500">
                 <span className="flex items-center gap-1">
                     <span className="w-2 h-2 rounded-full bg-red-500" />
-                    Fraud
+                    Alarmlı
                 </span>
                 <span className="flex items-center gap-1">
                     <span className="w-2 h-2 rounded-full bg-blue-500" />

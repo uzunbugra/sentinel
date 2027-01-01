@@ -22,9 +22,13 @@ from typing import Any, TypeVar
 from fastapi import APIRouter, Depends, HTTPException, Query
 from loguru import logger
 from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from sentinelflow.api.deps import get_db_session
 from sentinelflow.auth.dependencies import require_viewer
 from sentinelflow.contracts import User
+from sentinelflow.database.models import AlertModel
 from sentinelflow.processor.graph_engine import is_query_timeout
 
 router = APIRouter(prefix="/graph", tags=["Graph"])
@@ -42,7 +46,7 @@ class GraphNode(BaseModel):
 
     id: str
     label: str
-    group: int = Field(default=0, description="0=normal, 1=fraud, 2=suspicious")
+    group: int = Field(default=0, description="0=receiver, 1=has an open alert, 2=sender")
     amount_total: float = Field(
         default=0.0,
         description="Sum of the amounts sent, whatever their currency; "
@@ -53,7 +57,7 @@ class GraphNode(BaseModel):
     )
     tx_count: int = 0
     city: str | None = None
-    is_fraud: bool = False
+    is_fraud: bool = Field(default=False, description="Has an alert that was not dismissed")
 
 
 class GraphEdge(BaseModel):
@@ -65,7 +69,7 @@ class GraphEdge(BaseModel):
     currency: str = "TRY"
     timestamp: str
     color: str | None = None
-    is_fraud: bool = False
+    is_fraud: bool = Field(default=False, description="Has an alert that was not dismissed")
 
 
 class GraphData(BaseModel):
@@ -133,6 +137,42 @@ def _add_sent(node: GraphNode, record: dict[str, Any]) -> None:
     node.amounts_by_currency[currency] = node.amounts_by_currency.get(currency, 0.0) + amount
 
 
+def _open_alerts(session: Session, transaction_ids: list[str]) -> list[AlertModel]:
+    """The alerts of these transactions that nobody dismissed."""
+    query = select(AlertModel).where(
+        AlertModel.transaction_id.in_(transaction_ids), AlertModel.is_dismissed.is_(False)
+    )
+    return list(session.scalars(query))
+
+
+def _mark_alerts(
+    session: Session,
+    records: list[dict[str, Any]],
+    nodes: dict[str, GraphNode],
+    edges: list[GraphEdge],
+) -> None:
+    """Mark what the detector found: payments with an alert, and both of their accounts.
+
+    The alert of a money ring belongs to the payment that closed it, so its other
+    accounts are marked too. ``edges`` are in the order of ``records``.
+    """
+    ids = [record["transaction_id"] for record in records if record.get("transaction_id")]
+    alerts = _open_alerts(session, ids)
+    alerted = {alert.transaction_id for alert in alerts}
+    accounts = {
+        iban
+        for alert in alerts
+        for item in alert.evidence or []
+        for iban in (item.get("details") or {}).get("ring_path") or []
+    }
+    for record, edge in zip(records, edges):
+        if record.get("transaction_id") in alerted:
+            edge.is_fraud, edge.color = True, "#ef4444"
+            accounts |= {edge.source, edge.target}
+    for iban in accounts & nodes.keys():
+        nodes[iban].is_fraud, nodes[iban].group = True, 1
+
+
 # =============================================================================
 # Endpoints
 # =============================================================================
@@ -144,6 +184,7 @@ def get_graph_data(
     hours: int = Query(default=24, ge=1, le=168),
     include_fraud_only: bool = Query(default=False),
     _user: User = Depends(require_viewer),
+    session: Session = Depends(get_db_session),
 ) -> GraphData:
     """
     Get transaction network graph data for visualization.
@@ -160,7 +201,7 @@ def get_graph_data(
            s.city AS sender_city, r.city AS receiver_city,
            t.amount AS amount, coalesce(t.currency, 'TRY') AS currency,
            t.timestamp AS timestamp,
-           t.fraud_type AS fraud_type
+           t.transaction_id AS transaction_id
     ORDER BY t.timestamp DESC
     LIMIT $limit
     """
@@ -194,15 +235,6 @@ def get_graph_data(
 
         _add_sent(nodes_map[sender_id], record)
 
-        # fraud_type "none"/""/None değilse fraud olarak işaretle
-        is_fraud = record.get("fraud_type") not in (None, "none", "")
-
-        if is_fraud:
-            nodes_map[sender_id].is_fraud = True
-            nodes_map[sender_id].group = 1
-            nodes_map[receiver_id].is_fraud = True
-            nodes_map[receiver_id].group = 1
-
         edges.append(
             GraphEdge(
                 source=sender_id,
@@ -210,10 +242,11 @@ def get_graph_data(
                 amount=record["amount"],
                 currency=record["currency"],
                 timestamp=str(record["timestamp"]),
-                color="#ef4444" if is_fraud else "#334155",
-                is_fraud=is_fraud,
+                color="#334155",
             )
         )
+
+    _mark_alerts(session, records, nodes_map, edges)
 
     if include_fraud_only:
         fraud_nodes = {n.id for n in nodes_map.values() if n.is_fraud}
@@ -270,6 +303,7 @@ def get_account_network(
     iban: str,
     depth: int = Query(default=2, ge=1, le=4),
     _user: User = Depends(require_viewer),
+    session: Session = Depends(get_db_session),
 ) -> GraphData:
     """
     Get transaction network centered on a specific account.
@@ -283,7 +317,8 @@ def get_account_network(
     RETURN s.iban AS sender, r.iban AS receiver,
            s.name AS sender_name, r.name AS receiver_name,
            t.amount AS amount, coalesce(t.currency, 'TRY') AS currency,
-           t.timestamp AS timestamp
+           t.timestamp AS timestamp,
+           t.transaction_id AS transaction_id
     LIMIT 200
     """
 
@@ -327,6 +362,8 @@ def get_account_network(
                 color="#3b82f6" if is_center else "#334155",
             )
         )
+
+    _mark_alerts(session, records, nodes_map, edges)
 
     return GraphData(
         nodes=list(nodes_map.values()),

@@ -3747,6 +3747,7 @@ export const apiSchema = {
           "is_fraud": {
             "type": "boolean",
             "title": "Is Fraud",
+            "description": "Has an alert that was not dismissed",
             "default": false
           }
         },
@@ -3773,7 +3774,7 @@ export const apiSchema = {
           "group": {
             "type": "integer",
             "title": "Group",
-            "description": "0=normal, 1=fraud, 2=suspicious",
+            "description": "0=receiver, 1=has an open alert, 2=sender",
             "default": 0
           },
           "amount_total": {
@@ -3809,6 +3810,7 @@ export const apiSchema = {
           "is_fraud": {
             "type": "boolean",
             "title": "Is Fraud",
+            "description": "Has an alert that was not dismissed",
             "default": false
           }
         },
