@@ -128,16 +128,12 @@ services:
     environment:
       NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?Set NEO4J_PASSWORD in .env (see .env.example)}
       CYPHER_PASSWORD: ${NEO4J_PASSWORD:?Set NEO4J_PASSWORD in .env (see .env.example)}
-      NEO4J_PLUGINS: '["apoc", "graph-data-science"]'
       NEO4J_server_memory_pagecache_size: 512M
       NEO4J_server_memory_heap_initial__size: 512M
       NEO4J_server_memory_heap_max__size: 1G
-      NEO4J_dbms_security_procedures_unrestricted: apoc.*,gds.*
-      NEO4J_dbms_security_procedures_allowlist: apoc.*,gds.*
     volumes:
       - neo4j_data:/data
       - neo4j_logs:/logs
-      - neo4j_plugins:/plugins
     networks:
       - sentinelflow-network
     healthcheck:
@@ -402,8 +398,6 @@ volumes:
     name: sentinelflow-neo4j-data
   neo4j_logs:
     name: sentinelflow-neo4j-logs
-  neo4j_plugins:
-    name: sentinelflow-neo4j-plugins
   redis_data:
     name: sentinelflow-redis-data
   prometheus_data:
