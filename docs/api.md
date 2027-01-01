@@ -89,7 +89,7 @@ kapatabilmesi demek olurdu.
 
 | Method | Path | Açıklama | Auth |
 | --- | --- | --- | --- |
-| GET | `/api/v1/alerts` | Alert listesi (filtre/sayfalama) | viewer |
+| GET | `/api/v1/alerts` | Alert listesi (filtre/sayfalama; `search`: alarm kimliği, işlem kimliği veya IBAN'ın tamamı) | viewer |
 | GET | `/api/v1/alerts/stats` | Alert istatistikleri | viewer |
 | GET | `/api/v1/alerts/{alert_id}` | Alert detayı (kanıt dahil; `ml_model` alarmında model sürümü ve ilk 5 katkı) | viewer |
 | POST | `/api/v1/alerts/{alert_id}/dismiss` | Yanlış pozitif olarak kapat | analyst |
