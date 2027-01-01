@@ -14,9 +14,10 @@
 # --into restores into a database that must not exist yet; it never drops
 # anything and refuses the production database (use --replace for that).
 #
-# --replace drops and recreates the production database from the dump. Stop the
-# API first (docker compose ... stop api) and take a fresh backup; see
-# deploy/README.md "Yedekten dönme".
+# --replace restores next to the production database and swaps the two only when
+# the whole dump was read, so a broken dump changes nothing. It needs free disk
+# space for both. Stop the API and the detector first (docker compose ... stop
+# api detector) and take a fresh backup; see deploy/README.md "Yedekten dönme".
 # =============================================================================
 set -euo pipefail
 
@@ -44,13 +45,16 @@ prod_db="$(docker exec "$PG_CONTAINER" sh -c 'printf %s "$POSTGRES_DB"')"
 [ -n "$prod_db" ] || { echo "cannot read POSTGRES_DB from $PG_CONTAINER" >&2; exit 1; }
 
 if [ "$mode" = replace ]; then
-  target="$prod_db"
-  if docker ps --format '{{.Names}}' | grep -qx sentinelflow-api; then
-    echo "sentinelflow-api is running; stop it before --replace" >&2
-    exit 1
-  fi
-  read -r -p "Replace database '$target' with $(basename "$dump")? Type the database name: " answer
-  [ "$answer" = "$target" ] || { echo "aborted"; exit 1; }
+  target="${prod_db}_restoring"
+  # Both write to the database, and both create its tables when they are missing.
+  for service in sentinelflow-api sentinelflow-detector; do
+    if docker ps --format '{{.Names}}' | grep -qx "$service"; then
+      echo "$service is running; stop it before --replace" >&2
+      exit 1
+    fi
+  done
+  read -r -p "Replace database '$prod_db' with $(basename "$dump")? Type the database name: " answer
+  [ "$answer" = "$prod_db" ] || { echo "aborted"; exit 1; }
 fi
 
 case "$target" in *[!a-z0-9_]*|"") echo "invalid database name: $target" >&2; exit 2 ;; esac
@@ -78,9 +82,26 @@ if [ "$mode" != into ]; then
   psql_c "DROP DATABASE IF EXISTS \"$target\" WITH (FORCE);"
 fi
 psql_c "CREATE DATABASE \"$target\";"
-docker exec -i "$PG_CONTAINER" sh -c \
+if ! docker exec -i "$PG_CONTAINER" sh -c \
   "pg_restore --username=\"\$POSTGRES_USER\" --dbname=\"$target\" --no-owner --exit-on-error" \
-  < "$dump"
+  < "$dump"; then
+  psql_c "DROP DATABASE \"$target\" WITH (FORCE);"
+  echo "could not restore $(basename "$dump"); '$prod_db' was not changed" >&2
+  exit 1
+fi
+if [ "$mode" = replace ]; then
+  old="${prod_db}_replaced"
+  psql_c "DROP DATABASE IF EXISTS \"$old\" WITH (FORCE);"
+  # In one transaction: no moment without a production database. A rename needs
+  # the database without connections.
+  psql_c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$prod_db';
+    BEGIN;
+    ALTER DATABASE \"$prod_db\" RENAME TO \"$old\";
+    ALTER DATABASE \"$target\" RENAME TO \"$prod_db\";
+    COMMIT;" >/dev/null
+  psql_c "DROP DATABASE \"$old\" WITH (FORCE);"
+  target="$prod_db"
+fi
 elapsed=$(( $(date +%s) - started ))
 
 echo "restored $(basename "$dump") into '$target' in ${elapsed}s"

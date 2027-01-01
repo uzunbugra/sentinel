@@ -305,13 +305,15 @@ veritabanı oluşturur, hiçbir veritabanını silmez ve üretim veritabanını 
 **Gerçek dönüş:**
 
 ```bash
-dc stop api frontend
+dc stop api frontend detector
 sudo deploy/backup/pg_backup.sh          # o anki durumu da sakla
 sudo deploy/backup/pg_restore.sh /var/backups/sentinelflow/<dosya>.dump --replace
 dc up -d
 ```
 
-`--replace` API çalışırken reddeder ve veritabanı adının yazılmasını ister.
+`--replace`, API veya detector çalışırken reddeder ve veritabanı adının yazılmasını ister.
+Yedeği önce üretim veritabanının yanına yükler, ancak hepsi yüklenince ikisini değiştirir:
+bozuk bir yedek üretim veritabanına dokunmaz. Bu sırada diskte ikisine de yer gerekir.
 
 ### 6.3 İşlem geçmişinin temizliği (#121)
 
