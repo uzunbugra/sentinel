@@ -45,7 +45,8 @@ const sampleCase = {
   priority: "P1",
   primary_fraud_type: "money_laundering",
   alert_count: 3,
-  total_amount: 150000,
+  total_amount: 152000,
+  amounts_by_currency: { EUR: 2000, TRY: 150000 },
   max_severity: "high",
   assigned_to: null,
   created_at: "2026-01-15T10:00:00Z",
@@ -174,6 +175,7 @@ describe("CasesPage", () => {
     render(<CasesPage />)
     const row = await screen.findByRole("link", { name: /Kara para aklama şüphesi/ })
     expect(row).toHaveAttribute("href", "/cases/CASE-001")
+    expect(row).toHaveTextContent("2.000 EUR + 150.000 TRY")
     expect(row).toHaveTextContent("Bilgi Bekleniyor")
     expect(row).toHaveTextContent("13.10.2026")
   })

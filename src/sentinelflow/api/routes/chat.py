@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 
 from sentinelflow.auth.dependencies import require_viewer
 from sentinelflow.contracts import User
+from sentinelflow.text import fold_text
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
@@ -136,37 +137,37 @@ COMMON_RESPONSES = {
 
 def detect_intent(message: str) -> tuple[str, dict[str, Any]]:
     """Detect user intent from message."""
-    message_lower = message.lower().strip()
+    text = fold_text(message).strip()
 
-    if any(w in message_lower for w in ["merhaba", "selam", "hello", "hi"]):
+    if any(w in text for w in ["merhaba", "selam", "hello", "hi"]):
         return "greeting", {}
 
-    if any(w in message_lower for w in ["yardım", "help", "ne sorabilir", "neler"]):
+    if any(w in text for w in ["yardim", "help", "ne sorabilir", "neler"]):
         return "help", {}
 
-    if any(w in message_lower for w in ["masak", "bddk", "bildirim", "eşik"]):
+    if any(w in text for w in ["masak", "bddk", "bildirim", "esik"]):
         return "masak", {}
 
     for fraud_type in FRAUD_KNOWLEDGE:
-        if fraud_type.replace("_", " ") in message_lower or fraud_type in message_lower:
+        if fraud_type.replace("_", " ") in text or fraud_type in text:
             return "fraud_explain", {"fraud_type": fraud_type}
 
-    if any(w in message_lower for w in ["döngüsel", "circular", "ring", "halka"]):
+    if any(w in text for w in ["dongusel", "circular", "ring", "halka"]):
         return "fraud_explain", {"fraud_type": "circular_ring"}
 
-    if any(w in message_lower for w in ["imkansız", "seyahat", "travel", "impossible"]):
+    if any(w in text for w in ["imkansiz", "seyahat", "travel", "impossible"]):
         return "fraud_explain", {"fraud_type": "impossible_travel"}
 
-    if any(w in message_lower for w in ["yapılandırma", "smurfing", "structuring", "parçala"]):
+    if any(w in text for w in ["yapilandirma", "smurfing", "structuring", "parcala"]):
         return "fraud_explain", {"fraud_type": "structuring"}
 
-    if any(w in message_lower for w in ["ml", "makine", "yapay zeka", "ensemble", "ai"]):
+    if any(w in text for w in ["ml", "makine", "yapay zeka", "ensemble", "ai"]):
         return "fraud_explain", {"fraud_type": "ml_ensemble"}
 
-    if any(w in message_lower for w in ["neden şüpheli", "why suspicious", "neden fraud"]):
+    if any(w in text for w in ["neden supheli", "why suspicious", "neden fraud"]):
         return "explain_alert", {}
 
-    if any(w in message_lower for w in ["istatistik", "kaç", "toplam", "stat"]):
+    if any(w in text for w in ["istatistik", "kac", "toplam", "stat"]):
         return "stats", {}
 
     return "unknown", {}

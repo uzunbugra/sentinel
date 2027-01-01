@@ -21,7 +21,7 @@ import { keyboardFocusWithin } from "@/components/ui/keyboard-focus"
 import { cn } from "@/lib/utils"
 
 import Link from "next/link"
-import type { Case } from "@/lib/cases"
+import { formatCaseAmounts, type Case } from "@/lib/cases"
 import { formatDate } from "@/lib/datetime"
 import { statusConfig, priorityColors } from "@/components/cases/case-labels"
 
@@ -238,7 +238,7 @@ export default function CasesPage() {
                               <span className="font-mono">{caseItem.case_id}</span>
                               <span>{caseItem.alert_count} alarm</span>
                               <span className="font-mono">
-                                {caseItem.total_amount.toLocaleString("tr-TR")} TRY
+                                {formatCaseAmounts(caseItem)}
                               </span>
                               {caseItem.assigned_to && (
                                 <span className="flex items-center gap-1">
