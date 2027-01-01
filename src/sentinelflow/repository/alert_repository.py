@@ -6,7 +6,6 @@ Repository for alert database operations.
 
 Features:
 - Idempotent writes (no duplicate alerts for same transaction)
-- Async and sync interfaces
 - Pagination and filtering
 - WebSocket notification triggers
 """
@@ -19,7 +18,6 @@ from uuid import uuid4
 
 from loguru import logger
 from sqlalchemy import and_, desc, func, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from sentinelflow.contracts import Alert, AlertCreate, FraudType, Severity
@@ -41,10 +39,9 @@ class AlertRepository:
         alerts = repo.list(page=1, severity="high")
     """
 
-    def __init__(self, session: Session | AsyncSession):
+    def __init__(self, session: Session):
         """Initialize with database session."""
         self._session = session
-        self._is_async = isinstance(session, AsyncSession)
 
     # =========================================================================
     # Create Operations
@@ -127,73 +124,6 @@ class AlertRepository:
 
         return Alert.model_validate(model.to_dict())
 
-    async def create_async(
-        self,
-        alert_data: AlertCreate | dict[str, Any],
-        *,
-        idempotency_key: str | None = None,
-    ) -> Alert:
-        """Create a new alert (async)."""
-        if isinstance(alert_data, dict):
-            alert_data = AlertCreate(**alert_data)
-
-        # Check for existing alert
-        existing = await self._check_duplicate_async(
-            alert_data.transaction_id, alert_data.fraud_type
-        )
-        if existing:
-            logger.debug(f"Duplicate alert skipped: {existing.alert_id}")
-            return Alert.model_validate(existing.to_dict())
-
-        # Create new alert
-        alert_id = generate_alert_id()
-        now = datetime.now(timezone.utc)
-
-        evidence_data = []
-        if alert_data.evidence:
-            evidence_data = [
-                e.model_dump(mode="json") if hasattr(e, "model_dump") else e
-                for e in alert_data.evidence
-            ]
-
-        model = AlertModel(
-            alert_id=alert_id,
-            fraud_type=(
-                alert_data.fraud_type.value
-                if isinstance(alert_data.fraud_type, FraudType)
-                else alert_data.fraud_type
-            ),
-            severity=(
-                alert_data.severity.value
-                if isinstance(alert_data.severity, Severity)
-                else alert_data.severity
-            ),
-            confidence=alert_data.confidence,
-            transaction_id=alert_data.transaction_id,
-            sender_iban=alert_data.sender_iban,
-            sender_name=alert_data.sender_name,
-            sender_city=alert_data.sender_city or "",
-            receiver_iban=alert_data.receiver_iban,
-            receiver_name=alert_data.receiver_name,
-            receiver_city=alert_data.receiver_city or "",
-            amount=alert_data.amount,
-            currency=alert_data.currency,
-            title=alert_data.title or "",
-            description=alert_data.description or "",
-            evidence=evidence_data,
-            related_transactions=alert_data.related_transactions or [],
-            related_accounts=alert_data.related_accounts or [],
-            detected_at=now,
-            updated_at=now,
-        )
-
-        self._session.add(model)
-        await self._session.flush()
-
-        logger.info(f"Alert created: {alert_id} | {alert_data.fraud_type} | {alert_data.severity}")
-
-        return Alert.model_validate(model.to_dict())
-
     # =========================================================================
     # Read Operations
     # =========================================================================
@@ -202,13 +132,6 @@ class AlertRepository:
         """Get alert by ID (sync)."""
         stmt = select(AlertModel).where(AlertModel.alert_id == alert_id)
         result = self._session.execute(stmt)
-        model = result.scalar_one_or_none()
-        return Alert.model_validate(model.to_dict()) if model else None
-
-    async def get_by_id_async(self, alert_id: str) -> Alert | None:
-        """Get alert by ID (async)."""
-        stmt = select(AlertModel).where(AlertModel.alert_id == alert_id)
-        result = await self._session.execute(stmt)
         model = result.scalar_one_or_none()
         return Alert.model_validate(model.to_dict()) if model else None
 
@@ -266,52 +189,6 @@ class AlertRepository:
         stmt = stmt.offset((page - 1) * page_size).limit(page_size)
 
         result = self._session.execute(stmt)
-        models = result.scalars().all()
-
-        alerts = [Alert.model_validate(m.to_dict()) for m in models]
-        return alerts, total
-
-    async def list_async(
-        self,
-        *,
-        page: int = 1,
-        page_size: int = 20,
-        fraud_type: str | None = None,
-        severity: str | None = None,
-        case_id: str | None = None,
-        is_dismissed: bool | None = None,
-        start_date: datetime | None = None,
-        end_date: datetime | None = None,
-    ) -> tuple[list[Alert], int]:
-        """List alerts with pagination and filtering (async)."""
-        stmt = select(AlertModel)
-        count_stmt = select(func.count(AlertModel.alert_id))
-
-        conditions = []
-        if fraud_type:
-            conditions.append(AlertModel.fraud_type == fraud_type)
-        if severity:
-            conditions.append(AlertModel.severity == severity)
-        if case_id:
-            conditions.append(AlertModel.case_id == case_id)
-        if is_dismissed is not None:
-            conditions.append(AlertModel.is_dismissed == is_dismissed)
-        if start_date:
-            conditions.append(AlertModel.detected_at >= start_date)
-        if end_date:
-            conditions.append(AlertModel.detected_at <= end_date)
-
-        if conditions:
-            stmt = stmt.where(and_(*conditions))
-            count_stmt = count_stmt.where(and_(*conditions))
-
-        total_result = await self._session.execute(count_stmt)
-        total = total_result.scalar() or 0
-
-        stmt = stmt.order_by(desc(AlertModel.detected_at))
-        stmt = stmt.offset((page - 1) * page_size).limit(page_size)
-
-        result = await self._session.execute(stmt)
         models = result.scalars().all()
 
         alerts = [Alert.model_validate(m.to_dict()) for m in models]
@@ -412,18 +289,4 @@ class AlertRepository:
             )
         )
         result = self._session.execute(stmt)
-        return result.scalar_one_or_none()
-
-    async def _check_duplicate_async(
-        self, transaction_id: str, fraud_type: FraudType | str
-    ) -> AlertModel | None:
-        """Check for duplicate alert (async)."""
-        ft = fraud_type.value if isinstance(fraud_type, FraudType) else fraud_type
-        stmt = select(AlertModel).where(
-            and_(
-                AlertModel.transaction_id == transaction_id,
-                AlertModel.fraud_type == ft,
-            )
-        )
-        result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
