@@ -251,7 +251,7 @@ def create_kafka_consumer(servers: str, topic: str, group_id: str) -> Consumer |
 
 def poll_alerts(consumer: Consumer, timeout: float = 0.1) -> list[dict]:
     """Poll for new alerts from Kafka (non-blocking)."""
-    alerts = []
+    alerts: list[dict] = []
 
     try:
         msg = consumer.poll(timeout=timeout)
