@@ -11,6 +11,7 @@ access to the shared engines/stats via `self`.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import cast
 
@@ -24,6 +25,23 @@ from sentinelflow.text import fold_case
 
 from .base import DetectorBase
 from .types import BLACKLIST_KEYWORDS, FraudAlert, FraudType
+
+# Short words that are also part of other ones ("Hacılar", "bacılar") count only at the
+# beginning of a word. The rest also count inside: "superbahis".
+_WORD_START = {"acil", "hemen", "gizli", "secret", "urgent"}
+# Ordinary business words: joint-stock company, confidentiality, secretary.
+_HARMLESS = re.compile(r"anonim (?=şirket|sirket|ortakl)|gizlilik|secretar")
+
+
+def _find_keywords(description: str) -> list[str]:
+    """Blacklist keywords in a description, in any case, with or without Turkish letters."""
+    # A small "ı" is surely not an "i" ("acılı"); a capital "I" can be either.
+    text = _HARMLESS.sub(" ", fold_case(description.replace("ı", "ï")))
+    return [
+        keyword
+        for keyword in BLACKLIST_KEYWORDS
+        if re.search(rf"\b{keyword}" if keyword in _WORD_START else keyword, text)
+    ]
 
 
 class DetectionChecksMixin(DetectorBase):
@@ -195,13 +213,7 @@ class DetectionChecksMixin(DetectorBase):
         Returns:
             FraudAlert if blacklist hit detected, None otherwise
         """
-        description = fold_case(tx_data.get("description") or "")
-
-        if not description:
-            return None
-
-        # Check for any blacklisted keyword
-        found_keywords = [kw for kw in BLACKLIST_KEYWORDS if kw in description]
+        found_keywords = _find_keywords(tx_data.get("description") or "")
 
         if found_keywords:
             self.stats.blacklist_hits += 1
