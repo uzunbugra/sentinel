@@ -9,6 +9,7 @@ ingestion) on top of a real LightGBM artifact built by ``ml_artifacts``.
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -399,61 +400,16 @@ def test_ingestion_rejects_contract_violations(client, use_scorer, artifact_dir)
     assert res.status_code == 422
 
 
-def test_duplicate_ingestion_returns_the_alert_without_rebroadcast(
-    client, use_scorer, tmp_path, monkeypatch
-):
-    from sentinelflow.api.routes import transactions as tx_routes
-    from sentinelflow.api.state import state
-    from sentinelflow.contracts import Alert, FraudType, Severity
-
-    model_text = train_booster().model_to_string()
-    write_artifact(
-        tmp_path / "model", model_text=model_text, metadata=metadata_for(model_text, threshold=1e-6)
-    )
-    use_scorer(_service(tmp_path / "model"))
-    alert = Alert(
-        alert_id="ALR-1",
-        fraud_type=FraudType.ML_MODEL,
-        severity=Severity.HIGH,
-        confidence=0.5,
-        transaction_id=TX["transaction_id"],
-        sender_iban=TX["sender_iban"],
-        sender_name=TX["sender_name"],
-        receiver_iban=TX["receiver_iban"],
-        receiver_name=TX["receiver_name"],
-        amount=TX["amount"],
-    )
-    # The repository returns the existing alert for a duplicate (no DB here).
-    monkeypatch.setattr(tx_routes, "_persist_model_alert", lambda scored, tx_data: alert)
-    broadcasts: list[dict] = []
-
-    async def _broadcast(payload):
-        broadcasts.append(payload)
-
-    monkeypatch.setattr(state, "broadcast_alert", _broadcast)
-    monkeypatch.setattr(state, "fraud_detected", 0)
-
-    first = client.post("/api/v1/transactions", json=TX).json()
-    again = client.post("/api/v1/transactions", json=TX).json()
-    assert first["is_fraud"] and again["is_fraud"]
-    assert first["fraud_score"] == again["fraud_score"]
-    assert [a["alert_id"] for a in again["alerts"]] == ["ALR-1"]
-    assert [b["alert_id"] for b in broadcasts] == ["ALR-1"]
-    assert state.fraud_detected == 1
-
-
-def test_an_alert_that_cannot_be_stored_is_asked_for_again(
-    client, use_scorer, tmp_path, monkeypatch
-):
+@pytest.fixture
+def stored_alerts(use_scorer, tmp_path, monkeypatch):
+    """A model that flags everything, a SQLite database and the ids that were broadcast."""
     from sqlalchemy import create_engine
-    from sqlalchemy.exc import OperationalError
     from sqlalchemy.orm import sessionmaker
     from sqlalchemy.pool import StaticPool
 
     from sentinelflow.api import deps
     from sentinelflow.api.state import state
     from sentinelflow.database.models import Base
-    from sentinelflow.repository import AlertRepository
 
     model_text = train_booster().model_to_string()
     write_artifact(
@@ -470,11 +426,37 @@ def test_an_alert_that_cannot_be_stored_is_asked_for_again(
     async def _broadcast(payload):
         broadcasts.append(payload["alert_id"])
 
+    monkeypatch.setattr(state, "broadcast_alert", _broadcast)
+    monkeypatch.setattr(state, "fraud_detected", 0)
+    monkeypatch.setattr(deps, "get_session", sessions)
+    return sessions, broadcasts
+
+
+def test_duplicate_ingestion_returns_the_alert_without_rebroadcast(client, stored_alerts):
+    from sentinelflow.api.state import state
+
+    _, broadcasts = stored_alerts
+    first = client.post("/api/v1/transactions", json=TX).json()
+    again = client.post("/api/v1/transactions", json=TX).json()
+    assert first["is_fraud"] and again["is_fraud"]
+    assert first["fraud_score"] == again["fraud_score"]
+    assert [a["alert_id"] for a in again["alerts"]] == broadcasts
+    assert len(broadcasts) == 1
+    assert state.fraud_detected == 1
+
+
+def test_an_alert_that_cannot_be_stored_is_asked_for_again(client, stored_alerts, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    from sentinelflow.api import deps
+    from sentinelflow.api.state import state
+    from sentinelflow.repository import AlertRepository
+
+    sessions, broadcasts = stored_alerts
+
     def no_database():
         raise OperationalError("SELECT 1", {}, Exception("connection refused"))
 
-    monkeypatch.setattr(state, "broadcast_alert", _broadcast)
-    monkeypatch.setattr(state, "fraud_detected", 0)
     monkeypatch.setattr(deps, "get_session", no_database)
     tx = {key: value for key, value in TX.items() if key != "transaction_id"}
     response = client.post("/api/v1/transactions", json=tx)
@@ -490,4 +472,43 @@ def test_an_alert_that_cannot_be_stored_is_asked_for_again(
     assert body["is_fraud"]
     (stored,), _ = AlertRepository(sessions()).list()
     assert [a["alert_id"] for a in body["alerts"]] == [stored.alert_id] == broadcasts
+    assert state.fraud_detected == 1
+
+
+def test_a_transaction_sent_twice_at_once_is_counted_and_broadcast_once(stored_alerts, monkeypatch):
+    """The second request begins before the first one has stored the alert."""
+    import asyncio
+
+    import httpx
+
+    from sentinelflow.api import deps
+    from sentinelflow.api.app import app
+    from sentinelflow.api.routes import transactions
+    from sentinelflow.api.state import state
+
+    sessions, broadcasts = stored_alerts
+    monkeypatch.setitem(app.dependency_overrides, transactions.require_ingest_auth, lambda: None)
+    waiting = transactions._ingestion._work_queue
+
+    def after_both_have_begun():
+        for _ in range(500):
+            if state.transactions_processed > processed or waiting.qsize():
+                break
+            time.sleep(0.01)
+        return sessions()
+
+    monkeypatch.setattr(deps, "get_session", after_both_have_begun)
+    processed = state.transactions_processed
+
+    async def send_both():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+            return await asyncio.gather(
+                *(http.post("/api/v1/transactions", json=TX) for _ in range(2))
+            )
+
+    bodies = [response.json() for response in asyncio.run(send_both())]
+    ids = {alert["alert_id"] for body in bodies for alert in body["alerts"]}
+    assert [body["is_fraud"] for body in bodies] == [True, True]
+    assert ids == set(broadcasts) and len(broadcasts) == 1
     assert state.fraud_detected == 1

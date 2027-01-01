@@ -64,8 +64,12 @@ class AlertRepository:
             idempotency_key: Optional key for idempotent writes (default: transaction_id)
 
         Returns:
-            Created Alert
+            Created Alert, or the one that the transaction has already
         """
+        return self.get_or_create(alert_data)[0]
+
+    def get_or_create(self, alert_data: AlertCreate | dict[str, Any]) -> tuple[Alert, bool]:
+        """Like ``create``; also tells whether this call created the alert."""
         if isinstance(alert_data, dict):
             alert_data = AlertCreate(**alert_data)
 
@@ -75,7 +79,7 @@ class AlertRepository:
         existing = self._check_duplicate_sync(alert_data.transaction_id, alert_data.fraud_type)
         if existing:
             logger.debug(f"Duplicate alert skipped: {existing.alert_id}")
-            return Alert.model_validate(existing.to_dict())
+            return Alert.model_validate(existing.to_dict()), False
 
         # Create new alert
         alert_id = generate_alert_id()
@@ -125,7 +129,7 @@ class AlertRepository:
 
         logger.info(f"Alert created: {alert_id} | {alert_data.fraud_type} | {alert_data.severity}")
 
-        return Alert.model_validate(model.to_dict())
+        return Alert.model_validate(model.to_dict()), True
 
     # =========================================================================
     # Read Operations

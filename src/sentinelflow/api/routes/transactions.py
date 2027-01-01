@@ -83,14 +83,15 @@ async def require_ingest_auth(
 _ingestion = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ingestion")
 
 
-def _ingest(tx_data: dict[str, Any]) -> tuple[ScoredTransaction | None, Any]:
-    """Score and record one transaction; returns the score and the stored alert."""
+def _ingest(tx_data: dict[str, Any]) -> tuple[ScoredTransaction | None, Any, bool]:
+    """Score and record one transaction; returns the score, the stored alert and
+    whether the fraud is new: a transaction sent again gets its first alert back."""
     # Ingestion is the only path that records the account history.
     scored = state.scorer.score(tx_data, record=True)
-    alert = None
+    alert, is_new = None, False
     if scored is not None and scored.result.is_fraud:
-        alert = _persist_model_alert(scored, tx_data)
-    return scored, alert
+        alert, is_new = _persist_model_alert(scored, tx_data)
+    return scored, alert, is_new
 
 
 @router.post(
@@ -113,12 +114,11 @@ async def submit_transaction(
 ) -> TransactionResponse:
     """Analyze a transaction for fraud."""
     start_time = time.perf_counter()
-    started = datetime.now(timezone.utc)
     tx_data = tx.with_defaults().model_dump()
     tx_id = tx_data["transaction_id"]
 
     try:
-        scored, alert = await asyncio.get_running_loop().run_in_executor(
+        scored, alert, is_new = await asyncio.get_running_loop().run_in_executor(
             _ingestion, _ingest, tx_data
         )
     except FeatureInputError as exc:
@@ -145,9 +145,7 @@ async def submit_transaction(
         is_fraud = bool(result and result.is_fraud)
 
         if scored is not None and is_fraud:
-            # A duplicate gets its existing alert back, but is not counted or broadcast again.
-            # It is new if the alert could not be stored the first time.
-            is_new = not scored.duplicate or (alert and alert.detected_at >= started)
+            # Only the request that stored the alert counts and broadcasts it.
             if is_new:
                 state.fraud_detected += 1
             if alert is not None:
@@ -174,8 +172,10 @@ async def submit_transaction(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-def _persist_model_alert(scored: ScoredTransaction, tx_data: dict[str, Any]) -> Any:
-    """Create and store the ``ml_model`` alert; returns None if it can never be saved.
+def _persist_model_alert(scored: ScoredTransaction, tx_data: dict[str, Any]) -> tuple[Any, bool]:
+    """Store the ``ml_model`` alert; returns it and whether it was created now.
+
+    The alert is None if it can never be saved.
 
     Raises one of ``_UNAVAILABLE`` if the database does not answer.
     """
@@ -196,13 +196,13 @@ def _persist_model_alert(scored: ScoredTransaction, tx_data: dict[str, Any]) -> 
     try:
         session = next(get_db_session())
         try:
-            alert = AlertRepository(session).create(alert_create)
+            stored = AlertRepository(session).get_or_create(alert_create)
             session.commit()
-            return alert
+            return stored
         finally:
             session.close()
     except _UNAVAILABLE:
         raise
     except Exception as e:
         logger.error(f"Failed to persist alert: {e}")
-        return None
+        return None, not scored.duplicate
