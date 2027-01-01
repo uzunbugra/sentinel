@@ -83,6 +83,7 @@ Aynı duruma "geçiş" değişiklik sayılmaz (olay yazılmaz). Geçersiz geçi�
 | `404` | — | Alarmlardan biri yok (`detail` eksik kimlikleri listeler) |
 | `409` | `alert_already_linked` | Alarm zaten **açık** bir vakaya bağlı (`case_id` o vakayı gösterir) |
 | `409` | `alert_dismissed` | Alarm yanlış pozitif olarak kapatılmış |
+| `422` | `unknown_assignee` | `assigned_to` açık bir analist veya yönetici hesabı değil |
 | `422` | — | Gövde doğrulama hatası (boş `title`, boş `alert_ids` …) |
 
 **Çift tıklama / tekrar gönderim:** İkinci istek `409 alert_already_linked` alır ve `case_id`
@@ -133,7 +134,11 @@ Yanıt `200` + güncel `Case`. Değişen her alan için bir olay yazılır, sabi
 `case_assigned` → `note_added`.
 Değişmeyen alan için olay yazılmaz. Hatalar: `404`, `409 invalid_status_transition`,
 `422 resolution_required`, `422 resolution_not_allowed`, `422 unsupported_field`,
-`422` gövde doğrulama.
+`422 unknown_assignee`, `422` gövde doğrulama.
+
+`assigned_to` yalnız açık bir analist veya yönetici hesabı olabilir. Seçilebilecek kişiler:
+`GET /api/v1/cases/assignees` → `[{"username": "analyst1", "full_name": "…"}]` (analyst ve üstü).
+Sonradan kapatılan hesabın vakaları o kişide kalır; takım değiştirmek bunu etkilemez.
 
 `POST /api/v1/cases/{case_id}/assign?assigned_to=…` mevcut haliyle kalır (aynı olayı yazar).
 

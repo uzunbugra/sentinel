@@ -168,6 +168,8 @@ describe("DashboardPage gercek veri", () => {
     render(<DashboardPage />)
 
     expect(await screen.findByText("ALERT-REST00000001")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /ALERT-REST00000001/ }))
+      .toHaveAttribute("href", "/alerts?alert=ALERT-REST00000001")
     expect(screen.getByText("3")).toBeInTheDocument()
     expect(screen.getByText("kayitli alarm")).toBeInTheDocument()
     expect(mockApi).toHaveBeenCalledWith(

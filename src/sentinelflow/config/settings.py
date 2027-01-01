@@ -85,6 +85,14 @@ class FraudDetectionSettings(BaseSettings):
         validation_alias=AliasChoices("max_travel_speed_kmh", "IMPOSSIBLE_TRAVEL_MAX_SPEED_KMH"),
         description="Maximum plausible travel speed (commercial flight ~900 km/h)",
     )
+    min_travel_distance_km: float = Field(
+        default=150.0,
+        ge=0,
+        validation_alias=AliasChoices(
+            "min_travel_distance_km", "IMPOSSIBLE_TRAVEL_MIN_DISTANCE_KM"
+        ),
+        description="Closer cities are neighbours and raise no travel alert",
+    )
 
     @field_validator("circular_max_depth")
     @classmethod

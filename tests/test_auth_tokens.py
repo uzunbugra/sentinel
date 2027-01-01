@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from sentinelflow.auth.config import auth_config
+from sentinelflow.auth.password import verify_password
 from sentinelflow.auth.service import AuthService
 from sentinelflow.contracts import UserCreate, UserRole
 
@@ -174,6 +175,43 @@ class TestRefreshFlow:
         with pytest.raises(ValueError, match="Refresh token expired"):
             auth_service.refresh_tokens(tokens.refresh_token)
 
+    def test_sign_in_removes_the_users_expired_sessions(self, auth_service):
+        """They keep an IP address and a browser name that nobody needs any more."""
+        from sqlalchemy import select
+
+        from sentinelflow.database.models import RefreshTokenModel
+
+        other = auth_service.register(
+            UserCreate(
+                username="analyst2",
+                email="analyst2@example.com",
+                password="Analyst123",
+                full_name="Other User",
+            )
+        )
+        for username in ("analyst1", "analyst1", "analyst1", "analyst2"):
+            auth_service.login(username, "Analyst123", ip_address="192.0.2.1")
+        session = auth_service._session
+        session.flush()
+        mine = list(
+            session.scalars(
+                select(RefreshTokenModel).where(RefreshTokenModel.user_id != other.user_id)
+            )
+        )
+        theirs = session.scalars(
+            select(RefreshTokenModel).where(RefreshTokenModel.user_id == other.user_id)
+        ).one()
+        past = datetime.now(timezone.utc) - timedelta(seconds=1)
+        for token in (mine[0], mine[1], theirs):
+            token.expires_at = past
+        kept = {mine[2].token_id, theirs.token_id}
+        session.commit()
+
+        auth_service.login("analyst1", "Analyst123")
+        session.commit()
+        ids = set(session.scalars(select(RefreshTokenModel.token_id)))
+        assert kept < ids and len(ids) == 3
+
 
 class TestLogin:
     def test_wrong_password_rejected(self, auth_service):
@@ -186,6 +224,36 @@ class TestLogin:
             with pytest.raises(ValueError, match="Invalid username or password"):
                 auth_service.login("analyst1", "wrong-password")
         assert auth_service.login("analyst1", "Analyst123").access_token
+
+    def test_wrong_password_tells_nothing_about_the_account(self, auth_service, monkeypatch):
+        """The same message, and always the slow check: a quick answer means "no such account"."""
+        from sentinelflow.auth import service
+        from sentinelflow.database.models import UserModel
+
+        checked = []
+
+        def verify(password, password_hash):
+            checked.append(password_hash)
+            return verify_password(password, password_hash)
+
+        monkeypatch.setattr(service, "verify_password", verify)
+        auth_service._session.query(UserModel).one().status = "inactive"
+        for username in ("analyst1", "analyst@example.com", "nobody"):
+            with pytest.raises(ValueError, match="^Invalid username or password$"):
+                auth_service.login(username, "wrong-password")
+        assert len(checked) == 3
+
+        # The owner learns why the sign-in does not work.
+        with pytest.raises(ValueError, match="^Account is inactive$"):
+            auth_service.login("analyst1", "Analyst123")
+
+    def test_a_missing_account_costs_a_password_check(self, monkeypatch):
+        from sentinelflow.auth.password import pwd_context
+
+        calls = []
+        monkeypatch.setattr(type(pwd_context), "dummy_verify", lambda self: calls.append(1))
+        assert verify_password("x", None) is False
+        assert calls == [1]
 
 
 class TestAuthConfig:
