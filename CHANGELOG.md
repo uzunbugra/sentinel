@@ -53,6 +53,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **The amounts of a money ring were added together whatever their currency,** and shown without a unit. The graph stores the currency now; the API has `amounts_by_currency` for rings and accounts. Payments stored before count as TRY.
 - **A page of alerts or cases could repeat or skip a row** when several had the same time, also in the CSV download.
 - **KYC scored a customer without an occupation as a politician.**
+- **KYC reported every "Lütfi" as sanctioned,** because the alias "TF" is a part of the name. Names are compared word by word now; a name without letters gets 422.
+- **Dismissing an alert again replaced who dismissed it, when and why.** The first dismissal stays.
+- **The main fraud type of a case was chosen at random** when its alerts had several types, and the one sent by the analyst was dropped. It is the type with the most alerts now, or the analyst's choice.
 - **The API key of transaction ingestion** is compared in constant time.
 - **Prometheus never read the API's metrics.** `/metrics` returned the text as one JSON string; it is plain text now. The alert rules were not mounted into the Prometheus container, so none was ever loaded. `HighErrorRate` compared errors per second with a limit meant per minute.
 - **A Redis outage looked like a quiet detector.** Failed location reads were logged and treated as "no earlier location"; they now count as detector errors, and so do transactions that could not be stored for the account history.
