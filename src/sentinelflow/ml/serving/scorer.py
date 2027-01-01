@@ -13,6 +13,9 @@ model loaded later sees the same history it would have seen from the start.
 With a store attached, every recorded transaction is also saved, and the history
 is rebuilt from the store at startup. A transaction whose save failed waits in
 memory: it is tried again when it is resent and with the next ingested ones.
+Who raises an alert scores with ``save=False`` and calls ``save`` when the alert
+is stored: after a crash in between, the transaction is not a duplicate and gets
+its score and its alert again.
 
 A duplicate ``transaction_id`` on the ingestion path gets the vector of the
 original (contract §2) while it is in a bounded cache; past the cache it is
@@ -128,6 +131,8 @@ class TransactionScorer:
         self._store: HistoryStore | None = None
         self.failed_saves = 0
         self._unsaved: OrderedDict[str, tuple[dict[str, Any], ScoreResult | None]] = OrderedDict()
+        # Recorded with ``save=False``; their caller has not called ``save`` yet.
+        self._pending: OrderedDict[str, tuple[dict[str, Any], ScoreResult | None]] = OrderedDict()
 
     def attach_store(self, store: HistoryStore) -> None:
         """Save what is ingested from now on and replace the history by the stored one.
@@ -140,12 +145,15 @@ class TransactionScorer:
         with self._lock:
             self.history = history
 
-    def score(self, tx: Mapping[str, Any], *, record: bool) -> ScoredTransaction | None:
+    def score(
+        self, tx: Mapping[str, Any], *, record: bool, save: bool = True
+    ) -> ScoredTransaction | None:
         """Score ``tx`` (a ``TransactionCreate`` dump with defaults applied).
 
         Returns ``None`` when no model is loaded; with ``record=True`` the
         transaction is still added to the history. ``duplicate`` is True when the
         history already had this transaction and did not record it again.
+        With ``save=False`` the caller must call ``save`` afterwards.
 
         Raises:
             FeatureInputError: the transaction violates contract §1.
@@ -178,9 +186,9 @@ class TransactionScorer:
             latency_ms = (time.perf_counter() - start) * 1000
             # Whatever the model did, the stored history must match the live one.
             if recorded:
-                self._save(tid, dict(tx), result)
-            elif duplicate:
-                self._save_again(tid)
+                self._keep_pending(tid, dict(tx), result)
+            if record and save:
+                self.save(tid)
         return ScoredTransaction(
             transaction_id=tid,
             result=result,
@@ -188,6 +196,24 @@ class TransactionScorer:
             latency_ms=latency_ms,
             duplicate=duplicate,
         )
+
+    def save(self, transaction_id: str) -> None:
+        """Store a recorded transaction, or one whose save failed before."""
+        with self._lock:
+            waiting = self._pending.pop(transaction_id, None)
+            if waiting is None:
+                waiting = self._unsaved.pop(transaction_id, None)
+        if waiting is not None:
+            self._save(transaction_id, *waiting)
+
+    def _keep_pending(self, tid: str, tx: dict[str, Any], result: ScoreResult | None) -> None:
+        dropped = None
+        with self._lock:
+            self._pending[tid] = (tx, result)
+            if len(self._pending) > MAX_UNSAVED:
+                dropped, _ = self._pending.popitem(last=False)
+        if dropped is not None:
+            logger.error(f"Transaction {dropped} will be missing from the history after a restart")
 
     def _save(self, tid: str, tx: dict[str, Any], result: ScoreResult | None) -> None:
         """Store one transaction, then some of those whose save failed before."""
@@ -200,13 +226,6 @@ class TransactionScorer:
                 tid, (tx, result) = self._unsaved.popitem(last=False)
             if not self._try_save(self._store, tid, tx, result):
                 return
-
-    def _save_again(self, tid: str) -> None:
-        """A resent transaction is saved now if its first save failed."""
-        with self._lock:
-            unsaved = self._unsaved.pop(tid, None)
-        if unsaved is not None:
-            self._save(tid, *unsaved)
 
     def _try_save(
         self, store: HistoryStore, tid: str, tx: dict[str, Any], result: ScoreResult | None

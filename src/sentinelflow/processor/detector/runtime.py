@@ -10,7 +10,7 @@ import signal
 import time
 from typing import Any
 
-from confluent_kafka import KafkaError, KafkaException, Message, TopicPartition
+from confluent_kafka import Consumer, KafkaError, KafkaException, Message, TopicPartition
 from loguru import logger
 from rich.live import Live
 from rich.panel import Panel
@@ -88,6 +88,12 @@ class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
                 self._print_alert(alert)
             except Exception as e:  # text of a transaction must not hide its other alerts
                 logger.error(f"Alert {alert.alert_id} could not be printed: {e}")
+
+        # Last: with its history stored, a transaction that is read again after a
+        # crash is a duplicate and the model raises no alert for it.
+        self._scored_id = str(tx_data.get("transaction_id") or "")
+        if not (self._alert_writer and self._alert_writer.waiting):
+            self._scorer.save(self._scored_id)
 
     def _create_stats_table(self) -> Table:
         """Create a rich table with detector statistics."""
@@ -193,7 +199,8 @@ class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
 
         The position in the topic moves on when the alerts of a message are in the
         database. Until then nothing else is read: the topic keeps the transactions,
-        and after a crash this one is read again.
+        and after a crash this one is read again. What came before it is committed by
+        then or was there when the detector started (``_keep_start``).
         """
         if self._held:
             self._release_held()
@@ -224,8 +231,6 @@ class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
             logger.warning("No transactions are read until the database stores the alerts")
             self._held = msg
             self._consumer.pause(self._consumer.assignment())
-            # A new consumer group has no position yet and would start at the end.
-            self._store_position(_position(msg))
         else:
             self._store_position(_position(msg, after=True))
 
@@ -235,9 +240,25 @@ class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
             self._alert_writer.save_waiting(now=now)
             if self._alert_writer.waiting:
                 return
+        self._scorer.save(self._scored_id)
         self._store_position(_position(self._held, after=True))
         self._held = None
         self._consumer.resume(self._consumer.assignment())
+
+    def _keep_start(self, consumer: Consumer, partitions: list[TopicPartition]) -> None:
+        """Commit where a new consumer group starts, when it gets its partitions.
+
+        Without a committed position it would start at the end of the topic again after
+        a crash, behind the transactions that came in between.
+        """
+        try:
+            new = [p for p in consumer.committed(partitions, timeout=10) if p.offset < 0]
+            for partition in new:
+                _, partition.offset = consumer.get_watermark_offsets(partition, timeout=10)
+            if new:
+                consumer.commit(offsets=new, asynchronous=False)
+        except KafkaException as e:
+            logger.warning(f"Start position in Kafka not committed: {e}")
 
     def _store_position(self, position: TopicPartition) -> None:
         """Let the consumer commit where the detector starts to read after a restart."""

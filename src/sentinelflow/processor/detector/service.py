@@ -81,6 +81,7 @@ class FraudDetectorService(RuntimeMixin):
         self._running = False
         self._consumer: Consumer | None = None
         self._held: Message | None = None  # its alerts wait for the database
+        self._scored_id = ""  # the last transaction; its history is stored after its alerts
         self._producer: Producer | None = None
 
         # Detection engines (initialized lazily)
@@ -122,7 +123,7 @@ class FraudDetectorService(RuntimeMixin):
         }
 
         self._consumer = Consumer(config)
-        self._consumer.subscribe([self.topic_in])
+        self._consumer.subscribe([self.topic_in], on_assign=self._keep_start)
         logger.info(f"Kafka consumer subscribed to: {self.topic_in}")
 
     def _init_kafka_producer(self) -> None:

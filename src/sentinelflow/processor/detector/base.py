@@ -37,6 +37,7 @@ class DetectorBase:
         _running: bool
         _consumer: Consumer | None
         _held: Message | None
+        _scored_id: str
         _producer: Producer | None
         _graph_engine: GraphEngine | None
         _redis_client: RedisGeoClient | None

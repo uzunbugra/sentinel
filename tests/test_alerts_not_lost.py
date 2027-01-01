@@ -7,7 +7,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from confluent_kafka import TopicPartition
+from confluent_kafka import OFFSET_INVALID, TopicPartition
 from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
@@ -37,12 +37,14 @@ TX = {
 class Database:
     """Session factory of a database that can be switched off."""
 
-    def __init__(self) -> None:
-        engine = create_engine(
-            "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
-        )
-        Base.metadata.create_all(engine)
-        self._sessions = sessionmaker(bind=engine)
+    def __init__(self, sessions: sessionmaker | None = None) -> None:
+        if sessions is None:
+            engine = create_engine(
+                "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+            )
+            Base.metadata.create_all(engine)
+            sessions = sessionmaker(bind=engine)
+        self._sessions = sessions
         self.up = True
         self.attempts = 0
 
@@ -58,17 +60,42 @@ class Database:
 
 
 class Topic:
-    """One Kafka partition and its consumer; a new consumer starts at ``committed``."""
+    """One Kafka partition and its consumer; a new consumer starts at ``committed``.
+
+    As in Kafka, ``store_offsets`` only notes the position; it is committed some
+    seconds later (``auto_commit``) or when the consumer closes.
+    """
 
     def __init__(self, *ids: str) -> None:
         self.values = [json.dumps({**TX, "transaction_id": i}).encode() for i in ids]
-        self.committed: int | None = None
+        self.first: int | None = None
         self.start()
 
     def start(self) -> None:
         # Without a committed position the detector starts at the end (``latest``).
-        self.position = len(self.values) if self.committed is None else self.committed
+        self.position = len(self.values) if self.first is None else self.first
+        self.stored: int | None = None
         self.paused = False
+
+    def assign(self, detector: FraudDetectorService) -> None:
+        """What happens when a detector gets the partition."""
+        detector._keep_start(self, self.assignment())
+        self.start()
+
+    def committed(self, partitions: list[TopicPartition], timeout: float) -> list:
+        for partition in partitions:
+            partition.offset = OFFSET_INVALID if self.first is None else self.first
+        return partitions
+
+    def get_watermark_offsets(self, partition: TopicPartition, timeout: float) -> tuple:
+        return 0, len(self.values)
+
+    def commit(self, offsets: list[TopicPartition], asynchronous: bool) -> None:
+        self.first = offsets[0].offset
+
+    def auto_commit(self) -> None:
+        if self.stored is not None:
+            self.first = self.stored
 
     def poll(self, timeout: float) -> SimpleNamespace | None:
         if self.paused or self.position >= len(self.values):
@@ -96,11 +123,10 @@ class Topic:
         self.position = position.offset
 
     def store_offsets(self, offsets: list[TopicPartition]) -> None:
-        (position,) = offsets
-        self.committed = position.offset
+        self.stored = offsets[0].offset
 
     def close(self) -> None:
-        pass
+        self.auto_commit()
 
 
 @pytest.fixture()
@@ -141,15 +167,14 @@ def _read(detector: FraudDetectorService, topic: Topic, times: int = 10) -> None
 
 def test_nothing_more_is_read_until_the_database_has_the_alert(detector, database, monkeypatch):
     topic = Topic("T-1", "T-2", "T-3")
-    topic.committed = 0
-    topic.start()
+    topic.position = 0
     database.up = False
     _read(detector, topic)
     writer = detector._alert_writer
     assert database.attempts == 1  # the next one is too early
     assert writer.stats["alerts_waiting"] == 1
     assert detector.sent == []  # nobody could look it up yet
-    assert topic.committed == 0
+    assert topic.stored is None
 
     database.up = True
     monkeypatch.setattr(writer, "_next_attempt", 0.0)
@@ -158,16 +183,16 @@ def test_nothing_more_is_read_until_the_database_has_the_alert(detector, databas
     assert database.alerts() == {m["transaction_id"]: m["alert_id"] for m in detector.sent}
     assert [m["transaction_id"] for m in detector.sent] == ["T-1", "T-2", "T-3"]
     assert writer.stats["alerts_waiting"] == 0
-    assert topic.committed == 3
+    assert topic.stored == 3
 
 
 @pytest.mark.parametrize("stop", ["killed", "closed"])
 def test_a_detector_that_stops_in_an_outage_loses_no_alert(tmp_path, database, stop):
-    topic = Topic()
-    topic.values = [json.dumps({**TX, "transaction_id": f"T-{n}"}).encode() for n in range(5)]
-    topic.position = 0  # a new consumer group, which was there before the transactions
-    database.up = False
+    topic = Topic("before the detector")
     first = _detector(tmp_path, database)
+    topic.assign(first)  # a new consumer group, which was there before the transactions
+    topic.values += [json.dumps({**TX, "transaction_id": f"T-{n}"}).encode() for n in range(5)]
+    database.up = False
     _read(first, topic)
     if stop == "closed":
         first._close_connections()
@@ -175,8 +200,8 @@ def test_a_detector_that_stops_in_an_outage_loses_no_alert(tmp_path, database, s
     assert database.alerts() == {}
 
     database.up = True
-    topic.start()
     second = _detector(tmp_path, database)
+    topic.assign(second)
     _read(second, topic)
     assert set(database.alerts()) == {f"T-{n}" for n in range(5)}
     assert len(second.sent) == 5
@@ -191,7 +216,7 @@ def test_a_waiting_alert_is_stored_at_shutdown(detector, database):
     detector._close_connections()
     assert set(database.alerts()) == {"T-1"}
     assert len(detector.sent) == 1
-    assert topic.committed == 1
+    assert topic.first == 1
 
 
 def test_the_pause_survives_a_new_assignment_of_the_partitions(detector, database):
@@ -201,7 +226,7 @@ def test_the_pause_survives_a_new_assignment_of_the_partitions(detector, databas
     _read(detector, topic)
     topic.paused = False  # as Kafka does
     _read(detector, topic)
-    assert (topic.paused, topic.position, topic.committed) == (True, 1, 0)
+    assert (topic.paused, topic.position, topic.stored) == (True, 1, None)
 
 
 def test_a_message_that_cannot_be_read_is_not_read_again(detector, database):
@@ -209,7 +234,7 @@ def test_a_message_that_cannot_be_read_is_not_read_again(detector, database):
     topic.values.insert(0, b"{")
     topic.position = 0
     _read(detector, topic)
-    assert topic.committed == 2
+    assert topic.stored == 2
     assert set(database.alerts()) == {"T-1"}
 
 

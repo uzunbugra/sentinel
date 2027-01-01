@@ -266,7 +266,8 @@ class DetectionChecksMixin(DetectorBase):
         ENGINE 4: Fraud model (contract §4.4-4.5).
 
         Scores the transaction against the fs-1 account history *before* it and
-        then records it (ADR 0003 §4). No model → no score and no alert. A
+        then records it (ADR 0003 §4); ``_process_transaction`` stores it in
+        PostgreSQL, after the alerts. No model → no score and no alert. A
         duplicate transaction id is scored but raises no second alert.
 
         Args:
@@ -276,7 +277,7 @@ class DetectionChecksMixin(DetectorBase):
             FraudAlert if the model score is at or above its threshold, None otherwise
         """
         try:
-            scored = self._scorer.score(tx_data, record=True)
+            scored = self._scorer.score(tx_data, record=True, save=False)
         except FeatureInputError as e:
             logger.warning(f"Transaction {tx_data.get('transaction_id')} not scored: {e}")
             self.stats.errors += 1

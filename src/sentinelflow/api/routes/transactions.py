@@ -80,10 +80,13 @@ _ingestion = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ingestion")
 def _ingest(tx_data: dict[str, Any]) -> tuple[ScoredTransaction | None, Any]:
     """Score and record one transaction; returns the score and the stored alert."""
     # Ingestion is the only path that records the account history.
-    scored = state.scorer.score(tx_data, record=True)
+    scored = state.scorer.score(tx_data, record=True, save=False)
     alert = None
     if scored is not None and scored.result.is_fraud:
         alert = _persist_model_alert(scored, tx_data)
+    # After the alert: with its history stored, a resent transaction is a duplicate,
+    # also after a restart, when its first score is no longer known.
+    state.scorer.save(str(tx_data["transaction_id"]))
     return scored, alert
 
 
