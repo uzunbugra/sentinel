@@ -22,6 +22,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **The alert list can be filtered by open and dismissed alerts,** also in the CSV download.
 - **Alerts can be searched** by a whole alert id, transaction id or IBAN, on the alerts page and with the new `search` parameter of `GET /alerts`.
 - **An alert links to the network of its two accounts** on the graph page (`/graph?iban=…`), and so does an account that is selected in the graph.
+- **The alerts of the dashboard open with their details** (`/alerts?alert=<id>`), and so does the alert that the demo form raised.
 - **The case page shows the details of its alerts:** both parties, time, description and model score. Alerts after the first 20 can be loaded too; they were never visible.
 - **The cases can be filtered by open and by assigned to me,** also in the CSV download.
 
@@ -66,6 +67,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **The API never returned who dismissed an alert, when and why.** The three fields were stored, but the answer was always `null`.
 - **The case list could show the cases of the previous filter** when its answer came late, and the refresh button did not update the counters.
 - **The graph and the screening page could show the result of an earlier account or person** when its answer came late. The account search takes an IBAN in groups of four now.
+- **`scripts/replay_transactions.py` counted a refused transaction as successful.** It names the reasons now, waits for a busy API, makes valid IBANs and ends with exit code 1 when a transaction was not accepted.
 - **The sign-in page showed the English messages of the API.** They are in Turkish now.
 - **The main fraud type of a case was chosen at random** when its alerts had several types, and the one sent by the analyst was dropped. It is the type with the most alerts now, or the analyst's choice.
 - **The API key of transaction ingestion** is compared in constant time.
@@ -78,6 +80,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Account lock after 5 failed logins.** It never took effect: the login route rolled its counter back. A working lock would let anyone who knows a username shut that account, so failed logins are limited per client address instead (SF-606). The columns `failed_login_attempts` and `locked_until` stay, unused; no migration is needed.
 
 ### Security
+- **A user's expired sessions are deleted at the next sign-in.** Their rows kept the IP address and browser of every old session.
 - **A wrong password told whether an account exists or is closed,** by the message and by the time of the answer. Both are the same now; only the right password tells that an account is closed.
 - **Web dependencies updated.** Next.js 16.1.6 had known holes, among them remote code execution without a login; it is 16.5.3 now. The other packages the web ships are updated too, and CI fails when one of them has a known vulnerability.
 - **A password reset also stops a login that is in progress.** A login that overlapped with an admin's password reset kept a valid session, and the user's own password change could overwrite the new password. The account is now locked and checked again after the password check. A token refresh locks the account first too, so it cannot deadlock with a reset.
