@@ -1,4 +1,3 @@
-import { formatAmount } from "./amount"
 import { apiRequest, ApiError } from "./auth"
 import { config } from "./config"
 import { describeError } from "@/components/ui/request-state"
@@ -59,7 +58,7 @@ export interface CaseErrorDetail {
 /** "150.000 TRY + 2.000 EUR": currencies are never added together. */
 export function formatCaseAmounts(item: Pick<Case, "amounts_by_currency">): string {
   const parts = Object.entries(item.amounts_by_currency).map(
-    ([currency, amount]) => formatAmount(amount, currency),
+    ([currency, amount]) => `${amount.toLocaleString("tr-TR")} ${currency}`,
   )
   return parts.join(" + ") || "—"
 }
