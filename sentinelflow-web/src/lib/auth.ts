@@ -106,6 +106,18 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * A 503 because a part that only this page needs is off: Neo4j or the model. Without the
+ * main database every endpoint answers 503 (`database_unavailable`); that is an error.
+ */
+export function isPartOff(err: unknown): err is ApiError {
+  if (!(err instanceof ApiError) || err.status !== 503) return false
+  const { detail } = err
+  return !(
+    detail && typeof detail === "object" && "code" in detail && detail.code === "database_unavailable"
+  )
+}
+
 function errorKind(status: number): ApiErrorKind {
   if (status === 0) return "network"
   if (status === 401) return "unauthorized"

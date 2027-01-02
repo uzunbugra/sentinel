@@ -82,6 +82,12 @@ describe("scoreTransaction", () => {
     expect(outcome).toEqual({ kind: "scored", result: scoreResponse })
   })
 
+  it("does not take a missing database for a missing model", async () => {
+    const error = new ApiError(503, "Request failed (503)", { code: "database_unavailable" })
+    mockApi.mockRejectedValueOnce(error)
+    await expect(scoreTransaction({})).rejects.toBe(error)
+  })
+
   it("maps 503 model_not_loaded to model_unavailable", async () => {
     mockApi.mockRejectedValueOnce(
       new ApiError(503, "Request failed (503)", {

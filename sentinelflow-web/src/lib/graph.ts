@@ -1,4 +1,4 @@
-import { apiRequest, ApiError } from "./auth"
+import { apiRequest, ApiError, isPartOff } from "./auth"
 import { config } from "./config"
 
 // Graph endpoints (SF-520), backed by Neo4j (src/sentinelflow/api/routes/graph.py).
@@ -48,8 +48,6 @@ export type AccountNetwork =
   | { kind: "not_found" }
   | { kind: "unavailable" }
 
-const isUnavailable = (err: unknown) => err instanceof ApiError && err.status === 503
-
 export async function fetchGraphOverview(hours = 24, limit = 100): Promise<GraphOverview> {
   const params = new URLSearchParams({ limit: String(limit), hours: String(hours) })
   try {
@@ -60,7 +58,7 @@ export async function fetchGraphOverview(hours = 24, limit = 100): Promise<Graph
     })
     return { kind: "ok", data, rings }
   } catch (err) {
-    if (isUnavailable(err)) return { kind: "unavailable" }
+    if (isPartOff(err)) return { kind: "unavailable" }
     throw err
   }
 }
@@ -74,7 +72,7 @@ export async function fetchAccountNetwork(iban: string, depth = 2): Promise<Acco
     return { kind: "ok", data }
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return { kind: "not_found" }
-    if (isUnavailable(err)) return { kind: "unavailable" }
+    if (isPartOff(err)) return { kind: "unavailable" }
     throw err
   }
 }
