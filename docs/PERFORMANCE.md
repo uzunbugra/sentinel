@@ -99,6 +99,24 @@ Raporlarda 10 istemcili "API içinde" süresi yaklaşık 2 ms'den 25 ms'ye çık
 yavaşlama değil: istekler artık sıralarını bu sürenin içinde bekliyor, eskiden dışında
 bekliyordu. 10 istemcide "istemciden" satırına bakın.
 
+## v2.5.0 sürüm adayı (2 Ocak 2027)
+
+Aynı makinede arka arkaya; üç tekrarın medyanı, hata 0:
+
+| Ölçüm | [`develop`](../reports/performance/2027-01-02-develop.md) (`d520adf`) | [Açık PR'larla birlikte](../reports/performance/2027-01-02-surum-adayi.md) |
+|---|---:|---:|
+| Servis skoru p95, en kötü tekrar (hedef ≤ 30 ms) | 5,9 ms | 11,6 ms |
+| `POST /transactions` p50 / p95, tek istemci | 7,4 / 9,2 ms | 8,2 / 10,5 ms |
+| `POST /transactions` verimi, 10 istemci | 212 işlem/sn | 139 işlem/sn |
+| Kafka → alarm p50, 20 işlem/sn | 31,2 ms | 28,4 ms |
+| Detector verimi, 500 işlem birden | 65 işlem/sn | 71 işlem/sn |
+
+Hedef tutar, ama API'nin paralel verimi üçte bir düşer. Nedeni #183'tür: API her skordan önce
+detector'ın kaydettiklerini PostgreSQL'den okur. Detector bunu yapmaz; oradaki fark ölçüm oynamasıdır.
+
+Yukarıdaki 30 Aralık sayılarıyla karşılaştırmayın: makine bugün daha yavaştı. O günün sürümü
+(`4fbaef1`) bugün aynı makinede 208–217 işlem/sn verdi, yani `develop` ile aynı.
+
 ## Sonuçlar nasıl okunur
 
 - **ADR 0003 hedefi** (servis skoru p95 ≤ 30 ms) API'nin kendi ölçtüğü süreyle, tek istemcide

@@ -29,6 +29,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - **The CI type check is blocking.** `mypy` reported 110 errors that nobody saw because the step could not fail. They are fixed; unused async methods of `AlertRepository` were removed.
+- **The unused async database layer is gone,** and with it the dependency `asyncpg`.
 
 ### Fixed
 - **The help assistant described a system that does not exist:** three models (IsolationForest, XGBoost, AutoEncoder) instead of the one LightGBM model, checks that no rule makes, and an outdated MASAK amount. Its answers now match the detectors and include the keyword alert. It also answers every question it suggests, and a word such as "tarihi" is no longer taken for the greeting "hi".
