@@ -181,6 +181,15 @@ describe("fetchWithAuth", () => {
     expect(getRefreshToken()).toBe("refresh-1")
   })
 
+  it.each([500, 502, 503])("keeps the session when the refresh answers %i", async (status) => {
+    mockFetch((url) => (url === "/api/v1/auth/refresh" ? json(status, {}) : json(401, {})))
+
+    await expect(fetchWithAuth("/api/v1/alerts")).rejects.toMatchObject({ kind: "server", status })
+
+    expect(expired).not.toHaveBeenCalled()
+    expect([getToken(), getRefreshToken()]).toEqual(["access-1", "refresh-1"])
+  })
+
   it("passes 403 through without refreshing", async () => {
     const calls = mockFetch(() => json(403, { detail: "Access denied" }))
 

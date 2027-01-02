@@ -53,9 +53,13 @@ describe("fetchAccountNetwork", () => {
     expect(await fetchAccountNetwork(RING_A)).toEqual({ kind: "unavailable" })
   })
 
-  it("passes other errors on", async () => {
-    mockApi.mockRejectedValueOnce(new ApiError(403, "Forbidden"))
-    await expect(fetchAccountNetwork(RING_A)).rejects.toBeInstanceOf(ApiError)
+  it.each([
+    new ApiError(403, "Forbidden"),
+    new ApiError(503, "Request failed (503)", { code: "database_unavailable" }),
+  ])("passes other errors on", async (error) => {
+    mockApi.mockRejectedValueOnce(error).mockRejectedValueOnce(error)
+    await expect(fetchAccountNetwork(RING_A)).rejects.toBe(error)
+    await expect(fetchGraphOverview()).rejects.toBe(error)
   })
 })
 

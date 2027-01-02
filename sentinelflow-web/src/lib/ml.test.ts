@@ -73,6 +73,12 @@ describe("fetchActiveModel", () => {
     })
   })
 
+  it("veritabanı kesintisini model yok sanmaz", async () => {
+    const error = new ApiError(503, "Request failed (503)", { code: "database_unavailable" })
+    mockApi.mockRejectedValueOnce(error)
+    await expect(fetchActiveModel()).rejects.toBe(error)
+  })
+
   it("diğer hataları yeniden fırlatır", async () => {
     const err = new ApiError(500, "Request failed (500)")
     mockApi.mockRejectedValueOnce(err)

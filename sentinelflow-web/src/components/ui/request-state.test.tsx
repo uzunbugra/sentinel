@@ -72,6 +72,12 @@ describe("describeError", () => {
     )
   })
 
+  it.each([502, 503, 504])("says that a %i passes", (status) => {
+    expect(describeError(new ApiError(status, `Request failed (${status})`))).toBe(
+      "Sistem şu anda yanıt veremiyor. Biraz sonra tekrar deneyin."
+    )
+  })
+
   it("maps unknown errors to an unexpected message", () => {
     expect(describeError(new Error("boom"))).toBe(
       "Beklenmeyen bir hata oluştu."

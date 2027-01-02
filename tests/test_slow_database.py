@@ -5,6 +5,7 @@ from __future__ import annotations
 import socket
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -85,6 +86,32 @@ def test_connecting_to_a_silent_server_gives_up(monkeypatch) -> None:
         with pytest.raises(OperationalError):
             postgres.get_engine().connect()
         assert time.monotonic() - start < 8
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("POST", "/api/v1/auth/login", {"username": "admin", "password": "secret"}),
+        ("POST", "/api/v1/auth/refresh", {"refresh_token": "anything"}),
+        ("GET", "/api/v1/alerts", None),
+    ],
+)
+def test_without_the_database_the_answer_is_503(monkeypatch, method, path, body) -> None:
+    from sentinelflow.api.app import app
+    from sentinelflow.auth.service import AuthService
+    from sentinelflow.database import postgres
+
+    monkeypatch.setattr(postgres, "_engine", None)
+    monkeypatch.setattr(postgres, "_session_factory", None)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg2://u:secret@127.0.0.1:1/d")
+    user = SimpleNamespace(user_id="U-1", username="admin", role="admin", permissions=[])
+    token = AuthService(None)._create_access_token(user)
+    headers = {"Authorization": f"Bearer {token}"}
+    response = TestClient(app).request(method, path, json=body, headers=headers)
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "database_unavailable"
+    assert response.headers["retry-after"] == "5"
+    assert "127.0.0.1" not in response.text
 
 
 def test_nul_character_is_a_validation_error(mock_db_session) -> None:

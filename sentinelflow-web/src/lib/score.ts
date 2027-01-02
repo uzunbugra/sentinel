@@ -1,4 +1,4 @@
-import { apiRequest, ApiError } from "./auth"
+import { apiRequest, isPartOff } from "./auth"
 import { config } from "./config"
 import type { MlEvidenceDetails, TopFeature } from "./ml"
 
@@ -124,7 +124,7 @@ export async function scoreTransaction(body: Record<string, unknown>): Promise<S
     })
     return { kind: "scored", result }
   } catch (err) {
-    if (err instanceof ApiError && err.status === 503) {
+    if (isPartOff(err)) {
       const detail = typeof err.detail === "object" && err.detail !== null ? err.detail : {}
       const message = (detail as Record<string, unknown>).message
       return { kind: "model_unavailable", reason: typeof message === "string" ? message : null }

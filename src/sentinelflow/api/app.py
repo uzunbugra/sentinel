@@ -21,6 +21,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from loguru import logger
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from sentinelflow.api.lifecycle import lifespan
 from sentinelflow.api.risk_scoring import router as risk_router
@@ -85,6 +87,17 @@ async def _validation_error(_request: Request, exc: RequestValidationError) -> J
     return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
 
 
+async def _database_unavailable(request: Request, exc: Exception) -> JSONResponse:
+    """The database does not answer, or not in time: the request can be sent again."""
+    reason = str(exc).splitlines()[0]
+    logger.error(f"{request.method} {request.url.path}: no answer from the database: {reason}")
+    detail = {
+        "code": "database_unavailable",
+        "message": "The database does not answer; try again in a moment",
+    }
+    return JSONResponse(status_code=503, content={"detail": detail}, headers={"Retry-After": "5"})
+
+
 def create_app() -> FastAPI:
     """Build the FastAPI application (routers are registered in a fixed order)."""
     application = FastAPI(
@@ -98,6 +111,8 @@ def create_app() -> FastAPI:
     )
 
     application.exception_handler(RequestValidationError)(_validation_error)
+    for error in (OperationalError, InterfaceError, PoolTimeout):
+        application.exception_handler(error)(_database_unavailable)
 
     cors_origins, cors_allow_credentials = _cors_settings()
     application.add_middleware(

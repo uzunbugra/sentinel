@@ -1,4 +1,4 @@
-import { apiRequest, ApiError } from "./auth"
+import { apiRequest, isPartOff } from "./auth"
 import { config } from "./config"
 
 // Handwritten API types governed by docs/contracts/sprint4-ml-api.md (§4.1, §4.5).
@@ -117,7 +117,7 @@ export async function fetchActiveModel(): Promise<ActiveModelState> {
     const body = await apiRequest<unknown>(config.endpoints.modelInfo)
     return normalizeModelStatus(body)
   } catch (err) {
-    if (err instanceof ApiError && err.status === 503) {
+    if (isPartOff(err)) {
       const detail = isRecord(err.detail) ? err.detail : {}
       return {
         kind: "unavailable",

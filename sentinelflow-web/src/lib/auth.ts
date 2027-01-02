@@ -106,6 +106,18 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * A 503 because a part that only this page needs is off: Neo4j or the model. Without the
+ * main database every endpoint answers 503 (`database_unavailable`); that is an error.
+ */
+export function isPartOff(err: unknown): err is ApiError {
+  if (!(err instanceof ApiError) || err.status !== 503) return false
+  const { detail } = err
+  return !(
+    detail && typeof detail === "object" && "code" in detail && detail.code === "database_unavailable"
+  )
+}
+
 function errorKind(status: number): ApiErrorKind {
   if (status === 0) return "network"
   if (status === 401) return "unauthorized"
@@ -238,8 +250,9 @@ async function oneTabAtATime<T>(run: () => Promise<T>): Promise<T> {
 /**
  * Exchange the refresh token for a new token pair; resolves to the access token.
  * Resolves to null (and clears tokens) when the backend rejects the refresh
- * token; throws ApiError("network") when the backend cannot be reached and
- * ApiError("rate_limited") on 429, so neither logs the user out.
+ * token; throws ApiError("network") when the backend cannot be reached,
+ * ApiError("rate_limited") on 429 and ApiError("server") on 5xx, so none of them
+ * logs the user out.
  */
 export function refreshTokens(): Promise<string | null> {
   if (!refreshInFlight) {
@@ -268,8 +281,9 @@ async function doRefresh(refreshToken: string | null): Promise<void> {
     throw new ApiError(0, "Network error")
   }
 
-  // The token was not looked at and is still valid.
-  if (res.status === 429) throw await errorFromResponse(res)
+  // The token was not looked at and is still valid. 5xx: the database does not answer,
+  // or the API is starting and the proxy says so.
+  if (res.status === 429 || res.status >= 500) throw await errorFromResponse(res)
   if (!res.ok) {
     if (getRefreshToken() === refreshToken) clearTokens()
     return
