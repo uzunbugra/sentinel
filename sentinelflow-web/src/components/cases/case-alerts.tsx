@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react"
 import { ModelEvaluation } from "@/components/alerts/model-evaluation"
 import { EmptyState, LoadingState } from "@/components/ui/request-state"
+import { formatAmount } from "@/lib/amount"
 import { apiRequest } from "@/lib/auth"
 import { config } from "@/lib/config"
 import { formatDateTime } from "@/lib/datetime"
 import { fraudTypeLabel } from "@/lib/fraud-types"
 import type { AlertEvidence } from "@/lib/ml"
+import { severityLabel } from "@/lib/severity"
 
 interface LinkedAlert {
   alert_id: string
@@ -100,7 +102,7 @@ export function CaseAlerts({ alertIds }: { alertIds: string[] }) {
               <p className="break-all font-mono text-zinc-400">{id}</p>
               {alert ? <>
                 <p>{fraudTypeLabel(alert.fraud_type)}</p>
-                <p>{alert.severity.toUpperCase()} · {alert.amount.toLocaleString("tr-TR")} {alert.currency}</p>
+                <p>{severityLabel(alert.severity)} · {formatAmount(alert.amount, alert.currency)}</p>
                 <button
                   type="button"
                   aria-expanded={opened.has(id)}

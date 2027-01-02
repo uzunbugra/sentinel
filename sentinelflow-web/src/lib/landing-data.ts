@@ -24,9 +24,9 @@ export const SEVERITY_META: Record<
   Severity,
   { label: string; color: string; ring: string }
 > = {
-  critical: { label: "Critical", color: "#ff4d5e", ring: "rgba(255,77,94,0.4)" },
-  high: { label: "High", color: "#ffb020", ring: "rgba(255,176,32,0.4)" },
-  medium: { label: "Medium", color: "#2de1c2", ring: "rgba(45,225,194,0.4)" },
+  critical: { label: "Kritik", color: "#ff4d5e", ring: "rgba(255,77,94,0.4)" },
+  high: { label: "Yüksek", color: "#ffb020", ring: "rgba(255,176,32,0.4)" },
+  medium: { label: "Orta", color: "#2de1c2", ring: "rgba(45,225,194,0.4)" },
 }
 
 // =============================================================================

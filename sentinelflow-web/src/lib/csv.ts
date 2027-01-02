@@ -3,6 +3,7 @@ import type { Case } from "./cases"
 import { config } from "./config"
 import { formatDateTime } from "./datetime"
 import { fraudTypeLabel } from "./fraud-types"
+import { severityLabel } from "./severity"
 import { statusConfig } from "@/components/cases/case-labels"
 
 // The alert and case lists as a CSV file that a Turkish Excel opens with a double click:
@@ -35,7 +36,7 @@ const alertColumns: Columns<AlertRow> = [
   ["Alarm", (a) => a.alert_id],
   ["Zaman", (a) => time(a.detected_at)],
   ["Tip", (a) => fraudTypeLabel(a.fraud_type)],
-  ["Seviye", (a) => a.severity],
+  ["Seviye", (a) => severityLabel(a.severity)],
   ["Güven", (a) => a.confidence],
   ["Tutar", (a) => a.amount],
   ["Para birimi", (a) => a.currency],

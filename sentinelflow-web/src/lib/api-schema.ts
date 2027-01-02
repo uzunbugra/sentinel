@@ -4533,11 +4533,13 @@ export const apiSchema = {
           "transactions_processed": {
             "type": "integer",
             "title": "Transactions Processed",
+            "description": "Scored by this API process; the detector's are not counted",
             "default": 0
           },
           "fraud_detected": {
             "type": "integer",
             "title": "Fraud Detected",
+            "description": "Of these, the ones with an alert",
             "default": 0
           },
           "alerts_created": {
@@ -4618,6 +4620,30 @@ export const apiSchema = {
             "type": "number",
             "title": "Alerts Per Minute",
             "default": 0.0
+          },
+          "transactions_24h": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transactions 24H",
+            "description": "Payments of the last 24 hours"
+          },
+          "alerts_24h": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alerts 24H",
+            "description": "Alerts raised in the last 24 hours"
           }
         },
         "type": "object",

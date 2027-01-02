@@ -24,7 +24,7 @@ test("viewer follows a payment from one account to the other", async ({ page, re
   await page.getByRole("button", { name: "Göster" }).click()
   const payments = page.getByRole("region", { name: "Son işlemler" })
   const row = payments.getByRole("row").nth(1)
-  for (const text of ["Giden", "Burak Alıcı", "1.250,5 EUR", "skorlanmadı"]) {
+  for (const text of ["Giden", "Burak Alıcı", "1.250,50 EUR", "skorlanmadı"]) {
     await expect(row).toContainText(text)
   }
 

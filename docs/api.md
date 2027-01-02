@@ -65,7 +65,7 @@ kapatabilmesi demek olurdu.
 | --- | --- | --- | --- |
 | GET | `/` | Kök karşılama | — |
 | GET | `/api/v1/system/health` | Sağlık kontrolü (`api`, `database`, `ml_model`); biri sağlıksızsa `degraded` | — |
-| GET | `/api/v1/system/stats` | Sistem istatistikleri | — |
+| GET | `/api/v1/system/stats` | Sistem istatistikleri; `transactions_24h` ve `alerts_24h` veritabanındaki son 24 saati sayar, veritabanı yoksa `null` | — |
 | GET | `/metrics` | Prometheus metrikleri | — |
 
 ### Authentication

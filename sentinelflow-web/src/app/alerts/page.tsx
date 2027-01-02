@@ -23,9 +23,11 @@ import {
 import { formatDateTime, formatTime } from "@/lib/datetime"
 import { cn } from "@/lib/utils"
 import { apiRequest, canWrite } from "@/lib/auth"
+import { formatAmount } from "@/lib/amount"
 import type { AlertEvidence } from "@/lib/ml"
 import { useAuth } from "@/contexts/auth-context"
 import { fraudTypeLabel, fraudTypeLabels } from "@/lib/fraud-types"
+import { severityLabel, severityLabels } from "@/lib/severity"
 import {
   LoadingState,
   ErrorState,
@@ -287,10 +289,9 @@ export default function AlertsPage() {
                 className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Tüm Seviyeler</option>
-                <option value="critical">Critical</option>
-                <option value="high">High</option>
-                <option value="medium">Medium</option>
-                <option value="low">Low</option>
+                {Object.entries(severityLabels).map(([key, label]) => (
+                  <option key={key} value={key}>{label}</option>
+                ))}
               </select>
               
               {/* Fraud type filter */}
@@ -369,7 +370,7 @@ export default function AlertsPage() {
                                 "px-2 py-0.5 text-xs font-medium rounded border",
                                 severityColors[alert.severity]
                               )}>
-                                {alert.severity.toUpperCase()}
+                                {severityLabel(alert.severity)}
                               </span>
                               <span className="text-xs text-zinc-500">
                                 {fraudTypeLabel(alert.fraud_type)}
@@ -391,7 +392,7 @@ export default function AlertsPage() {
                                 {(alert.confidence * 100).toFixed(0)}%
                               </span>
                               <span className="font-mono">
-                                {alert.amount.toLocaleString("tr-TR")} {alert.currency}
+                                {formatAmount(alert.amount, alert.currency)}
                               </span>
                               <span className="flex items-center gap-1">
                                 <Clock className="h-3 w-3" />
@@ -444,7 +445,7 @@ export default function AlertsPage() {
                       "px-2 py-0.5 text-xs font-medium rounded border",
                       severityColors[selectedAlert.severity]
                     )}>
-                      {selectedAlert.severity.toUpperCase()}
+                      {severityLabel(selectedAlert.severity)}
                     </span>
                   </div>
                   
@@ -509,7 +510,7 @@ export default function AlertsPage() {
                     <dl>
                       <dt className="text-xs text-zinc-500 block">Tutar</dt>
                       <dd className="text-xl font-bold text-white">
-                        {selectedAlert.amount.toLocaleString("tr-TR")} {selectedAlert.currency}
+                        {formatAmount(selectedAlert.amount, selectedAlert.currency)}
                       </dd>
                     </dl>
                     

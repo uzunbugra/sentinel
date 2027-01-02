@@ -157,10 +157,10 @@ export default function CasesPage() {
                 className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Tüm Öncelikler</option>
-                <option value="P1">P1 - Critical</option>
-                <option value="P2">P2 - High</option>
-                <option value="P3">P3 - Medium</option>
-                <option value="P4">P4 - Low</option>
+                <option value="P1">P1 - Kritik</option>
+                <option value="P2">P2 - Yüksek</option>
+                <option value="P3">P3 - Orta</option>
+                <option value="P4">P4 - Düşük</option>
               </select>
               
               <label className="flex items-center gap-2 whitespace-nowrap text-sm text-zinc-300">
