@@ -91,6 +91,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **One payment with a date far in the future switched off the history of its accounts.** Everything that came later counted as older and was not seen by the fraud model. A payment more than a day ahead is recorded with the current time now.
 - **Some invalid values ended in a `500`:** a NUL character, a huge page number, a UTC offset of 20 hours, a year before 1678, an IBAN that grows over 34 characters in capitals. The answer is `422` now, and `401` for a login.
 - **Kafka messages without the optional fields lost their alerts.** Without `transaction_id` only the first alert of a type was stored, and without the id, `timestamp` or `currency` the fraud model did not score the payment. They are filled from the message now. An id of more than 50 characters is shortened with a digest; `POST /transactions` refuses it with `422`.
+- **The detector ended with exit code 0 after a fatal error** and said that it stopped gracefully. It is 1 now.
+- **The grey text of the web was hard to read** (contrast 2.5 to 3.9, WCAG AA asks for 4.5), and the button that shows the password had no name for screen readers. A browser test scans every page with axe now.
+- **Tab left the password dialogs for the page behind,** where Escape did not close them. The focus stays in every dialog until it is closed.
 
 ### Removed
 - **SF-609 — the unused `mlops/` package.** Nothing in the application imported it (about 4,000 lines); only its own tests did. Its last version is in the `v2.4.0` tag. The model in use is described by its artifact and `docs/ml/README.md`.
