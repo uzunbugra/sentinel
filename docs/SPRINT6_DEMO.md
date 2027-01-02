@@ -82,31 +82,44 @@ bilgisayarında ve demo bilgisayarında. Oluşan rapor `reports/performance/` al
 
 ## 6. Kabul kaydı
 
-"Yerel prova" sütunu 30 Aralık 2026'da bulutta, Funnel'ın arkasındaki Caddy (8088) üzerinden,
-Funnel açılmadan denendi. İmaj, `Dockerfile` ile değil aynı kod ve Python 3.11 ile hazırlandı.
+"Yerel prova" sütunu 2 Ocak 2027'de bulutta, sürüme girecek bütün PR'lar birleştirilmiş halde,
+Funnel'ın arkasındaki Caddy (8088) üzerinden, Funnel açılmadan denendi. İmajlar `Dockerfile` ile
+değil aynı kod, Python 3.11 ve Node 22 ile hazırlandı. Web tarafı Chromium ile denendi.
 Son sütunu testi demo adresinde yapan kişi doldurur.
 
 | Kapı | Yerel prova | Demo adresi |
 |---|---|---|
 | Eski kimlik bilgileri reddediliyor (plan §5 listesi) | Denenmedi | |
-| Şema değiştiyse yedekten yükseltme testi | SF-607 PR'ında | |
+| Şema değiştiyse yedekten yükseltme testi | Geçti: dolu bir v2.4.0 kurulumu (88 alarm, 4 vaka, 3 hesap) belgedeki adımlarla yükseltildi; sayılar aynı kaldı, bütün sayfalar açıldı | |
 | `/metrics`, `/docs` `404`; kayıt `403` | Geçti | |
 | Tokensız ve geçersiz token'lı akış alarm almıyor | Geçti | |
-| Detector alarmı analist ve viewer'a canlı geliyor | Geçti (WebSocket istemcisiyle, tarayıcısız) | |
-| Yeni analist giriş yapıyor, kapatılınca yapamıyor | API'de geçti (web tarafı: Playwright, `users.spec.ts`) | |
-| Geçmiş yeniden başlatmadan sonra yerinde | Geçti (80 işlem) | |
+| Detector alarmı analist ve viewer'a canlı geliyor | Geçti: iki tarayıcıda sayfa yenilenmeden aynı alarmlar | |
+| Yeni analist giriş yapıyor, kapatılınca yapamıyor | Geçti: açık oturum düştü, giriş "Hesabınız kapalı" dedi | |
+| Geçmiş yeniden başlatmadan sonra yerinde | Geçti: API ve detector 80, 20 işlemden sonra 100 yazdı | |
 | Hatalı girişler `429` alıyor | Geçti | |
-| Aynı anda 15 doğru giriş | Sınır 10: 15 ve 30 kişi de girdi (#129) | |
-| Birkaç hatalı girişten sonra aynı ağdan normal giriş | Sınır 40: 12 hatadan sonra geçti. Sınır 10: 10 hatadan sonra yaklaşık 1 dakika kapalı | |
+| Aynı anda 15 doğru giriş | Sınır 10: 15 kişi girdi (30 kişi: #129) | |
+| Birkaç hatalı girişten sonra aynı ağdan normal giriş | Sınır 10: 3 hatadan sonra geçti; 10 hatadan sonra yaklaşık 1 dakika kapalı, sayfa kalan süreyi yazıyor | |
 | Performans betiği ikinci bir bilgisayarda | Denenmedi | |
 | CI yeşil | | |
-| `lightgbm` ve `pillow` istisnaları | 30 Aralık 2026: düzeltilmiş sürüm yok, istisnalar duruyor | |
+| `lightgbm` ve `pillow` istisnaları | 2 Ocak 2027: `pillow` 13.1.0 ile düzeldi, istisnası kalktı (#193). `lightgbm` için düzeltilmiş sürüm yok, istisnası duruyor | |
+| Web'in canlıya giden paketlerinde bilinen açık yok | #135 ile 0 açık (öncesinde 11) | |
 
 ## 7. Sürüm (v2.5.0)
 
 Kapılar geçtikten sonra, depo sahibinin onayıyla:
 
-1. `lightgbm` ve `pillow` için düzeltilmiş sürüm var mı yeniden bakılır (`.github/workflows/ci.yml`).
-2. Sürüm numarası yükseltilir, `CHANGELOG.md`'de `Unreleased` bölümü `2.5.0` olur.
+1. `lightgbm` için düzeltilmiş sürüm var mı yeniden bakılır (`.github/workflows/ci.yml`).
+2. Sürüme girecek PR'lar birleşir. **Sürüm hazırlığı PR'ı en son birleşir**: sürüm numarasını
+   yükseltir ve `CHANGELOG.md`'deki `Unreleased` bölümünü `2.5.0` yapar. `CHANGELOG.md`'deki
+   tarih yayın gününe çevrilir.
 3. `develop` → `main` PR'ı, `v2.5.0` etiketi ve GitHub Release.
 4. Demo parolaları değiştirilir, Funnel kapatılır.
+
+**v2.4.1 yayımlanmadı.** `main` hâlâ v2.4.0'dadır ve `.env` ile `demo-accounts.txt` orada
+duruyor. v2.5.0, 2.4.1'in değişikliklerini de `main`'e taşır ve bu iki dosyayı oradan siler. Bu yüzden:
+
+- Plan §5'teki kimlik bilgisi listesi v2.5.0'dan önce tamamlanır.
+- Yerelde `main`'e geçmeden veya güncellemeden önce `.env` yedeklenir; git bu dosyayı siler.
+
+**Demo bilgisayarındaki `.env`:** `CIRCULAR_TRANSACTION_MAX_DEPTH=6` yazıyorsa 5 yapılır. Bu ayar
+v2.5.0 ile çalışmaya başlar ve 6 her işlemin halka kontrolünü yavaşlatır.
