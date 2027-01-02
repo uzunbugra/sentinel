@@ -15,6 +15,8 @@ Architecture:
 
 from __future__ import annotations
 
+import time
+
 from confluent_kafka import Consumer, Producer
 from loguru import logger
 from rich.console import Console
@@ -28,6 +30,13 @@ from sentinelflow.repository.transaction_repository import persist_history
 from .metrics import DetectorMetrics
 from .runtime import RuntimeMixin
 from .types import DetectorStats
+
+# Neo4j and Redis may be starting when the detector does: after a restart of the
+# computer Docker starts all containers at once, whatever ``depends_on`` says.
+STARTUP_WAIT_SECONDS = 60.0
+STARTUP_RETRY_SECONDS = 5.0
+# After that the detector works without them and keeps trying.
+RETRY_SECONDS = 30.0
 
 
 class FraudDetectorService(RuntimeMixin):
@@ -85,6 +94,7 @@ class FraudDetectorService(RuntimeMixin):
         # Detection engines (initialized lazily)
         self._graph_engine: GraphEngine | None = None
         self._redis_client: RedisGeoClient | None = None
+        self._last_attempt = 0.0
 
         # Fraud model (ADR 0003 §8): same artifact and feature set as the API.
         # In a Kafka deployment the detector is the only ingestion path, so it
@@ -148,6 +158,37 @@ class FraudDetectorService(RuntimeMixin):
                 "ML detection is disabled; no score is produced without a valid model."
             )
 
+    def _init_services(self) -> None:
+        """Connect to PostgreSQL, Neo4j and Redis; wait for those that are still starting.
+
+        For PostgreSQL as long as it takes: without it no alert is stored, and Kafka
+        keeps the transactions meanwhile.
+        """
+        start = time.monotonic()
+        while self._running:
+            if self._alert_writer is None:
+                self._init_alert_writer()
+            self._connect_engines()
+            waited = time.monotonic() - start >= STARTUP_WAIT_SECONDS
+            engines = self._graph_engine is not None and self._redis_client is not None
+            if (self._alert_writer or not self._enable_postgres) and (engines or waited):
+                return
+            time.sleep(STARTUP_RETRY_SECONDS)
+
+    def _connect_engines(self) -> None:
+        """Connect to Neo4j and Redis if they are missing."""
+        self._last_attempt = time.monotonic()
+        if self._graph_engine is None:
+            self._init_graph_engine()
+        if self._redis_client is None:
+            self._init_redis_client()
+
+    def _retry_engines(self) -> None:
+        """Between two transactions: try again to connect to what is missing."""
+        missing = self._graph_engine is None or self._redis_client is None
+        if missing and time.monotonic() - self._last_attempt >= RETRY_SECONDS:
+            self._connect_engines()
+
     def _init_history(self) -> None:
         """Load the stored account history; needs PostgreSQL (``_init_alert_writer``)."""
         if self._alert_writer is None:
@@ -157,14 +198,17 @@ class FraudDetectorService(RuntimeMixin):
 
     def _init_graph_engine(self) -> None:
         """Initialize Neo4j graph engine."""
+        engine = None
         try:
-            self._graph_engine = GraphEngine()
-            self._graph_engine.setup_constraints()
+            engine = GraphEngine()
+            engine.setup_constraints()
+            self._graph_engine = engine
             logger.info("Neo4j GraphEngine connected")
         except Exception as e:
             logger.error(f"Failed to connect to Neo4j: {e}")
-            logger.warning("Graph-based fraud detection will be disabled!")
-            self._graph_engine = None
+            logger.warning("No money ring detection until Neo4j answers")
+            if engine is not None:
+                engine.close()
 
     def _init_redis_client(self) -> None:
         """Initialize Redis geo client."""
@@ -173,7 +217,7 @@ class FraudDetectorService(RuntimeMixin):
             logger.info("Redis GeoClient connected")
         except Exception as e:
             logger.error(f"Failed to connect to Redis: {e}")
-            logger.warning("Impossible travel detection will be disabled!")
+            logger.warning("No impossible travel detection until Redis answers")
             self._redis_client = None
 
     def _init_alert_writer(self) -> None:
@@ -183,6 +227,14 @@ class FraudDetectorService(RuntimeMixin):
             return
 
         from sentinelflow.database.migrate import SchemaError
+        from sentinelflow.database.postgres import get_database_url
+
+        try:
+            get_database_url()
+        except ValueError as e:  # not configured: nothing to wait for
+            logger.warning(f"Alerts are not stored: {e}")
+            self._enable_postgres = False
+            return
 
         try:
             from sentinelflow.processor.alert_writer import AlertWriter
@@ -197,16 +249,14 @@ class FraudDetectorService(RuntimeMixin):
             if self._alert_writer.init_postgres():
                 logger.info("Alert writer initialized with PostgreSQL")
             else:
-                logger.warning(
-                    "Alert writer PostgreSQL init failed - continuing without persistence"
-                )
+                logger.warning("No transactions are read until PostgreSQL answers")
                 self._alert_writer = None
 
         except SchemaError:
             raise  # stop, instead of running on without storing alerts
         except Exception as e:
             logger.error(f"Failed to initialize alert writer: {e}")
-            logger.warning("Alert persistence will be disabled!")
+            logger.warning("No transactions are read until PostgreSQL answers")
             self._alert_writer = None
 
     def _close_connections(self) -> None:

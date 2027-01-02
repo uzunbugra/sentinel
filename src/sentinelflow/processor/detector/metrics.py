@@ -60,7 +60,7 @@ class DetectorMetrics(Collector):
         # The detector runs on without these; nothing else shows that one is missing.
         parts = GaugeMetricFamily(
             f"{PREFIX}_component_up",
-            "1 if the component was ready at startup",
+            "0 while the detector runs without the component",
             labels=["component"],
         )
         for component, ready in {

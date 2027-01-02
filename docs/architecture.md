@@ -129,7 +129,9 @@ Compose'da `--profile monitoring` ile açılan Prometheus (`http://localhost:909
 - **Detector** (`detector:9100/metrics`, `processor/detector/metrics.py`; yalnız compose ağından
   açılır): `sentinelflow_detector_` ile başlayan `transactions_processed_total`,
   `alerts_total{fraud_type}`, `errors_total`, `processing_seconds` (bir işlemin gecikmesi) ve
-  `component_up{component}` (Neo4j, Redis, model ve veritabanı açılışta hazır mıydı).
+  `component_up{component}` (Neo4j, Redis, model ve veritabanı; `0`: detector şu anda onsuz çalışıyor).
+  Detector, açılışta hazır olmayan Neo4j ve Redis'i 1 dakika, PostgreSQL'i yanıt verene kadar bekler;
+  Neo4j ve Redis'e sonra da her 30 saniyede bir yeniden bağlanmayı dener.
 
 Uyarı kuralları `config/prometheus_alerts.yml` içindedir ve Prometheus'un *Alerts* sayfasında
 görünür; e-posta veya mesaj gönderen bir Alertmanager yoktur. Detector başlatılmadıysa
