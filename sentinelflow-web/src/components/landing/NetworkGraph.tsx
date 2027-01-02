@@ -7,7 +7,7 @@
 // hafifce oynar, kenarlar boyunca islem parcaciklari akar. Belli araliklarla
 // bir "dairesel ring" tespit edilir -> o dongudeki dugum/kenarlar kirmiziya
 // donup nabiz gibi atar. Dugumlerde IBAN etiketleri, ring tespitinde
-// "RING DETECTED" rozeti gorunur.
+// "HALKA BULUNDU" rozeti gorunur.
 // =============================================================================
 
 import { useEffect, useRef } from "react"
@@ -418,7 +418,7 @@ export function NetworkGraph({
         )
         center.x /= r.nodes.length
         center.y /= r.nodes.length
-        const text = "RING DETECTED"
+        const text = "HALKA BULUNDU"
         ctx.font = "600 9px 'JetBrains Mono', monospace"
         ctx.textAlign = "center"
         const w = ctx.measureText(text).width

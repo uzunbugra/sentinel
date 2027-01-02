@@ -21,6 +21,11 @@ def model_severity(score: float, critical_score: float = CRITICAL_SCORE) -> Seve
     return Severity.CRITICAL if score >= critical_score else Severity.HIGH
 
 
+def model_alert_text(score: float) -> str:
+    """Description of an ML alert, as the analyst reads it."""
+    return f"Model işlemi şüpheli buldu (skor {score:.2f})"
+
+
 def model_evidence(scored: ScoredTransaction) -> Evidence:
     """ML alert evidence (contract §4.5), frozen with the model of this moment."""
     result = scored.result

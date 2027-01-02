@@ -7,7 +7,12 @@ from sentinelflow.ml.serving.artifact import (
     ModelMetadata,
     load_artifact,
 )
-from sentinelflow.ml.serving.evidence import CRITICAL_SCORE, model_evidence, model_severity
+from sentinelflow.ml.serving.evidence import (
+    CRITICAL_SCORE,
+    model_alert_text,
+    model_evidence,
+    model_severity,
+)
 from sentinelflow.ml.serving.scorer import (
     ScoredTransaction,
     TransactionScorer,
@@ -40,6 +45,7 @@ __all__ = [
     "build_scorer",
     "canonical_transaction",
     "load_artifact",
+    "model_alert_text",
     "model_evidence",
     "model_severity",
 ]

@@ -220,20 +220,20 @@ export interface FauxAlert {
 export const FAUX_ALERTS: FauxAlert[] = [
   { id: "ALERT-7f3a2c", ts: "14:02:31.482", engine: "circular_ring", severity: "critical", detail: "TR12→TR47→TR89→TR12", amount: "₺480.000" },
   { id: "ALERT-9b1e0d", ts: "14:02:29.118", engine: "impossible_travel", severity: "high", detail: "IST→BER 10.400 km/h", amount: "₺12.400" },
-  { id: "ALERT-2c8a4f", ts: "14:02:27.901", engine: "ml_model", severity: "critical", detail: "score 0.96 ≥ 0.113", amount: "₺184.500" },
+  { id: "ALERT-2c8a4f", ts: "14:02:27.901", engine: "ml_model", severity: "critical", detail: "skor 0.96 ≥ 0.113", amount: "₺184.500" },
   { id: "ALERT-4d6b11", ts: "14:02:25.337", engine: "blacklist_keyword", severity: "critical", detail: "casino, acil", amount: "₺7.900" },
-  { id: "ALERT-1a9f3e", ts: "14:02:23.005", engine: "circular_ring", severity: "critical", detail: "4-node ring detected", amount: "₺1.2M" },
+  { id: "ALERT-1a9f3e", ts: "14:02:23.005", engine: "circular_ring", severity: "critical", detail: "4 hesaplık halka", amount: "₺1.2M" },
   { id: "ALERT-8e2c77", ts: "14:02:20.664", engine: "impossible_travel", severity: "high", detail: "ANK→TYO 2dk", amount: "₺33.100" },
-  { id: "ALERT-5b0a19", ts: "14:02:18.221", engine: "ml_model", severity: "high", detail: "score 0.42 ≥ 0.113", amount: "₺96.250" },
+  { id: "ALERT-5b0a19", ts: "14:02:18.221", engine: "ml_model", severity: "high", detail: "skor 0.42 ≥ 0.113", amount: "₺96.250" },
   { id: "ALERT-3f7d44", ts: "14:02:15.880", engine: "blacklist_keyword", severity: "medium", detail: "kripto", amount: "₺2.100" },
-  { id: "ALERT-6c1b8a", ts: "14:02:13.447", engine: "circular_ring", severity: "critical", detail: "3-node ring detected", amount: "₺58.000" },
+  { id: "ALERT-6c1b8a", ts: "14:02:13.447", engine: "circular_ring", severity: "critical", detail: "3 hesaplık halka", amount: "₺58.000" },
   { id: "ALERT-0d4e2c", ts: "14:02:10.992", engine: "impossible_travel", severity: "high", detail: "IZR→IST 4dk", amount: "₺4.700" },
 ]
 
 // Ek uyarılar (feed'i canlı tutmak için döngüsel ek)
 export const FAUX_ALERTS_EXTRA: FauxAlert[] = [
-  { id: "ALERT-a1b2c3", ts: "14:02:08.531", engine: "ml_model", severity: "critical", detail: "score 0.91 ≥ 0.113", amount: "₺142.000" },
-  { id: "ALERT-d4e5f6", ts: "14:02:06.114", engine: "circular_ring", severity: "critical", detail: "5-node ring", amount: "₺870.000" },
+  { id: "ALERT-a1b2c3", ts: "14:02:08.531", engine: "ml_model", severity: "critical", detail: "skor 0.91 ≥ 0.113", amount: "₺142.000" },
+  { id: "ALERT-d4e5f6", ts: "14:02:06.114", engine: "circular_ring", severity: "critical", detail: "5 hesaplık halka", amount: "₺870.000" },
   { id: "ALERT-g7h8i9", ts: "14:02:03.702", engine: "blacklist_keyword", severity: "medium", detail: "bitcoin", amount: "₺1.450" },
   { id: "ALERT-j1k2l3", ts: "14:02:01.288", engine: "impossible_travel", severity: "high", detail: "BER→IST 6dk", amount: "₺21.800" },
 ]
