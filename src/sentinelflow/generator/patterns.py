@@ -289,7 +289,10 @@ class CircularRingGenerator:
     def generate(self) -> list[Transaction]:
         """Generate a complete circular transaction ring."""
         ring_id = f"RING-{uuid4().hex[:8].upper()}"
-        base_time = datetime.now(timezone.utc) - timedelta(minutes=random.randint(0, 60))
+        # The last payment is at most an hour old, and none is in the future.
+        base_time = datetime.now(timezone.utc) - timedelta(
+            minutes=random.randint(0, 60) + self.time_spread_minutes
+        )
 
         # Create accounts in the ring
         accounts = [generate_account() for _ in range(self.ring_size)]
@@ -367,7 +370,9 @@ class ImpossibleTravelGenerator:
             city2 = random.choice([c for c in TURKISH_CITIES if _distance_km(city1, c) >= 300])
         receiver2 = generate_account(city2)
 
-        base_time = datetime.now(timezone.utc) - timedelta(minutes=random.randint(0, 30))
+        base_time = datetime.now(timezone.utc) - timedelta(
+            minutes=random.randint(0, 30) + self.time_gap_minutes
+        )
 
         tx1 = Transaction(
             sender_account_id=sender_account_id,

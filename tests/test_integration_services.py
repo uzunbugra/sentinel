@@ -161,6 +161,24 @@ class TestGraphEngine:
             {"ibans": list(ibans.values())},
         )
 
+    def test_the_neighbourhood_has_every_payment_among_its_accounts(
+        self, engine, pay, monkeypatch, mock_db_session
+    ):
+        """The far side of a ring of five lies between two accounts that are two hops away."""
+        from fastapi.testclient import TestClient
+
+        from sentinelflow.api.app import app
+        from sentinelflow.api.routes import graph
+
+        for leg in ("AB", "BC", "CD", "DE", "EA", "CX", "XY"):
+            pay(*leg)
+        monkeypatch.setattr(graph, "_graph_engine", engine)
+        data = TestClient(app).get(f"/api/v1/graph/account/{pay.ibans['A']}").json()
+        name = {iban: key for key, iban in pay.ibans.items()}
+        links = [name[link["source"]] + name[link["target"]] for link in data["links"]]
+        assert sorted(links) == ["AB", "BC", "CD", "DE", "EA"]
+        assert set(links[:2]) == {"AB", "EA"}  # its own payments come first
+
     def test_two_accounts_paying_each_other_are_no_ring(self, pay):
         assert [pay(*leg) for leg in ("AB", "BA", "AB", "BA", "AB")] == [[]] * 5
 
@@ -179,13 +197,62 @@ class TestGraphEngine:
         (ring,) = pay("C", "A", amount=50.0)
         assert ring["total_amount"] == 450.0
 
+    def test_ring_amounts_are_kept_apart_by_currency(self, engine, pay):
+        pay("A", "B", amount=1.0, currency="EUR")  # smaller than the next one
+        pay("A", "B", amount=1e12, currency="USD")
+        pay("B", "C", amount=30.0)
+        (alert,) = pay("C", "A", amount=20.0, currency="USD")
+        assert alert["amounts_by_currency"] == {"USD": 1e12 + 20, "TRY": 30.0}
+        listed = {ring["ring_id"]: ring for ring in engine.detect_all_rings(limit=5)}
+        assert listed[alert["ring_id"]]["amounts_by_currency"] == alert["amounts_by_currency"]
+        assert listed[alert["ring_id"]]["total_amount"] == 1e12 + 50
+
+    @pytest.mark.parametrize(
+        ("legs", "severity"),
+        [
+            ([("JPY", 100_001)], "high"),
+            ([("USD", 90_000)], "critical"),
+            ([("TRY", 100_000)], "high"),
+            ([("TRY", 100_001)], "critical"),
+            ([("TRY", 60_000), ("USD", 700)], "high"),  # 60% and 35% of their limits
+            ([("TRY", 60_000), ("USD", 900)], "critical"),
+            ([("XXX", 90_000)], "critical"),  # unknown worth
+        ],
+    )
+    def test_ring_severity_depends_on_the_currency(self, pay, legs, severity):
+        legs = [*legs, ("TRY", 0), ("TRY", 0)][:3]
+        for (sender, receiver), (currency, amount) in zip(("AB", "BC", "CA"), legs):
+            rings = pay(sender, receiver, amount=amount, currency=currency)
+        assert [ring["severity"] for ring in rings] == [severity]
+
+    def test_rings_are_listed_by_their_worth(self, engine, pay):
+        """5e9 dollars are more than 9e10 yen."""
+        for sender, receiver in ("AB", "BC", "CA"):
+            (dollars,) = pay(sender, receiver, amount=5e9, currency="USD") or (None,)
+        for sender, receiver in ("DE", "EF", "FD"):
+            (yen,) = pay(sender, receiver, amount=9e10, currency="JPY") or (None,)
+        listed = [ring["ring_id"] for ring in engine.detect_all_rings(limit=5)]
+        assert listed.index(dollars["ring_id"]) < listed.index(yen["ring_id"])
+
+    def test_payments_stored_without_a_currency_are_lira(self, engine, pay):
+        pay("A", "B", amount=5.0)
+        engine.query(
+            "MATCH (:User {iban: $iban})-[r:SENT]->() REMOVE r.currency", {"iban": pay.ibans["A"]}
+        )
+        pay("B", "C", amount=5.0)
+        (ring,) = pay("C", "A", amount=5.0)
+        assert ring["amounts_by_currency"] == {"TRY": 15.0}
+
     def test_ring_list_and_alert_agree(self, engine, pay):
         # Not in the order of the IBANs: the list used to sort the accounts.
         pay("A", "C")
         pay("C", "B")
-        (alert,) = pay("B", "A", amount=1e12)  # the list starts with the largest total
+        closed = (datetime.now(timezone.utc) + timedelta(seconds=5)).isoformat()
+        # The list starts with the largest total.
+        (alert,) = pay("B", "A", amount=1e12, timestamp=closed)
         listed = {ring["ring_id"]: ring for ring in engine.detect_all_rings(limit=5)}
         assert listed[alert["ring_id"]]["path"] == [pay.ibans[name] for name in "ACBA"]
+        assert listed[alert["ring_id"]]["detected_at"] == alert["detected_at"] == closed
 
     def test_ring_list_covers_the_given_time(self, engine, pay):
         two_days_ago = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()

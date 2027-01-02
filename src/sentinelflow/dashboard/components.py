@@ -262,6 +262,11 @@ def system_status_panel(services: dict[str, str]) -> None:
 # =============================================================================
 
 
+def format_amounts(amounts: dict[str, float]) -> str:
+    """Amounts per currency, never added together: "29,500.00 TRY + 14,000.00 USD"."""
+    return " + ".join(f"{amount:,.2f} {currency}" for currency, amount in amounts.items()) or "?"
+
+
 def ring_stats_panel(ring_data: dict[str, Any]) -> None:
     """
     Display fraud ring statistics.
@@ -271,7 +276,6 @@ def ring_stats_panel(ring_data: dict[str, Any]) -> None:
     """
     nodes = ring_data.get("nodes", [])
     edges = ring_data.get("edges", [])
-    total_amount = ring_data.get("total_amount", 0)
 
     col1, col2, col3 = st.columns(3)
 
@@ -280,7 +284,7 @@ def ring_stats_panel(ring_data: dict[str, Any]) -> None:
     with col2:
         st.metric("Kenarlar", len(edges))
     with col3:
-        st.metric("Toplam Tutar", f"{total_amount:,.0f} TL")
+        st.metric("Toplam Tutar", format_amounts(ring_data.get("amounts_by_currency", {})))
 
 
 # =============================================================================

@@ -1,4 +1,4 @@
-import { formatCaseAmounts, type Case } from "@/lib/cases"
+import { formatAmounts, type Case } from "@/lib/cases"
 import { formatDateTime } from "@/lib/datetime"
 import { priorityColors, statusConfig } from "./case-labels"
 
@@ -24,7 +24,7 @@ export function CaseSummary({ item }: { item: Case }) {
           ["SLA son zamanı", formatDateTime(item.sla_due_at)],
           ["Atanan kişi", item.assigned_to || "—"],
           ["Atanan takım", item.assigned_team || "—"],
-          ["Toplam tutar", formatCaseAmounts(item)],
+          ["Toplam tutar", formatAmounts(item)],
           ["Alarm sayısı", String(item.alert_count)],
           ["Oluşturulma", formatDateTime(item.created_at)],
           ["Güncellenme", formatDateTime(item.updated_at)],

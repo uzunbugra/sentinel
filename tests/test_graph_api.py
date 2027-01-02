@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,8 +17,9 @@ C = "TR640001200123400000000001"
 URLS = ["/api/v1/graph/data", "/api/v1/graph/rings", f"/api/v1/graph/account/{A}"]
 
 
-def row(sender: str, receiver: str, fraud_type: str = "none") -> dict:
+def row(sender: str, receiver: str, currency: str = "TRY") -> dict:
     return {
+        "transaction_id": f"{sender}-{receiver}-{currency}",
         "sender": sender,
         "receiver": receiver,
         "sender_name": None,
@@ -25,8 +27,8 @@ def row(sender: str, receiver: str, fraud_type: str = "none") -> dict:
         "sender_city": None,
         "receiver_city": None,
         "amount": 100.0,
+        "currency": currency,
         "timestamp": "2026-12-31T10:00:00Z",
-        "fraud_type": fraud_type,
     }
 
 
@@ -43,7 +45,15 @@ class FakeEngine:
         if self.error:
             raise self.error
         return [
-            {"ring_id": "RING-1", "path": [A, B, C, A], "total_amount": 5.0, "transaction_count": 3}
+            {
+                "ring_id": "RING-1",
+                "path": [A, B, C, A],
+                "total_amount": 5.0,
+                "amounts_by_currency": {"TRY": 3.0, "USD": 2.0},
+                "severity": "high",
+                "transaction_count": 3,
+                "detected_at": "2026-12-31T10:00:00+00:00",
+            }
         ]
 
 
@@ -85,17 +95,31 @@ def test_accounts_of_one_bank_stay_apart(client, monkeypatch, url) -> None:
 
 
 def test_fraud_only_has_no_link_to_a_missing_account(client, monkeypatch) -> None:
-    rows = [row(A, B, "circular_ring"), row(B, C)]
+    rows = [{**row(A, B), "transaction_id": "T1"}, {**row(B, C), "transaction_id": "T2"}]
+    alert = SimpleNamespace(transaction_id="T1", evidence=[])
+    monkeypatch.setattr(graph, "_open_alerts", lambda _session, _ids: [alert])
     monkeypatch.setattr(graph, "_graph_engine", FakeEngine(rows))
     data = client.get(URLS[0], params={"include_fraud_only": True}).json()
     assert {node["id"] for node in data["nodes"]} == {A, B}
     assert [(link["source"], link["target"]) for link in data["links"]] == [(A, B)]
 
 
+@pytest.mark.parametrize("url", [URLS[0], URLS[2]])
+def test_amounts_are_kept_apart_by_currency(client, monkeypatch, url) -> None:
+    rows = [row(A, B), row(A, C), row(A, B, currency="USD")]
+    monkeypatch.setattr(graph, "_graph_engine", FakeEngine(rows))
+    data = client.get(url).json()
+    (sender,) = (node for node in data["nodes"] if node["id"] == A)
+    assert sender["amounts_by_currency"] == {"TRY": 200.0, "USD": 100.0}
+    assert [link["currency"] for link in data["links"]] == ["TRY", "TRY", "USD"]
+
+
 def test_rings_and_an_unknown_account(client, monkeypatch) -> None:
     monkeypatch.setattr(graph, "_graph_engine", FakeEngine())
     (ring,) = client.get(URLS[1]).json()
     assert (ring["ring_id"], ring["accounts"]) == ("RING-1", [A, B, C, A])
+    assert ring["amounts_by_currency"] == {"TRY": 3.0, "USD": 2.0}
+    assert ring["detected_at"] == "2026-12-31T10:00:00+00:00"
     assert client.get(URLS[2]).status_code == 404
 
 

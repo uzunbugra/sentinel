@@ -19,6 +19,7 @@ class TransactionData(TypedDict, total=False):
     receiver_name: str
     receiver_city: str
     amount: float
+    currency: str
     timestamp: str
     description: str
     fraud_type: str
@@ -30,6 +31,8 @@ class FraudRing(TypedDict):
 
     ring_id: str
     path: list[str]  # List of IBANs in the ring
-    total_amount: float
+    total_amount: float  # whatever the currencies
+    amounts_by_currency: dict[str, float]
+    severity: str  # critical above the limit of its currencies, else high
     transaction_count: int
-    detected_at: str
+    detected_at: str  # the time of its last payment, which closed it

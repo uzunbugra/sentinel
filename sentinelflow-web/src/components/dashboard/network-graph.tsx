@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useCallback } from "react"
 import dynamic from "next/dynamic"
 import { Card } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/request-state"
+import { formatAmounts } from "@/lib/cases"
 import { Maximize2, RefreshCw, AlertTriangle, Network } from "lucide-react"
 
 const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), {
@@ -19,7 +20,7 @@ interface GraphNode {
     id: string
     label: string
     group: number
-    amount_total?: number
+    amounts_by_currency?: Record<string, number>
     tx_count?: number
     is_fraud?: boolean
 }
@@ -98,7 +99,7 @@ export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh, onAccou
                     {fraudCount > 0 && (
                         <span className="text-[10px] text-red-400 px-2 py-0.5 rounded-full bg-red-500/10 border border-red-500/20 flex items-center gap-1">
                             <AlertTriangle className="w-3 h-3" />
-                            {fraudCount} şüpheli
+                            {fraudCount} alarmlı
                         </span>
                     )}
                 </div>
@@ -179,12 +180,12 @@ export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh, onAccou
                         <div>
                             <p className="text-white font-medium">{selectedNode.label}</p>
                             <p className="text-xs text-zinc-500">
-                                {selectedNode.tx_count || 0} işlem • gönderilen toplam {(selectedNode.amount_total || 0).toLocaleString("tr-TR")}
+                                {selectedNode.tx_count || 0} işlem • gönderilen toplam {formatAmounts(selectedNode)}
                             </p>
                         </div>
                         {selectedNode.is_fraud && (
                             <span className="px-2 py-1 text-xs bg-red-500/20 text-red-400 rounded border border-red-500/30">
-                                Şüpheli
+                                Alarmlı
                             </span>
                         )}
                         {onAccount && (
@@ -215,7 +216,7 @@ export function NetworkGraph({ data, title = "İşlem Ağı", onRefresh, onAccou
             <div className="absolute bottom-4 right-4 flex items-center gap-3 text-[10px] text-zinc-500">
                 <span className="flex items-center gap-1">
                     <span className="w-2 h-2 rounded-full bg-red-500" />
-                    Fraud
+                    Alarmlı
                 </span>
                 <span className="flex items-center gap-1">
                     <span className="w-2 h-2 rounded-full bg-blue-500" />

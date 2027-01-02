@@ -94,11 +94,14 @@ class TestAlertsAuth:
         resp = client.get("/api/v1/alerts")
         assert resp.status_code == 401
 
-    def test_graph_data_with_viewer_token(self, auth_client):
+    def test_graph_data_with_viewer_token(self, auth_client, monkeypatch):
         # Without Neo4j the answer is 503, which still shows that the token was accepted.
+        from sentinelflow.api.routes import graph
+
+        monkeypatch.setattr(graph, "get_graph_engine", lambda: None)
         client, viewer_token, _ = auth_client
         resp = client.get("/api/v1/graph/data", headers={"Authorization": f"Bearer {viewer_token}"})
-        assert resp.status_code != 401
+        assert resp.status_code == 503
 
     def test_list_alerts_rejects_bad_token(self, auth_client):
         client, _, _ = auth_client

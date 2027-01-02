@@ -1708,7 +1708,7 @@ export const apiSchema = {
           "Graph"
         ],
         "summary": "Get Graph Data",
-        "description": "Get transaction network graph data for visualization.\n\nReturns nodes (accounts) and links (transactions) for force-directed graph.",
+        "description": "Get transaction network graph data for visualization.\n\nReturns nodes (accounts) and links (transactions) for force-directed graph: the\npayments among the accounts of the newest alerts, at most half of ``limit``, and\nthen the latest ones. Else a busy hour shows unrelated pairs and no whole ring.",
         "operationId": "get_graph_data_api_v1_graph_data_get",
         "security": [
           {
@@ -1872,7 +1872,7 @@ export const apiSchema = {
           "Graph"
         ],
         "summary": "Get Account Network",
-        "description": "Get transaction network centered on a specific account.",
+        "description": "Get transaction network centered on a specific account.\n\nThe accounts up to ``depth`` payments away and the payments among them: at most\n200, this account's own first and then the latest.",
         "operationId": "get_account_network_api_v1_graph_account__iban__get",
         "security": [
           {
@@ -3775,7 +3775,16 @@ export const apiSchema = {
           },
           "total_amount": {
             "type": "number",
-            "title": "Total Amount"
+            "title": "Total Amount",
+            "description": "Sum of the payments, whatever their currency; use amounts_by_currency to show money"
+          },
+          "amounts_by_currency": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Amounts By Currency",
+            "description": "Payments per currency (ISO 4217)"
           },
           "transaction_count": {
             "type": "integer",
@@ -3862,6 +3871,11 @@ export const apiSchema = {
             "type": "number",
             "title": "Amount"
           },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "TRY"
+          },
           "timestamp": {
             "type": "string",
             "title": "Timestamp"
@@ -3880,6 +3894,7 @@ export const apiSchema = {
           "is_fraud": {
             "type": "boolean",
             "title": "Is Fraud",
+            "description": "Has an alert that was not dismissed",
             "default": false
           }
         },
@@ -3906,13 +3921,22 @@ export const apiSchema = {
           "group": {
             "type": "integer",
             "title": "Group",
-            "description": "0=normal, 1=fraud, 2=suspicious",
+            "description": "0=receiver, 1=has an open alert, 2=sender",
             "default": 0
           },
           "amount_total": {
             "type": "number",
             "title": "Amount Total",
+            "description": "Sum of the amounts sent, whatever their currency; use amounts_by_currency to show money",
             "default": 0.0
+          },
+          "amounts_by_currency": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Amounts By Currency",
+            "description": "Amounts sent per currency (ISO 4217)"
           },
           "tx_count": {
             "type": "integer",
@@ -3933,6 +3957,7 @@ export const apiSchema = {
           "is_fraud": {
             "type": "boolean",
             "title": "Is Fraud",
+            "description": "Has an alert that was not dismissed",
             "default": false
           }
         },
