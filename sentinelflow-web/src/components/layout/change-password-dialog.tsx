@@ -1,11 +1,12 @@
 "use client"
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
 import { createPortal } from "react-dom"
 import { KeyRound } from "lucide-react"
 
 import { keyboardFocusWithin } from "@/components/ui/keyboard-focus"
 import { describeError } from "@/components/ui/request-state"
+import { useModal } from "@/components/ui/use-modal"
 import { useAuth } from "@/contexts/auth-context"
 import {
   changePassword,
@@ -50,21 +51,12 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
   const [done, setDone] = useState(false)
   const dialog = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    dialog.current?.focus()
-    return () => previous?.focus()
-  }, [])
+  useModal(dialog, () => {
+    if (!sending) onClose()
+  })
 
   const set = (field: keyof PasswordForm) => (value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }))
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape" && !sending) {
-      event.stopPropagation()
-      onClose()
-    }
-  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -95,7 +87,6 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby="change-password-title"
         tabIndex={-1}
-        onKeyDown={onKeyDown}
         className="w-full max-w-md rounded-xl border border-zinc-700 bg-zinc-900 p-6 text-zinc-300"
       >
         <h2 id="change-password-title" className="mb-4 text-lg font-semibold text-white">

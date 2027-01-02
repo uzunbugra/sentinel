@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
 
+import { keyboardFocusWithin } from "@/components/ui/keyboard-focus"
+import { useModal } from "@/components/ui/use-modal"
 import { describeAccountError, passwordProblem, resetPassword, type Account } from "@/lib/users"
 
 interface ResetPasswordDialogProps {
@@ -14,13 +16,13 @@ export function ResetPasswordDialog({ account, onClose, onDone }: ResetPasswordD
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  const dialog = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    input.current?.focus()
-    return () => previous?.focus()
-  }, [])
+  useModal(dialog, () => {
+    if (!sending) onClose()
+  })
+  useEffect(() => input.current?.focus(), [])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -39,14 +41,12 @@ export function ResetPasswordDialog({ account, onClose, onDone }: ResetPasswordD
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div className={"fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 " + keyboardFocusWithin}>
       <div
+        ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="reset-password-title"
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && !sending) onClose()
-        }}
         className="w-full max-w-md rounded-xl border border-zinc-700 bg-zinc-900 p-6 text-zinc-300"
       >
         <h2 id="reset-password-title" className="mb-2 text-lg font-semibold text-white">
