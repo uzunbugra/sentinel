@@ -238,8 +238,9 @@ async function oneTabAtATime<T>(run: () => Promise<T>): Promise<T> {
 /**
  * Exchange the refresh token for a new token pair; resolves to the access token.
  * Resolves to null (and clears tokens) when the backend rejects the refresh
- * token; throws ApiError("network") when the backend cannot be reached and
- * ApiError("rate_limited") on 429, so neither logs the user out.
+ * token; throws ApiError("network") when the backend cannot be reached,
+ * ApiError("rate_limited") on 429 and ApiError("server") on 5xx, so none of them
+ * logs the user out.
  */
 export function refreshTokens(): Promise<string | null> {
   if (!refreshInFlight) {
@@ -268,8 +269,9 @@ async function doRefresh(refreshToken: string | null): Promise<void> {
     throw new ApiError(0, "Network error")
   }
 
-  // The token was not looked at and is still valid.
-  if (res.status === 429) throw await errorFromResponse(res)
+  // The token was not looked at and is still valid. 5xx: the database does not answer,
+  // or the API is starting and the proxy says so.
+  if (res.status === 429 || res.status >= 500) throw await errorFromResponse(res)
   if (!res.ok) {
     if (getRefreshToken() === refreshToken) clearTokens()
     return

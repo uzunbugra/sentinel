@@ -44,7 +44,9 @@ export function describeError(err: unknown): string {
       case "network":
         return "Sunucuya ulaşılamıyor. Bağlantınızı kontrol edin."
       case "server":
-        return "Beklenmeyen bir hata oluştu."
+        return [502, 503, 504].includes(err.status)
+          ? "Sistem şu anda yanıt veremiyor. Biraz sonra tekrar deneyin."
+          : "Beklenmeyen bir hata oluştu."
     }
   }
   return "Beklenmeyen bir hata oluştu."
