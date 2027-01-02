@@ -95,7 +95,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **The alert lists showed only the clock,** so an alert of last week looked like one of today. Older alerts have their date now.
 - **The descriptions of alerts were in English** on a Turkish page, and so were the pages for an unknown address and for a crash. New alerts are described in Turkish, a money ring with all of its accounts.
 - **A short outage of the database or the API signed users out** when their access token expired in it. They stay signed in now, and the page says that the system does not answer at the moment. The API answers `503` (`database_unavailable`) instead of a bare `500`.
-- **After a restart of the computer the detector ran without the money ring check,** because Docker starts all containers at once and Neo4j needs longer. With a slow PostgreSQL it stored no alert at all. It waits for them now and keeps trying to reach Neo4j and Redis.
+- **After a restart of the computer the detector ran without the money ring check,** because Docker starts all containers at once and Neo4j needs longer. With a slow PostgreSQL it stored no alert at all. It waits for them now and keeps trying to reach Neo4j and Redis. One that goes away later shows as `component_up` 0 as well.
 - **Neo4j could not start after a crash or a power cut** ("already running"), because its old pid file was still there.
 - **An API that started before PostgreSQL stayed degraded** and without the account history until somebody restarted it. It catches up by itself now, and transactions that came in meanwhile are stored.
 - **`/system/health` said `healthy` for a database that had gone away** since the API started. It shows the last answer now, at most about 15 seconds old.
