@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, delete, insert, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
@@ -110,6 +110,50 @@ def test_restarts_do_not_change_the_feature_vectors(factory, tmp_path, seed: int
         assert scorer.history.is_cold_start(canonical) == plain.history.is_cold_start(canonical)
         plain.score(tx, record=True)
         scorer.score(tx, record=True)
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_the_api_scores_with_what_the_detector_stored(factory, tmp_path, seed: int) -> None:
+    """Transactions reach either service; the API sees the vectors of a single service."""
+    rng = random.Random(seed)
+    plain, detector = build_scorer(tmp_path), _restarted(factory, tmp_path)
+    api = build_scorer(tmp_path)
+    api.attach_store(TransactionRepository(factory), shared=True)
+    for tx in _stream(seed, 240):
+        canonical = canonical_transaction(tx)
+        api.score(tx, record=False)
+        np.testing.assert_array_equal(
+            api.history.features_for(canonical), plain.history.features_for(canonical)
+        )
+        assert api.history.is_cold_start(canonical) == plain.history.is_cold_start(canonical)
+        plain.score(tx, record=True)
+        (api if rng.random() < 0.3 else detector).score(tx, record=True)
+
+
+@pytest.mark.parametrize("loaded", ["at the start", "before a score"])
+def test_the_api_sees_a_payment_whose_commit_took_long(factory, tmp_path, loaded: str) -> None:
+    """Later payments of the account are stored, seen and scored in between."""
+    detector, late, table = _restarted(factory, tmp_path), factory(), TransactionSummaryModel
+    TransactionRepository(factory).save(_tx(1, T0), RESULT)
+    with factory.begin() as session:
+        row = session.execute(delete(table).returning(*table.__table__.c)).mappings().one()
+    an_hour_ago = {"processed_at": datetime.now(timezone.utc) - timedelta(hours=1)}
+    late.execute(insert(table).values({**row, **an_hour_ago}))  # written, but nobody sees it
+
+    api = build_scorer(tmp_path)
+    if loaded == "before a score":
+        api.attach_store(TransactionRepository(factory), shared=True)
+    detector.score(_tx(2, T0 + timedelta(minutes=5)), record=True)
+    if loaded == "at the start":
+        api.attach_store(TransactionRepository(factory), shared=True)
+    for minute in (6, 7):
+        api.score(_tx(9, T0 + timedelta(minutes=minute)), record=False)
+    assert api.history.recorded == 1
+
+    late.commit()
+    late.close()
+    api.score(_tx(9, T0 + timedelta(minutes=8)), record=False)
+    assert api.history.recorded == 2
 
 
 @pytest.mark.parametrize("resend", [True, False])

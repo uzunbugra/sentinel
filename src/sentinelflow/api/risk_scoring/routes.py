@@ -58,7 +58,7 @@ def model_not_loaded() -> HTTPException:
     ),
     responses={503: {"description": "No valid fraud model is loaded"}, **RATE_LIMITED},
 )
-async def score_transaction(
+def score_transaction(
     tx: TransactionCreate, _user: User = Depends(scoring_user)
 ) -> RiskScoreResponse:
     tx_data = tx.with_defaults().model_dump()

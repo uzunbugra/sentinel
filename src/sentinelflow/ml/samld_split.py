@@ -60,7 +60,7 @@ def compute_split_boundaries(
     for fraction in (train_fraction, train_fraction + val_fraction):
         cut = min(int(n * fraction), n - 1)
         if cut > 0 and values[cut] == values[cut - 1]:
-            # Inside a timestamp group: move the whole group to the later split.
+            # Inside a timestamp group: the whole group stays in the earlier split.
             cut = int(np.searchsorted(values, values[cut], side="right"))
         starts.append(cut)
     if not (0 < starts[1] < starts[2] < n):

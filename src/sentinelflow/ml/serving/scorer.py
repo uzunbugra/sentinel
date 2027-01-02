@@ -13,6 +13,8 @@ model loaded later sees the same history it would have seen from the start.
 With a store attached, every recorded transaction is also saved, and the history
 is rebuilt from the store at startup. A transaction whose save failed waits in
 memory: it is tried again when it is resent and with the next ingested ones.
+With a ``shared`` store, what another process (the detector) saved about the two
+accounts since then is loaded before each score.
 
 A duplicate ``transaction_id`` on the ingestion path gets the vector of the
 original (contract §2) while it is in a bounded cache; past the cache it is
@@ -27,7 +29,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,7 +38,7 @@ from typing import Any, Protocol
 import numpy as np
 from loguru import logger
 
-from sentinelflow.ml.features import AccountHistory
+from sentinelflow.ml.features import AccountHistory, canonicalize
 
 from .service import FraudModelService, ModelNotLoadedError, ScoreResult
 
@@ -109,6 +111,12 @@ class HistoryStore(Protocol):
 
     def restore(self, history: AccountHistory) -> None: ...
 
+    def position(self) -> int: ...
+
+    def saved_since(
+        self, accounts: Sequence[str], position: int
+    ) -> tuple[int, list[dict[str, Any]]]: ...
+
 
 class TransactionScorer:
     """Thread-safe history + model pair shared by the API routes."""
@@ -126,19 +134,29 @@ class TransactionScorer:
         self._vectors: OrderedDict[str, tuple[np.ndarray, bool]] = OrderedDict()
         self._cache_size = duplicate_cache_size
         self._store: HistoryStore | None = None
+        # Position in a shared store up to which an account is loaded; None: not shared.
+        self._loaded_until: dict[str, int] | None = None
+        self._restored_at = 0
         self.failed_saves = 0
         self._unsaved: OrderedDict[str, tuple[dict[str, Any], ScoreResult | None]] = OrderedDict()
 
-    def attach_store(self, store: HistoryStore) -> None:
+    def attach_store(self, store: HistoryStore, *, shared: bool = False) -> None:
         """Save what is ingested from now on and replace the history by the stored one.
 
+        ``shared``: another process saves transactions to the same store.
         If loading fails the error is raised and the history stays as it was.
         """
         self._store = store
+        self._loaded_until = {} if shared else None
+        self._restored_at = 0  # if loading fails, each account is loaded when it is scored
+        restored_at = store.position() if shared else 0
         history = AccountHistory()
         store.restore(history)
         with self._lock:
             self.history = history
+            self._restored_at = restored_at
+            if shared:  # what was loaded until now went into the history before
+                self._loaded_until = {}
 
     def score(self, tx: Mapping[str, Any], *, record: bool) -> ScoredTransaction | None:
         """Score ``tx`` (a ``TransactionCreate`` dump with defaults applied).
@@ -153,6 +171,8 @@ class TransactionScorer:
         start = time.perf_counter()
         canonical = canonical_transaction(tx)
         tid = str(canonical["transaction_id"])
+        if self._store is not None and self._loaded_until is not None:
+            self._load_shared(self._store, self._loaded_until, canonical)
 
         duplicate = False
         recorded = False
@@ -188,6 +208,23 @@ class TransactionScorer:
             latency_ms=latency_ms,
             duplicate=duplicate,
         )
+
+    def _load_shared(
+        self, store: HistoryStore, loaded_until: dict[str, int], canonical: Mapping[str, Any]
+    ) -> None:
+        """Add what others saved about the two accounts; without the store, score anyway."""
+        _, _, *accounts = canonicalize(canonical)[:4]
+        since = min(loaded_until.get(account, self._restored_at) for account in accounts)
+        try:
+            position, events = store.saved_since(accounts, since)
+        except Exception as e:
+            logger.error(f"Scoring without the latest transactions of other services: {e}")
+            return
+        with self._lock:
+            for event in events:
+                if event["transaction_id"] not in self.history:
+                    self.history.record(event)
+            loaded_until.update(dict.fromkeys(accounts, position))
 
     def _save(self, tid: str, tx: dict[str, Any], result: ScoreResult | None) -> None:
         """Store one transaction, then some of those whose save failed before."""

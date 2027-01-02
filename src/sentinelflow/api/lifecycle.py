@@ -37,7 +37,8 @@ async def lifespan(app: FastAPI):
 
     # Initialize database
     if state.init_database():
-        persist_history(state.scorer)
+        # The detector stores the transactions that come through Kafka.
+        persist_history(state.scorer, shared=True)
 
     # Load the fraud model; without it the API runs degraded (ADR 0003 §9)
     state.load_fraud_model()

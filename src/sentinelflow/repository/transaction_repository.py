@@ -12,7 +12,8 @@ kept to the microsecond, the resolution of PostgreSQL.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -30,6 +31,23 @@ from sentinelflow.ml.serving import ScoreResult, TransactionScorer, canonical_tr
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _WINDOW = timedelta(microseconds=MAX_WINDOW_NS // 1000)
 PURGE_BATCH = 1000
+
+# The oldest database transaction that is still open, or the next one. Everything
+# before it is finished: a later read sees its rows, if it has any.
+_POSITION = "CAST(CAST(pg_snapshot_xmin(pg_current_snapshot()) AS text) AS bigint)"
+
+# By the database transaction that wrote the row (``xmin``) and not by a time: a commit
+# can take long, and then a row appears behind rows with a later time. ``age`` compares
+# two transaction ids also after their numbers start again.
+_SAVED_SINCE = text(f"""
+    SELECT here.position, t.transaction_id, t.timestamp, t.sender_iban, t.receiver_iban,
+           t.amount, t.currency
+    FROM (SELECT {_POSITION} AS position) AS here
+    LEFT JOIN transactions_summary AS t
+      ON (t.sender_iban = ANY(:accounts) OR t.receiver_iban = ANY(:accounts))
+     AND age(t.xmin) <= age(CAST(CAST(:position AS xid8) AS xid))
+    ORDER BY t.timestamp, t.transaction_id COLLATE "C"
+""")
 
 
 def _text(tx: Mapping[str, Any], field: str, default: str = "") -> str:
@@ -80,6 +98,17 @@ class TransactionRepository:
     def __init__(self, session_factory: Callable[[], Session]) -> None:
         self._session_factory = session_factory
 
+    @contextmanager
+    def _one_statement(self) -> Iterator[Session]:
+        """A session without BEGIN and COMMIT around its statement.
+
+        For what runs with every transaction: each message to the database counts
+        when many requests wait for their turn.
+        """
+        with self._session_factory() as session:
+            session.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
+            yield session
+
     def save(self, tx: Mapping[str, Any], result: ScoreResult | None) -> None:
         """Store one ingested transaction; an id that is already stored is left as it is.
 
@@ -107,7 +136,7 @@ class TransactionRepository:
             row["is_fraud"] = result.is_fraud
             row["fraud_score"] = result.score
             row["detector_versions"] = {"ml_model": result.model_version}
-        with self._session_factory() as session:
+        with self._one_statement() as session:
             try:
                 session.execute(
                     insert(TransactionSummaryModel).values(**row).on_conflict_do_nothing()
@@ -115,8 +144,6 @@ class TransactionRepository:
             except (DataError, ValueError) as e:  # ValueError: psycopg2 on a NUL character
                 reason = e.orig if isinstance(e, DataError) else e
                 logger.error(f"Transaction {tid!r} does not fit the history table: {reason}")
-                return
-            session.commit()
 
     def restore(self, history: AccountHistory) -> None:
         """Record every stored event that the running service would still hold."""
@@ -133,6 +160,22 @@ class TransactionRepository:
             session.execute(text("SET LOCAL statement_timeout = 0"))
             for row in session.execute(query).mappings():
                 history.record(canonical_transaction(dict(row)))
+
+    def position(self) -> int:
+        """Where a read that starts now stands; for ``saved_since``."""
+        with self._session_factory() as session:
+            return session.scalars(text(f"SELECT {_POSITION}")).one()
+
+    def saved_since(
+        self, accounts: Sequence[str], position: int
+    ) -> tuple[int, list[dict[str, Any]]]:
+        """What a read at ``position`` may have missed of these accounts, and the next position."""
+        with self._one_statement() as session:
+            values = {"accounts": list(accounts), "position": str(position)}
+            rows = session.execute(_SAVED_SINCE, values).mappings().all()
+        # The first row is there without a payment too, only for the position.
+        events = [canonical_transaction(dict(row)) for row in rows if row["transaction_id"]]
+        return rows[0]["position"], events
 
     def purge(self, stored_before: datetime, *, dry_run: bool = False) -> int:
         """Delete the rows that no restart needs and that were stored before a time.
@@ -157,16 +200,17 @@ class TransactionRepository:
         return count
 
 
-def persist_history(scorer: TransactionScorer) -> bool:
+def persist_history(scorer: TransactionScorer, *, shared: bool = False) -> bool:
     """Load the stored history into ``scorer`` and store what it ingests from now on.
 
+    ``shared``: keep up with what other processes store (see ``TransactionScorer``).
     Called once at startup, after the database is ready. A failed load is logged
     and leaves the history empty; new transactions are still stored.
     """
     from sentinelflow.database.postgres import get_session_factory
 
     try:
-        scorer.attach_store(TransactionRepository(get_session_factory()))
+        scorer.attach_store(TransactionRepository(get_session_factory()), shared=shared)
     except Exception as e:
         logger.error(f"Account history could not be loaded, starting empty: {e}")
         return False
