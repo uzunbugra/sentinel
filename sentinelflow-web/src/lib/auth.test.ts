@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest"
 
 import {
   ApiError,
@@ -47,12 +47,12 @@ function mockFetch(handler: (url: string, auth: string | null, init: RequestInit
   return calls
 }
 
-let expired: ReturnType<typeof vi.fn>
+let expired: Mock<() => void>
 
 beforeEach(() => {
   localStorage.clear()
   setTokens(tokens(1))
-  expired = vi.fn()
+  expired = vi.fn<() => void>()
   setSessionExpiredHandler(expired)
 })
 
