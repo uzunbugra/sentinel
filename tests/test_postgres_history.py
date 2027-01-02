@@ -20,7 +20,7 @@ from test_postgres_cases import POSTGRES_URL, _reset_schema, pytestmark  # noqa:
 
 from sentinelflow.database import postgres
 from sentinelflow.database.models import Base, TransactionSummaryModel
-from sentinelflow.ml.features import AccountHistory
+from sentinelflow.ml.features import FEATURE_NAMES, AccountHistory
 from sentinelflow.ml.serving import (
     ScoreResult,
     TransactionScorer,
@@ -30,7 +30,7 @@ from sentinelflow.ml.serving import (
 from sentinelflow.repository import purge_history, transaction_repository
 from sentinelflow.repository.transaction_repository import TransactionRepository
 
-T0 = datetime(2026, 11, 2, 9, 0, tzinfo=timezone.utc)
+T0 = datetime(2025, 11, 3, 9, 0, tzinfo=timezone.utc)
 RESULT = ScoreResult(
     model_version="m-1",
     feature_set_version="fs-1",
@@ -287,3 +287,18 @@ def test_row_keeps_the_result_and_the_first_copy(factory) -> None:
     assert (len(first.sender_name), first.sender_city, len(first.channel)) == (200, "", 20)
     # No model: the empty versions tell this 0.0 from a real score.
     assert (second.fraud_score, second.detector_versions) == (0.0, {})
+
+
+def test_a_payment_from_the_future_does_not_hide_the_others(factory, tmp_path) -> None:
+    now = datetime.now(timezone.utc)
+    TransactionRepository(factory).save(  # as v2.4 stored it
+        _tx(0, datetime(2200, 1, 1, tzinfo=timezone.utc)), RESULT
+    )
+    scorer = _restarted(factory, tmp_path)
+    scorer.score(_tx(1, datetime(2200, 1, 1, tzinfo=timezone.utc)), record=True)
+    scorer.score(_tx(2, now), record=True)
+    restarted = _restarted(factory, tmp_path)
+    assert _state(restarted.history) == _state(scorer.history)
+    probe = canonical_transaction(_tx(9, now + timedelta(minutes=1)))
+    count = FEATURE_NAMES.index("receiver_tx_count_24h")
+    assert restarted.history.features_for(probe)[count] == 3

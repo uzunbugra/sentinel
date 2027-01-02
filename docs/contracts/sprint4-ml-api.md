@@ -279,7 +279,8 @@ Anlamlar:
 `POST /api/v1/risk/batch` ve `GET /api/v1/risk/features` ML-06'da **kaldırıldı**
 (istemcisi yoktu; çağrılırsa `404`). `GET /api/v1/risk/stats` gecikme/sayaç ve geçmiş
 sayaçlarını (`history.recorded`, `duplicates`, `out_of_order`; ADR 0003 §4) döner,
-sözleşme dışıdır. İstekte `timestamp` offset'siz gelirse UTC kabul edilir.
+sözleşme dışıdır. İstekte `timestamp` offset'siz gelirse UTC kabul edilir. `POST /transactions`'ta
+1 günden fazla ileri tarihli bir işlem geldiği anın zamanıyla kaydedilir.
 `risk/score` daha önce kaydedilmiş bir `transaction_id` için de vektörü **güncel**
 geçmişe göre hesaplar (what-if); orijinal vektör yalnız ingestion'daki duplicate'a verilir.
 

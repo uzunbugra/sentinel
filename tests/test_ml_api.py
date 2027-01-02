@@ -174,6 +174,39 @@ def test_history_not_the_cache_decides_what_is_a_duplicate():
     assert scorer.history.recorded == 1
 
 
+@pytest.mark.parametrize(
+    "time", ["2200-01-01T00:00:00Z", "2200/01/01 00:00+00:00", "9999-12-31T23:59:59+00:00"]
+)
+def test_a_payment_from_the_future_does_not_hide_the_others(time):
+    """Its time would end the windows of both accounts, also for all later payments."""
+    from datetime import datetime, timedelta, timezone
+
+    service = _RecordingService()
+    scorer = TransactionScorer(service)  # type: ignore[arg-type]
+    now = datetime.now(timezone.utc)
+    count = FS1_FEATURE_NAMES.index("receiver_tx_count_24h")
+    for number, timestamp in enumerate([now - timedelta(hours=2), time, time, now, now]):
+        tx = {**TX, "transaction_id": f"TXN-{number}", "timestamp": timestamp}
+        scorer.score(tx, record=True)
+    assert [vector[count] for vector in service.vectors[:3]] == [0, 1, 2]
+    later = {**TX, "transaction_id": "TXN-LATER", "timestamp": now + timedelta(minutes=1)}
+    scorer.score(later, record=False)
+    assert service.vectors[-1][count] == 5
+    # Sent again it is the same transaction, although "now" is another time.
+    scorer.score({**TX, "transaction_id": "TXN-1", "timestamp": time}, record=True)
+    assert (scorer.history.recorded, scorer.history.duplicates) == (5, 1)
+
+
+def test_a_clock_that_is_a_little_ahead_keeps_its_time():
+    from datetime import datetime, timedelta, timezone
+
+    scorer = TransactionScorer(_RecordingService())  # type: ignore[arg-type]
+    ahead = datetime.now(timezone.utc) + timedelta(hours=3)
+    scorer.score({**TX, "timestamp": ahead}, record=True)
+    (key,) = scorer.history._out[TX["sender_iban"]].keys
+    assert key[0] == pytest.approx(ahead.timestamp() * 1e9, abs=1000)
+
+
 def test_duplicate_flag(artifact_dir):
     scorer = TransactionScorer(_service(artifact_dir))
     assert scorer.score(TX, record=True).duplicate is False

@@ -120,6 +120,10 @@ Bu ADR, ML-02…ML-09'un dayandığı kararları test seti açılmadan sabitler.
     kendi beslediklerini, yeniden başlayınca ikisinin işlemlerini de görürler. Bire bir
     aynı vektör garantisi, tek besleme yolu kuralına uyan dağıtım içindir.
   - Zaman mikrosaniye çözünürlüğünde saklanır.
+  - Saatten 1 günden fazla ileride olan bir işlem geçmişe **geldiği anın** zamanıyla girer.
+    Pencereler hesabın son olayında biter; 2200 tarihli tek bir işlem, hesabın önceki ve sonraki
+    bütün olaylarını pencerelerin dışında bırakırdı. `risk/score` geçmişe yazmadığı için verilen
+    zamanı kullanır.
   - Bu pencerenin dışında kalan satırlar `python -m sentinelflow.repository.purge_history` ile
     silinir (`deploy/README.md` §6.3). Yükleme ve temizlik aynı koşulu kullanır, bu yüzden temizlik
     özellik vektörlerini değiştirmez. Kendiliğinden çalışmaz.
