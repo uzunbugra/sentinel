@@ -6,9 +6,9 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type KeyboardEvent,
 } from "react"
 import { keyboardFocusWithin } from "@/components/ui/keyboard-focus"
+import { useModal } from "@/components/ui/use-modal"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/request-state"
 import {
   type Case,
@@ -59,13 +59,9 @@ export function LinkCaseDialog({
   }
   const filteredCases = cases.filter((item) => matchesSearch(item, search))
 
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    dialog.current?.focus()
-    return () => {
-      previous?.focus()
-    }
-  }, [])
+  useModal(dialog, () => {
+    if (!pending.current) onClose()
+  })
 
   useEffect(() => {
     if (mode !== "existing") return
@@ -90,37 +86,6 @@ export function LinkCaseDialog({
       active = false
     }
   }, [mode, retry])
-
-  function handleDialogKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.stopPropagation()
-      if (!pending.current) onClose()
-    }
-    if (event.key === "Tab") {
-      const selector = [
-        "button:not(:disabled)",
-        "input:not(:disabled)",
-        "select:not(:disabled)",
-        "textarea:not(:disabled)",
-        "a[href]",
-      ].join(", ")
-      const controls = dialog.current?.querySelectorAll<HTMLElement>(selector)
-      if (!controls?.length) {
-        event.preventDefault()
-        return
-      }
-      const first = controls[0]
-      const last = controls[controls.length - 1]
-      const atDialog = document.activeElement === dialog.current
-      if (event.shiftKey && (document.activeElement === first || atDialog)) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && (document.activeElement === last || atDialog)) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -171,7 +136,6 @@ export function LinkCaseDialog({
           "max-h-[90vh] w-full max-w-lg overflow-auto rounded-xl " +
           "border border-zinc-700 bg-zinc-900 p-6 text-zinc-300"
         }
-        onKeyDown={handleDialogKeyDown}
       >
         <h2
           id="link-case-title"
