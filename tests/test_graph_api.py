@@ -19,6 +19,7 @@ URLS = ["/api/v1/graph/data", "/api/v1/graph/rings", f"/api/v1/graph/account/{A}
 
 def row(sender: str, receiver: str, currency: str = "TRY") -> dict:
     return {
+        "transaction_id": f"{sender}-{receiver}-{currency}",
         "sender": sender,
         "receiver": receiver,
         "sender_name": None,
@@ -51,6 +52,7 @@ class FakeEngine:
                 "amounts_by_currency": {"TRY": 3.0, "USD": 2.0},
                 "severity": "high",
                 "transaction_count": 3,
+                "detected_at": "2026-12-31T10:00:00+00:00",
             }
         ]
 
@@ -117,6 +119,7 @@ def test_rings_and_an_unknown_account(client, monkeypatch) -> None:
     (ring,) = client.get(URLS[1]).json()
     assert (ring["ring_id"], ring["accounts"]) == ("RING-1", [A, B, C, A])
     assert ring["amounts_by_currency"] == {"TRY": 3.0, "USD": 2.0}
+    assert ring["detected_at"] == "2026-12-31T10:00:00+00:00"
     assert client.get(URLS[2]).status_code == 404
 
 

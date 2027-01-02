@@ -128,7 +128,7 @@ def _ring(record: Record) -> FraudRing:
         "amounts_by_currency": by_currency,
         "severity": "critical" if record["weight"] > 1 else "high",
         "transaction_count": record["ring_size"],
-        "detected_at": datetime.now(timezone.utc).isoformat(),
+        "detected_at": max(record["times"]).to_native().isoformat(),
     }
 
 

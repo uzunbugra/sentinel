@@ -247,9 +247,12 @@ class TestGraphEngine:
         # Not in the order of the IBANs: the list used to sort the accounts.
         pay("A", "C")
         pay("C", "B")
-        (alert,) = pay("B", "A", amount=1e12)  # the list starts with the largest total
+        closed = (datetime.now(timezone.utc) + timedelta(seconds=5)).isoformat()
+        # The list starts with the largest total.
+        (alert,) = pay("B", "A", amount=1e12, timestamp=closed)
         listed = {ring["ring_id"]: ring for ring in engine.detect_all_rings(limit=5)}
         assert listed[alert["ring_id"]]["path"] == [pay.ibans[name] for name in "ACBA"]
+        assert listed[alert["ring_id"]]["detected_at"] == alert["detected_at"] == closed
 
     def test_ring_list_covers_the_given_time(self, engine, pay):
         two_days_ago = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()

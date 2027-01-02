@@ -35,4 +35,4 @@ class FraudRing(TypedDict):
     amounts_by_currency: dict[str, float]
     severity: str  # critical above the limit of its currencies, else high
     transaction_count: int
-    detected_at: str
+    detected_at: str  # the time of its last payment, which closed it

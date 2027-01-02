@@ -1689,7 +1689,7 @@ export const apiSchema = {
           "Graph"
         ],
         "summary": "Get Graph Data",
-        "description": "Get transaction network graph data for visualization.\n\nReturns nodes (accounts) and links (transactions) for force-directed graph.",
+        "description": "Get transaction network graph data for visualization.\n\nReturns nodes (accounts) and links (transactions) for force-directed graph: the\npayments among the accounts of the newest alerts, at most half of ``limit``, and\nthen the latest ones. Else a busy hour shows unrelated pairs and no whole ring.",
         "operationId": "get_graph_data_api_v1_graph_data_get",
         "security": [
           {

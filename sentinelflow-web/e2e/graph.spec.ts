@@ -12,7 +12,7 @@ test("viewer opens the graph page; without Neo4j it says so", async ({ page }) =
   await page.getByRole("link", { name: "Ağ grafiği" }).click()
   await expect(page).toHaveURL(/\/graph$/)
   await expect(page.getByText("Graf veritabanı (Neo4j) bu ortamda çalışmıyor.")).toBeVisible()
-  await expect(page.getByRole("heading", { name: /Tespit edilen para halkaları/ })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: /En büyük para halkaları/ })).toHaveCount(0)
 
   await page.getByLabel("IBAN").fill(A)
   await page.getByRole("button", { name: "Göster" }).click()

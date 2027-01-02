@@ -118,7 +118,7 @@ function GraphView() {
           </h1>
           <p className="mt-1 flex items-start gap-1.5 text-sm text-zinc-400">
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
-            Son 24 saatin işlem ağı ve son 7 günün döngüsel transferleri (para halkaları). Bir halkadaki hesaba tıklayınca o hesabın iki adımlık komşuluğu açılır.
+            Son 24 saatin işlem ağı (önce alarmlı hesaplar) ve son 7 günün en büyük döngüsel transferleri (para halkaları). Bir halkadaki hesaba tıklayınca o hesabın iki adımlık komşuluğu açılır.
           </p>
         </div>
 
@@ -210,7 +210,7 @@ function RingList({ rings, onAccount }: { rings: FraudRing[] | null; onAccount: 
   return (
     <section aria-labelledby="rings-title" className="flex max-h-[460px] flex-col rounded-xl border border-zinc-800 bg-zinc-900/50">
       <h2 id="rings-title" className="border-b border-zinc-800 px-4 py-3 text-sm font-semibold text-white">
-        Tespit edilen para halkaları{rings && ` (${rings.length})`}
+        En büyük para halkaları{rings && ` (${rings.length})`}
       </h2>
       {rings === null ? (
         <p role="alert" className="p-4 text-sm text-amber-300">

@@ -129,6 +129,38 @@ def _ask_graph(ask: Callable[[Any], T]) -> T:
         raise HTTPException(status_code=503, detail="Graph database not available") from e
 
 
+# Filled with an extra condition or with nothing.
+_PAYMENTS_QUERY = """
+    MATCH (s:User)-[t:SENT]->(r:User)
+    WHERE t.timestamp > datetime($since) %s
+    RETURN s.iban AS sender, r.iban AS receiver,
+           s.name AS sender_name, r.name AS receiver_name,
+           s.city AS sender_city, r.city AS receiver_city,
+           t.amount AS amount, coalesce(t.currency, 'TRY') AS currency,
+           t.timestamp AS timestamp,
+           t.transaction_id AS transaction_id
+    ORDER BY t.timestamp DESC
+    LIMIT $limit
+"""
+_LATEST_PAYMENTS = _PAYMENTS_QUERY % ""
+_PAYMENTS_AMONG = _PAYMENTS_QUERY % "AND s.iban IN $accounts AND r.iban IN $accounts"
+
+
+def _payments_to_draw(session: Session, since: datetime, limit: int) -> list[dict[str, Any]]:
+    """Payments among the accounts of new alerts, at most half of ``limit``, then the latest."""
+
+    def ask(query: str, **params: Any) -> list[dict[str, Any]]:
+        params["since"] = since.isoformat()
+        return _ask_graph(lambda engine: engine.query(query, params))
+
+    latest = ask(_LATEST_PAYMENTS, limit=limit)
+    accounts = _alerted_accounts(session, since, count=limit // 4)
+    records = ask(_PAYMENTS_AMONG, accounts=accounts, limit=limit // 2) if accounts else []
+    drawn = {record["transaction_id"] for record in records}
+    records += [record for record in latest if record["transaction_id"] not in drawn]
+    return records[:limit]
+
+
 def _add_sent(node: GraphNode, record: dict[str, Any]) -> None:
     """Count a payment of this account; currencies are never added together."""
     amount, currency = record["amount"], record["currency"]
@@ -145,6 +177,30 @@ def _open_alerts(session: Session, transaction_ids: list[str]) -> list[AlertMode
     return list(session.scalars(query))
 
 
+def _alerted_accounts(session: Session, since: datetime, count: int) -> list[str]:
+    """The accounts of the newest alerts that nobody dismissed, whole money rings included."""
+    query = (
+        select(AlertModel)
+        .where(AlertModel.detected_at >= since, AlertModel.is_dismissed.is_(False))
+        .order_by(AlertModel.detected_at.desc())
+        .limit(count)
+    )
+    alerts = list(session.scalars(query))
+    return sorted(
+        {iban for alert in alerts for iban in (alert.sender_iban, alert.receiver_iban)}
+        | _ring_accounts(alerts)
+    )
+
+
+def _ring_accounts(alerts: list[AlertModel]) -> set[str]:
+    return {
+        iban
+        for alert in alerts
+        for item in alert.evidence or []
+        for iban in (item.get("details") or {}).get("ring_path") or []
+    }
+
+
 def _mark_alerts(
     session: Session,
     records: list[dict[str, Any]],
@@ -159,12 +215,7 @@ def _mark_alerts(
     ids = [record["transaction_id"] for record in records if record.get("transaction_id")]
     alerts = _open_alerts(session, ids)
     alerted = {alert.transaction_id for alert in alerts}
-    accounts = {
-        iban
-        for alert in alerts
-        for item in alert.evidence or []
-        for iban in (item.get("details") or {}).get("ring_path") or []
-    }
+    accounts = _ring_accounts(alerts)
     for record, edge in zip(records, edges):
         if record.get("transaction_id") in alerted:
             edge.is_fraud, edge.color = True, "#ef4444"
@@ -189,27 +240,12 @@ def get_graph_data(
     """
     Get transaction network graph data for visualization.
 
-    Returns nodes (accounts) and links (transactions) for force-directed graph.
+    Returns nodes (accounts) and links (transactions) for force-directed graph: the
+    payments among the accounts of the newest alerts, at most half of ``limit``, and
+    then the latest ones. Else a busy hour shows unrelated pairs and no whole ring.
     """
     since = datetime.now(timezone.utc) - timedelta(hours=hours)
-
-    query = """
-    MATCH (s:User)-[t:SENT]->(r:User)
-    WHERE t.timestamp > datetime($since)
-    RETURN s.iban AS sender, r.iban AS receiver,
-           s.name AS sender_name, r.name AS receiver_name,
-           s.city AS sender_city, r.city AS receiver_city,
-           t.amount AS amount, coalesce(t.currency, 'TRY') AS currency,
-           t.timestamp AS timestamp,
-           t.transaction_id AS transaction_id
-    ORDER BY t.timestamp DESC
-    LIMIT $limit
-    """
-
-    records = _ask_graph(
-        lambda engine: engine.query(query, {"since": since.isoformat(), "limit": limit})
-    )
-
+    records = _payments_to_draw(session, since, limit)
     nodes_map: dict[str, GraphNode] = {}
     edges: list[GraphEdge] = []
 
@@ -291,7 +327,7 @@ def get_fraud_rings(
             total_amount=ring["total_amount"],
             amounts_by_currency=ring["amounts_by_currency"],
             transaction_count=ring["transaction_count"],
-            detected_at=datetime.now(timezone.utc).isoformat(),
+            detected_at=ring["detected_at"],
             severity=ring["severity"],
         )
         for ring in rings

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from case_db import add_alert, make_engine, make_session
@@ -21,7 +21,11 @@ URLS = ["/api/v1/graph/data", f"/api/v1/graph/account/{A}"]
 
 
 class Engine:
-    def query(self, _cypher: str, _params: dict) -> list[dict]:
+    """Gives all payments, newest last in PAYMENTS, or only those among ``accounts``."""
+
+    def query(self, _cypher: str, params: dict) -> list[dict]:
+        among = params.get("accounts")
+        payments = [p for p in PAYMENTS if among is None or {*p[1:]} <= {*among}]
         return [
             {
                 "transaction_id": tid,
@@ -36,7 +40,7 @@ class Engine:
                 "timestamp": "2026-12-31T10:00:00Z",
                 "fraud_type": "circular_ring",
             }
-            for tid, sender, receiver in PAYMENTS
+            for tid, sender, receiver in payments[::-1][: params.get("limit")]
         ]
 
 
@@ -81,6 +85,20 @@ def test_every_account_of_a_ring_is_marked(api) -> None:
     alert.evidence = [{"details": {"ring_path": [C, A, B, C]}}, {"details": None}]
     api.session.commit()
     assert _marked(api.get(URLS[0]).json()) == ({A, B, C}, [(C, A)])
+
+
+def test_the_payments_of_a_ring_are_drawn_before_later_ones(api) -> None:
+    alert = add_alert(api.session, "RING", transaction_id="T3")
+    alert.evidence = [{"details": {"ring_path": [C, A, B, C]}}]
+    alert.detected_at = datetime.now(timezone.utc)
+    api.session.commit()
+    data = api.get(f"{URLS[0]}?limit=6").json()  # 3 of them for alerts
+    links = [(link["source"], link["target"]) for link in data["links"]]
+    assert links == [(C, A), (B, C), (A, B), (D, E), (A, D)]
+
+    alert.detected_at = datetime.now(timezone.utc) - timedelta(days=2)
+    api.session.commit()
+    assert len(api.get(f"{URLS[0]}?limit=2").json()["links"]) == 2
 
 
 @pytest.mark.parametrize(
