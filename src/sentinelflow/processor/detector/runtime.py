@@ -156,11 +156,9 @@ class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
             logger.info(f"Prometheus metrics on port {metrics_port}")
 
         logger.info("Initializing connections...")
+        self._init_services()
         self._init_kafka_consumer()
         self._init_kafka_producer()
-        self._init_graph_engine()
-        self._init_redis_client()
-        self._init_alert_writer()
         self._init_history()
         self._init_fraud_model()
 
@@ -206,12 +204,14 @@ class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
         with Live(console=self.console, refresh_per_second=1) as live:
             while self._running:
                 live.update(self._create_stats_table())
+                self._retry_engines()
                 self._handle_next_message()
 
     def _run_without_dashboard(self) -> None:
         """Run without dashboard (log-based output)."""
         last_log_time, logged = time.time(), 0
         while self._running:
+            self._retry_engines()
             self._handle_next_message()
             processed = self.stats.transactions_processed
             if processed != logged and time.time() - last_log_time > 10:

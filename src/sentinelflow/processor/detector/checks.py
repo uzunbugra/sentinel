@@ -16,6 +16,9 @@ from datetime import datetime, timezone
 from typing import Any, cast
 
 from loguru import logger
+from neo4j.exceptions import DriverError
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from sentinelflow.geo import get_city_coordinates
 from sentinelflow.ml.features import FeatureInputError
@@ -129,6 +132,8 @@ class DetectionChecksMixin(DetectorBase):
                 )
 
         except Exception as e:
+            if isinstance(e, DriverError):
+                self._unreachable.add("graph")
             logger.error(f"Graph analysis error: {e}")
             self.stats.errors += 1
 
@@ -215,6 +220,8 @@ class DetectionChecksMixin(DetectorBase):
                 )
 
         except Exception as e:
+            if isinstance(e, (RedisConnectionError, RedisTimeoutError)):
+                self._unreachable.add("geo")
             logger.error(f"Geo analysis error: {e}")
             self.stats.errors += 1
 

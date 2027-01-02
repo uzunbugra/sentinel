@@ -60,12 +60,12 @@ class DetectorMetrics(Collector):
         # The detector runs on without these; nothing else shows that one is missing.
         parts = GaugeMetricFamily(
             f"{PREFIX}_component_up",
-            "1 if the component was ready at startup",
+            "0 while the detector runs without the component",
             labels=["component"],
         )
         for component, ready in {
-            "graph": detector._graph_engine is not None,
-            "geo": detector._redis_client is not None,
+            "graph": detector._graph_engine is not None and "graph" not in detector._unreachable,
+            "geo": detector._redis_client is not None and "geo" not in detector._unreachable,
             "model": detector._scorer.service.is_loaded,
             "database": writer is not None,
         }.items():

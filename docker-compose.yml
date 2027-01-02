@@ -131,6 +131,10 @@ services:
       NEO4J_server_memory_pagecache_size: 512M
       NEO4J_server_memory_heap_initial__size: 512M
       NEO4J_server_memory_heap_max__size: 1G
+    # Its pid file must not outlive a crash or a power cut: the next process often gets
+    # the same number, and then Neo4j stops with "already running" again and again.
+    tmpfs:
+      - /var/lib/neo4j/run
     volumes:
       - neo4j_data:/data
       - neo4j_logs:/logs
@@ -313,7 +317,7 @@ services:
     depends_on:
       kafka-init:
         condition: service_completed_successfully
-      # The detector connects to these once, at startup.
+      # It also waits for these itself: Docker ignores this list when it restarts.
       postgres:
         condition: service_healthy
       redis:

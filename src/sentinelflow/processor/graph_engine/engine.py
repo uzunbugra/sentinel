@@ -189,6 +189,17 @@ class GraphEngine:
             logger.error(f"Failed to connect to Neo4j: {e}")
             raise
 
+    @property
+    def is_connected(self) -> bool:
+        """Check if Neo4j answers."""
+        if self._driver is None:
+            return False
+        try:
+            self._driver.verify_connectivity()
+            return True
+        except Exception:
+            return False
+
     @contextmanager
     def _session(self) -> Generator[Session, None, None]:
         """Get a session context manager."""
