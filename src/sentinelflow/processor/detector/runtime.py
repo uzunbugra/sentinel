@@ -176,9 +176,10 @@ class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
                 self._run_without_dashboard()
         except Exception as e:
             logger.exception(f"Fatal error in detector: {e}")
+            raise SystemExit(1) from e  # whoever started it must see that it failed
         finally:
             self._close_connections()
-            self.console.print("\n[green][+] Detector service stopped gracefully[/green]")
+        self.console.print("\n[green][+] Detector service stopped gracefully[/green]")
 
     def _handle_next_message(self) -> None:
         """Wait briefly for one Kafka message and process it."""
