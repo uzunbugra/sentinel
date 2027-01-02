@@ -154,7 +154,9 @@ class TransactionScorer:
         store.restore(history)
         with self._lock:
             self.history = history
-        self._restored_at = restored_at
+            self._restored_at = restored_at
+            if shared:  # what was loaded until now went into the history before
+                self._loaded_until = {}
 
     def score(self, tx: Mapping[str, Any], *, record: bool) -> ScoredTransaction | None:
         """Score ``tx`` (a ``TransactionCreate`` dump with defaults applied).
