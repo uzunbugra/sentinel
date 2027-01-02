@@ -117,6 +117,22 @@ detector'ın kaydettiklerini PostgreSQL'den okur. Detector bunu yapmaz; oradaki 
 Yukarıdaki 30 Aralık sayılarıyla karşılaştırmayın: makine bugün daha yavaştı. O günün sürümü
 (`4fbaef1`) bugün aynı makinede 208–217 işlem/sn verdi, yani `develop` ile aynı.
 
+### 40 dakika sürekli yük (2 Ocak 2027)
+
+Açık PR'larla birlikte, aynı makinede: Kafka'dan saniyede 40, API'den saniyede 1 işlem, toplam
+95 bin işlem ve 5.300 alarm. Hata 0. Detector'ın işlem başına ortalaması 19 ms'den 12 ms'ye indi,
+yani veri büyüdükçe yavaşlamadı.
+
+| Bellek | Başta | 40 dakika sonra | Sınırı |
+|---|---:|---:|---|
+| Detector | 240 MB | 357 MB | Hesap geçmişi 7 günlük; 1.000 işlem için yaklaşık 1,2 MB |
+| API | 225 MB | 229 MB | |
+| Neo4j | 1,0 GB | 1,2 GB | Heap en çok 1 GB, sayfa önbelleği 512 MB |
+| Redis | 4 MB | 40 MB | 256 MB; son konumlar 24 saat sonra silinir |
+| Kafka | 400 MB | 656 MB | |
+
+Bu kadar veriyle web sayfaları bir saniye civarında açıldı.
+
 ## Sonuçlar nasıl okunur
 
 - **ADR 0003 hedefi** (servis skoru p95 ≤ 30 ms) API'nin kendi ölçtüğü süreyle, tek istemcide
