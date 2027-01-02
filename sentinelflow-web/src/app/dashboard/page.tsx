@@ -301,7 +301,9 @@ export default function DashboardPage() {
     backendUp && typeof value === "number" ? value.toLocaleString("tr-TR") : placeholder
   const txValue = count(stats.transactions_24h)
   const newAlertsValue = count(stats.alerts_24h)
-  const alertsValue = count(stats.alerts_created)
+  // Without its database the API sends null here, and 0 for everything it did not count.
+  const counted = backendUp && stats.alerts_24h !== null
+  const alertsValue = count(counted ? stats.alerts_created : null)
   const uptimeValue = backendUp ? formatUptime(stats.uptime_seconds) : placeholder
 
   const alertList = useMemo(
@@ -324,7 +326,7 @@ export default function DashboardPage() {
         backendUp={backendUp}
         alertList={alertList}
         alertsLoaded={alertsLoaded}
-        bySeverity={backendUp ? stats.by_severity : undefined}
+        bySeverity={counted ? stats.by_severity : undefined}
         motors={MOTORS}
       />
     </div>

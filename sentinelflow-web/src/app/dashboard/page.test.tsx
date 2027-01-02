@@ -120,7 +120,9 @@ describe("DashboardPage stats", () => {
   })
 
   it("veritabani cevap vermezse sayi yerine veri yok der", async () => {
-    routeApi({ transactions_24h: null, alerts_24h: null, uptime_seconds: 2 * 86400 + 3 * 3600 })
+    // What the API sends without its database: null for the last day, but 0 for the total.
+    const noDatabase = { transactions_24h: null, alerts_24h: null, alerts_created: 0, by_severity: {} }
+    routeApi({ ...noDatabase, uptime_seconds: 2 * 86400 + 3 * 3600 })
 
     render(<DashboardPage />)
 
