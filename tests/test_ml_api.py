@@ -394,9 +394,9 @@ def test_ingestion_below_threshold_makes_no_alert(client, use_scorer, tmp_path):
 
 def test_ingestion_rejects_contract_violations(client, use_scorer, artifact_dir):
     use_scorer(_service(artifact_dir))
-    bad = {**TX, "currency": ""}
-    res = client.post("/api/v1/transactions", json=bad)
-    assert res.status_code == 422
+    for change in ({"currency": ""}, {"transaction_id": "f" * 51}):  # no column holds the id
+        res = client.post("/api/v1/transactions", json={**TX, **change})
+        assert res.status_code == 422
 
 
 def test_duplicate_ingestion_returns_the_alert_without_rebroadcast(

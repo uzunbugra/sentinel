@@ -19,6 +19,9 @@ from sentinelflow.contracts.base import (
     utc_now,
 )
 
+# The ``transaction_id`` columns of the database
+MAX_ID_LENGTH = 50
+
 
 class TransactionCreate(ContractBase):
     """
@@ -28,6 +31,7 @@ class TransactionCreate(ContractBase):
 
     transaction_id: str | None = Field(
         default=None,
+        max_length=MAX_ID_LENGTH,
         description="Unique transaction ID (auto-generated if empty)",
         examples=["TXN-A1B2C3D4E5F6"],
     )
@@ -202,6 +206,7 @@ class TransactionKafkaMessage(KafkaMessageBase, TransactionCreate):
 
     transaction_id: str = Field(
         default_factory=lambda: generate_id("TXN"),
+        max_length=MAX_ID_LENGTH,
         description="Unique transaction ID",
     )
     timestamp: datetime = Field(
