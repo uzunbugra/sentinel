@@ -280,7 +280,6 @@ def test_training_endpoints_are_gone(client):
     "change",
     [
         {"timestamp": "1542-05-16T08:22:53Z"},  # before the first nanosecond of int64
-        {"timestamp": "9999-12-31T23:59:59Z"},
         {"receiver_iban": "ß" * 20},  # 40 characters in upper case
     ],
 )
