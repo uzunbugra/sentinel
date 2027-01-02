@@ -51,6 +51,14 @@ class Database:
         self._answer()
         self.saved.append(tx["transaction_id"])
 
+    def position(self) -> int:  # this and the next one: for a shared store (#183)
+        self._answer()
+        return 0
+
+    def saved_since(self, _accounts, _position) -> tuple[int, list]:
+        self._answer()
+        return 0, []
+
     def restore(self, history) -> None:
         from sentinelflow.ml.serving import canonical_transaction
 
