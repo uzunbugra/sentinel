@@ -5,6 +5,10 @@ const CONTROLS = ["button", "input", "select", "textarea"]
   .concat("a[href]")
   .join(", ")
 
+/** Tab reaches only the chosen one of a group of radio buttons. */
+const skipped = (element: HTMLElement) =>
+  element instanceof HTMLInputElement && element.type === "radio" && !element.checked
+
 /**
  * Keyboard behaviour of a `role="dialog"` element: focus moves into it, Tab stays
  * in it, Escape calls `onClose`, and the control that opened it gets the focus back.
@@ -26,7 +30,9 @@ export function useModal(dialog: RefObject<HTMLElement | null>, onClose: () => v
         onClose()
       }
       if (event.key !== "Tab") return
-      const controls = [...(dialog.current?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])]
+      const controls = [
+        ...(dialog.current?.querySelectorAll<HTMLElement>(CONTROLS) ?? []),
+      ].filter((element) => !skipped(element))
       const at = controls.indexOf(document.activeElement as HTMLElement)
       // Inside, the browser moves the focus; the ends and everything outside are ours.
       if (at > 0 && at < controls.length - 1) return

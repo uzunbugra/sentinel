@@ -13,7 +13,8 @@ function Dialog({ onClose }: { onClose: () => void }) {
   })
   return (
     <div ref={dialog} role="dialog" tabIndex={-1}>
-      <input aria-label="ilk" disabled={sending} />
+      <input type="radio" name="r" aria-label="seçilmemiş" />
+      <input type="radio" name="r" aria-label="ilk" defaultChecked disabled={sending} />
       <input aria-label="orta" />
       <button disabled={sending} onClick={() => setSending(true)}>
         son
