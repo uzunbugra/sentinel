@@ -105,7 +105,7 @@ function CardBody({ state, onRetry }: { state: CardState; onRetry: () => void })
           ML skorlaması kapalı; kural alarmları çalışmaya devam eder.
         </p>
         {result.reason && (
-          <p className="text-[10px] font-mono text-muted/70 break-all">{result.reason}</p>
+          <p className="text-[10px] font-mono text-muted break-all">{result.reason}</p>
         )}
       </div>
     )
@@ -137,7 +137,7 @@ function Metrics({ metrics }: { metrics: ModelMetrics | null }) {
   }
   return (
     <div>
-      <div className="text-[10px] font-mono uppercase tracking-wider text-muted/70 mb-1">
+      <div className="text-[10px] font-mono uppercase tracking-wider text-muted mb-1">
         metrikler {metrics.split ? `(${metrics.split})` : ""}
       </div>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
@@ -146,7 +146,7 @@ function Metrics({ metrics }: { metrics: ModelMetrics | null }) {
           return (
             <div key={key} className="flex items-center justify-between gap-2">
               <dt className="text-muted">{label}</dt>
-              <dd className={cn("font-mono tabular-nums", value === null ? "text-muted/50" : "text-ink")}>
+              <dd className={cn("font-mono tabular-nums", value === null ? "text-muted" : "text-ink")}>
                 {count ? formatCount(value) : formatNumber(value)}
               </dd>
             </div>

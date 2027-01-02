@@ -13,6 +13,7 @@ Playwright testleri gerçek API'ye ve web'in production build'ine karşı koşar
 | `alert-search.spec.ts` | Viewer alarmı kimliğinin tamamıyla arar; olmayan kimlikte liste boş kalır |
 | `kyc.spec.ts` | Analist başlıktan Müşteri taraması'na gider; örnek listeler uyarısı görünür. Gerçek API'de "Banned Person" OFAC SDN (örnek) listesinde takma ad eşleşmesi verir, "Ayşe Temiz" temiz döner. Viewer bağlantıyı ve formu görmez, API de 403 döner (SF-522) |
 | `landing.spec.ts` | Tanıtım sayfasının giriş paragrafı geniş ekranda okunur (rengi zeminden farklı) |
+| `accessibility.spec.ts` | Her sayfa, vaka ayrıntısı ve vaka açma penceresi axe ile taranır: yazı karşıtlığı, düğme ve alan adları, sayfa yapısı (WCAG 2.1 AA'nın bir programın görebildiği kısmı) |
 | `graph.spec.ts` | Viewer başlıktan Ağ grafiği'ne gider. Neo4j'siz API 503 döner; sayfa "Neo4j bu ortamda çalışmıyor" der; hesap araması da 503'ü açıklar. Route ile verilen grafikte halka listelenir, halkadaki hesaba tıklayınca komşuluğu açılır (SF-520) |
 | `account-payments.spec.ts` | Analist API'ye bir işlem gönderir. Viewer, Ağ grafiği sayfasında gönderen hesabı arar; Neo4j ve model olmadan da işlem "Son işlemler"de görünür. Karşı hesaba tıklayınca aynı işlem "Gelen" olarak açılır |
 | `users.spec.ts` | Yönetici Kullanıcılar sayfasında analist hesabı açar ve parolasını sıfırlar; hesap giriş yapar. Hesap kapatılınca açık oturumu düşer, yeniden giriş reddedilir. Analist sayfayı kullanamaz, API de 403 döner (SF-604) |

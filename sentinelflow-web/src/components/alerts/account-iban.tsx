@@ -14,7 +14,7 @@ export function AccountIban({ iban }: { iban: string }) {
           aria-label={`${iban} hesabını ağ grafiğinde aç`}
           className="ml-2 whitespace-nowrap text-blue-400 underline"
         >
-          Ağ grafiği
+          Ağ grafiğinde aç
         </Link>
       )}
     </p>

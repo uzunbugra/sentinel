@@ -111,7 +111,7 @@ export function AlertFeedPreview() {
               </div>
 
               {/* başlık satırı */}
-              <div className="grid grid-cols-[1fr_auto] gap-2 px-4 py-2 border-b border-line text-[10px] font-mono uppercase tracking-wider text-muted/70">
+              <div className="grid grid-cols-[1fr_auto] gap-2 px-4 py-2 border-b border-line text-[10px] font-mono uppercase tracking-wider text-muted">
                 <span>alert_id · engine · detail</span>
                 <span>amount</span>
               </div>
@@ -142,7 +142,7 @@ export function AlertFeedPreview() {
                             />
                             <span className="text-muted">{a.ts}</span>
                             <span style={{ color: sev.color }}>{a.id}</span>
-                            <span className="text-muted/60 hidden sm:inline">
+                            <span className="text-muted hidden sm:inline">
                               {a.engine}
                             </span>
                           </div>

@@ -209,7 +209,7 @@ function AccountRow({ account, own, busy, onRole, onActive, onReset }: AccountRo
               aria-label={`${account.username} parolasını sıfırla`}
               className={actionClass}
             >
-              Parola sıfırla
+              Parolasını sıfırla
             </button>
             <button
               type="button"

@@ -117,7 +117,7 @@ export function Terminal() {
           return (
             <div key={i} className="mb-3">
               {s.comment && (
-                <div className="text-muted/60 text-[11px] mb-0.5">
+                <div className="text-muted text-[11px] mb-0.5">
                   # {s.comment}
                 </div>
               )}

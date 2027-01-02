@@ -163,7 +163,7 @@ function StatCard({
         className={cn(
           "font-mono tabular-nums text-xl font-semibold",
           isPlaceholder
-            ? "text-muted/50"
+            ? "text-muted"
             : accent === "alarm"
               ? "text-alarm"
               : "text-ink",
@@ -171,7 +171,7 @@ function StatCard({
       >
         {value}
       </div>
-      <div className="mt-1.5 text-[10px] text-muted/70">{sub}</div>
+      <div className="mt-1.5 text-[10px] text-muted">{sub}</div>
     </div>
   )
 }
@@ -205,7 +205,7 @@ function AlertRow({ a }: { a: AlertRowData }) {
             <span style={{ color: sev.color }} className="text-[11px] font-mono">
               {a.id}
             </span>
-            <span className="text-[10px] text-muted/70 font-mono">
+            <span className="text-[10px] text-muted font-mono">
               {a.engine}
             </span>
           </div>
@@ -353,7 +353,7 @@ function DashboardHeader({
         <span className="font-display font-semibold text-[14px]">
           Sentinel<span className="text-signal">Flow</span>
         </span>
-        <span className="text-[10px] font-mono text-muted/60 uppercase tracking-wider">
+        <span className="text-[10px] font-mono text-muted uppercase tracking-wider">
           {"// soc console"}
         </span>
       </div>
@@ -507,12 +507,12 @@ function GraphStatsSection({
           </span>
         </div>
         <div className="absolute top-4 right-4 px-2.5 py-1 rounded-md border border-line bg-base/70 backdrop-blur-sm">
-          <span className="text-[9px] font-mono text-muted/70 uppercase tracking-wider">
+          <span className="text-[9px] font-mono text-muted uppercase tracking-wider">
             kirmizi = aklama halkasi
           </span>
         </div>
         <div className="absolute bottom-4 left-4 right-4">
-          <p className="text-[10px] font-mono text-muted/70 uppercase tracking-wider">
+          <p className="text-[10px] font-mono text-muted uppercase tracking-wider">
             animasyon gercek islem verisini gostermez
           </p>
         </div>

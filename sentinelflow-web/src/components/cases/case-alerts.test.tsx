@@ -49,7 +49,7 @@ describe("Vaka bağlı alarmlar", () => {
       evidence: [mlEvidence],
     })
     render(<CaseAlerts alertIds={["ALERT-001"]} />)
-    const button = await screen.findByRole("button", { name: "ALERT-001 ayrıntıları", expanded: false })
+    const button = await screen.findByRole("button", { name: "ALERT-001 ayrıntıları göster", expanded: false })
     expect(screen.queryByText("Ali Yılmaz · TR11")).toBeNull()
 
     await userEvent.click(button)
