@@ -324,15 +324,15 @@ describe("Alarmlar sayfası", () => {
     )
   })
 
-  it("alarm saatini ve detay tarihini İstanbul saatinde gösterir", async () => {
+  it("eski alarmın gününü listede ve detayda İstanbul saatiyle gösterir", async () => {
     mockApi.mockResolvedValue({
       ...listResponse,
       alerts: [{ ...sampleAlert, detected_at: "2026-10-12T21:30:05+00:00" }],
     })
     render(<AlertsPage />)
-    expect(await screen.findByText("00:30:05")).toBeInTheDocument()
+    expect(await screen.findByText("13.10.2026 00:30")).toBeInTheDocument()
     await userEvent.click(screen.getByText("Ali Yılmaz → Ayşe Demir"))
-    expect(screen.getByText("13.10.2026 00:30")).toBeInTheDocument()
+    expect(screen.getAllByText("13.10.2026 00:30")).toHaveLength(2)
   })
 
   it("ML alarmının detayında alarm anındaki model değerlendirmesini gösterir", async () => {

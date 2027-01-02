@@ -22,7 +22,7 @@ import Link from "next/link"
 import { AnimatePresence, motion } from "motion/react"
 
 import { useWebSocket } from "@/hooks/use-websocket"
-import { formatTime } from "@/lib/datetime"
+import { formatAlertTime } from "@/lib/datetime"
 import { config } from "@/lib/config"
 import { apiRequest, canWrite, hasRole } from "@/lib/auth"
 import { useAuth } from "@/contexts/auth-context"
@@ -110,7 +110,7 @@ function formatAmount(amount: number, currency: string): string {
 function toRow(a: Alert3D): AlertRowData {
   return {
     id: a.alert_id,
-    ts: formatTime(a.detected_at),
+    ts: formatAlertTime(a.detected_at),
     engine: a.fraud_type,
     severity: toSeverity(a.severity),
     detail: a.description || fraudLabel(a.fraud_type),

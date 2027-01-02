@@ -36,7 +36,10 @@ export function formatDateTime(iso: string | null | undefined): string {
   return date ? `${dateFormatter.format(date)} ${timeFormatter.format(date)}` : "—"
 }
 
-export function formatTime(iso: string | null | undefined): string {
+/** For lists of alerts: only the clock for today's, the date as well for older ones. */
+export function formatAlertTime(iso: string | null | undefined): string {
   const date = parseDate(iso)
-  return date ? clockFormatter.format(date) : "—"
+  if (!date) return "—"
+  const today = dateFormatter.format(new Date())
+  return dateFormatter.format(date) === today ? clockFormatter.format(date) : formatDateTime(iso)
 }
