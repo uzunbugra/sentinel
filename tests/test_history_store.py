@@ -38,12 +38,12 @@ class FakeStore:
             raise RuntimeError("database is down")
         return 0
 
-    def saved_since(self, accounts, position) -> list[dict]:
+    def saved_since(self, accounts, position) -> tuple[int, list[dict]]:
         from sentinelflow.ml.serving import canonical_transaction
 
         if self.broken:
             raise RuntimeError("database is down")
-        return [canonical_transaction(tx) for tx in self.stored]
+        return 0, [canonical_transaction(tx) for tx in self.stored]
 
     def restore(self, history) -> None:
         from sentinelflow.ml.serving import canonical_transaction

@@ -31,6 +31,23 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _WINDOW = timedelta(microseconds=MAX_WINDOW_NS // 1000)
 PURGE_BATCH = 1000
 
+# The oldest database transaction that is still open, or the next one. Everything
+# before it is finished: a later read sees its rows, if it has any.
+_POSITION = "CAST(CAST(pg_snapshot_xmin(pg_current_snapshot()) AS text) AS bigint)"
+
+# By the database transaction that wrote the row (``xmin``) and not by a time: a commit
+# can take long, and then a row appears behind rows with a later time. ``age`` compares
+# two transaction ids also after their numbers start again.
+_SAVED_SINCE = text(f"""
+    SELECT here.position, t.transaction_id, t.timestamp, t.sender_iban, t.receiver_iban,
+           t.amount, t.currency
+    FROM (SELECT {_POSITION} AS position) AS here
+    LEFT JOIN transactions_summary AS t
+      ON (t.sender_iban = ANY(:accounts) OR t.receiver_iban = ANY(:accounts))
+     AND age(t.xmin) <= age(CAST(CAST(:position AS xid8) AS xid))
+    ORDER BY t.timestamp, t.transaction_id COLLATE "C"
+""")
+
 
 def _text(tx: Mapping[str, Any], field: str, default: str = "") -> str:
     """A display field cut to its column; Kafka messages are not length-checked."""
@@ -135,38 +152,24 @@ class TransactionRepository:
                 history.record(canonical_transaction(dict(row)))
 
     def position(self) -> int:
-        """The oldest database transaction that is still open, or the next one.
+        """Where a read that starts now stands; for ``saved_since``."""
+        with self._session_factory() as session:
+            return session.scalars(text(f"SELECT {_POSITION}")).one()
 
-        Everything before it is finished: a later read sees its rows, if it has any.
+    def saved_since(
+        self, accounts: Sequence[str], position: int
+    ) -> tuple[int, list[dict[str, Any]]]:
+        """What a read at ``position`` may have missed of these accounts, and the next position.
+
+        One query without a transaction of its own: it runs before every score.
         """
         with self._session_factory() as session:
-            return session.scalars(
-                text("SELECT CAST(CAST(pg_snapshot_xmin(pg_current_snapshot()) AS text) AS bigint)")
-            ).one()
-
-    def saved_since(self, accounts: Sequence[str], position: int) -> list[dict[str, Any]]:
-        """The events of these accounts that a read at ``position`` may have missed.
-
-        By the database transaction that wrote the row (``xmin``) and not by a time: a
-        commit can take long, and then a row appears behind rows with a later time.
-        ``age`` compares two transaction ids also after their numbers start again.
-        """
-        t = TransactionSummaryModel
-        query = (
-            select(
-                t.transaction_id, t.timestamp, t.sender_iban, t.receiver_iban, t.amount, t.currency
-            )
-            .where(
-                or_(t.sender_iban.in_(accounts), t.receiver_iban.in_(accounts)),
-                text(
-                    "age(transactions_summary.xmin)"
-                    " <= age(CAST(CAST(CAST(:position AS text) AS xid8) AS xid))"
-                ).bindparams(position=str(position)),
-            )
-            .order_by(t.timestamp, t.transaction_id.collate("C"))
-        )
-        with self._session_factory() as session:
-            return [canonical_transaction(dict(row)) for row in session.execute(query).mappings()]
+            session.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
+            values = {"accounts": list(accounts), "position": str(position)}
+            rows = session.execute(_SAVED_SINCE, values).mappings().all()
+        # The first row is there without a payment too, only for the position.
+        events = [canonical_transaction(dict(row)) for row in rows if row["transaction_id"]]
+        return rows[0]["position"], events
 
     def purge(self, stored_before: datetime, *, dry_run: bool = False) -> int:
         """Delete the rows that no restart needs and that were stored before a time.

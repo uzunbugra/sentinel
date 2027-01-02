@@ -113,7 +113,9 @@ class HistoryStore(Protocol):
 
     def position(self) -> int: ...
 
-    def saved_since(self, accounts: Sequence[str], position: int) -> list[dict[str, Any]]: ...
+    def saved_since(
+        self, accounts: Sequence[str], position: int
+    ) -> tuple[int, list[dict[str, Any]]]: ...
 
 
 class TransactionScorer:
@@ -212,8 +214,7 @@ class TransactionScorer:
         _, _, *accounts = canonicalize(canonical)[:4]
         since = min(loaded_until.get(account, self._restored_at) for account in accounts)
         try:
-            position = store.position()  # before the read: what it misses comes next time
-            events = store.saved_since(accounts, since)
+            position, events = store.saved_since(accounts, since)
         except Exception as e:
             logger.error(f"Scoring without the latest transactions of other services: {e}")
             return
