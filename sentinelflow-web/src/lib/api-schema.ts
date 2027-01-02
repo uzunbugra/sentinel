@@ -4689,7 +4689,8 @@ export const apiSchema = {
           "transaction_id": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 50
               },
               {
                 "type": "null"

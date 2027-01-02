@@ -5,20 +5,51 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import signal
 import time
+from datetime import datetime, timezone
 from typing import Any
 
-from confluent_kafka import KafkaError
+from confluent_kafka import KafkaError, Message
 from loguru import logger
 from rich.live import Live
 from rich.panel import Panel
 from rich.table import Table
 
+from sentinelflow.contracts.transaction import MAX_ID_LENGTH
+
 from .checks import DetectionChecksMixin
 from .publishing import AlertPublishingMixin
 from .types import FraudAlert
+
+
+def _with_defaults(tx_data: dict, msg: Message) -> dict:
+    """Fill the fields that the Kafka contract leaves optional (``TransactionKafkaMessage``).
+
+    From the message and not at random: Kafka can deliver it again, and then it must
+    be the same transaction. Without an id of its own each one would be taken for the
+    one before, and no alert of the same type would be stored after the first.
+    """
+    tx_data = dict(tx_data)
+    if not tx_data.get("transaction_id") or not tx_data.get("timestamp"):
+        kind, milliseconds = msg.timestamp()
+        known = kind != 0  # TIMESTAMP_NOT_AVAILABLE
+        when = datetime.fromtimestamp(milliseconds / 1000 if known else time.time(), timezone.utc)
+        tx_data["timestamp"] = tx_data.get("timestamp") or when.isoformat()
+        # The time too: in a topic that was created again the offsets start again.
+        place = f"{msg.topic()}-{msg.partition()}-{msg.offset()}-{milliseconds}"
+        tx_data["transaction_id"] = tx_data.get("transaction_id") or place
+    tx_data["currency"] = tx_data.get("currency") or "TRY"
+
+    # Cut to the column, two ids with the same beginning would be one transaction.
+    tid = str(tx_data["transaction_id"])
+    if len(tid) > MAX_ID_LENGTH:
+        digest = hashlib.sha256(tid.encode()).hexdigest()[:16]
+        tid = f"{tid[: MAX_ID_LENGTH - 17]}-{digest}"
+    tx_data["transaction_id"] = tid
+    return tx_data
 
 
 class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
@@ -191,7 +222,7 @@ class RuntimeMixin(AlertPublishingMixin, DetectionChecksMixin):
                 self.stats.errors += 1
             return
         try:
-            tx_data = json.loads(msg.value().decode("utf-8"))
+            tx_data = _with_defaults(json.loads(msg.value().decode("utf-8")), msg)
             with self.metrics.processing_seconds.time():
                 self._process_transaction(tx_data)
         except json.JSONDecodeError as e:
