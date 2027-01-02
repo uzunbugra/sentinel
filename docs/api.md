@@ -198,7 +198,11 @@ denetlenir.
 | `401` | Kimlik yok/geçersiz (veya `X-API-Key` eksik/hatalı) |
 | `403` | Rol yetkisiz (ör. viewer POST denemesi) |
 | `404` | Kayıt yok |
-| `422` | Gövde doğrulama hatası (Pydantic) |
+| `409` | Çakışma: dolu kullanıcı adı, son yönetici, başka vakaya bağlı alarm, izin verilmeyen durum geçişi |
+| `422` | Gönderilen değer geçersiz; yanıt değeri tekrarlamaz |
+| `429` | Hız sınırı aşıldı; `Retry-After` kadar bekleyin |
+| `503` | Model yüklü değil ya da Neo4j veya veritabanı yanıt vermiyor |
+| `504` | Halka araması 10 saniyede bitmedi |
 
 ## Örnek: Giriş ve Korumalı Çağrı
 

@@ -95,7 +95,7 @@ export function Hero() {
             className="mt-5 max-w-xl text-[15px] sm:text-[16px] text-muted leading-relaxed"
           >
             Kafka üzerinden akan işlemleri; Neo4j graf veritabanıyla dairesel
-            aklama zincirleri, Redis geo-spatial ile imkânsız seyahat, kelime
+            aklama zincirleri, Redis&apos;teki son konumla imkânsız seyahat, kelime
             listesiyle şüpheli açıklamalar ve SAML-D üzerinde eğitilmiş LightGBM modeliyle
             dolandırıcılık skoru için tarar. Her ML alarmı en etkili beş
             özelliğiyle gelir.

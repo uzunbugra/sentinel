@@ -4,23 +4,22 @@
 """
 PostgreSQL database connection management.
 
-Uses SQLAlchemy 2.0 with both sync and async support.
+SQLAlchemy 2.0 with psycopg2; the routes that use it run in worker threads.
 """
 
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncGenerator, Generator
-from contextlib import asynccontextmanager, contextmanager
+from collections.abc import Generator
+from contextlib import contextmanager
 
 from loguru import logger
 from sqlalchemy import create_engine
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import QueuePool
 
 
-def get_database_url(async_driver: bool = False) -> str:
+def get_database_url() -> str:
     """
     Build database URL from environment variables.
 
@@ -38,8 +37,6 @@ def get_database_url(async_driver: bool = False) -> str:
     # Check for full URL override
     full_url = os.getenv("DATABASE_URL")
     if full_url:
-        if async_driver and "postgresql://" in full_url:
-            return full_url.replace("postgresql://", "postgresql+asyncpg://")
         return full_url
 
     host = os.getenv("POSTGRES_HOST", "localhost")
@@ -54,13 +51,11 @@ def get_database_url(async_driver: bool = False) -> str:
             "password. Set it in the environment or .env (see .env.example)."
         )
 
-    if async_driver:
-        return f"postgresql+asyncpg://{user}:{password}@{host}:{port}/{database}"
     return f"postgresql+psycopg2://{user}:{password}@{host}:{port}/{database}"
 
 
 # =============================================================================
-# Sync Engine & Session
+# Engine & Session
 # =============================================================================
 
 _engine = None
@@ -83,7 +78,7 @@ def get_engine():
     """Get or create SQLAlchemy engine (singleton)."""
     global _engine
     if _engine is None:
-        url = get_database_url(async_driver=False)
+        url = get_database_url()
         _engine = create_engine(
             url,
             poolclass=QueuePool,
@@ -136,69 +131,6 @@ def DatabaseSession() -> Generator[Session, None, None]:
         raise
     finally:
         session.close()
-
-
-# =============================================================================
-# Async Engine & Session
-# =============================================================================
-
-_async_engine = None
-_async_session_factory = None
-
-
-def get_async_engine():
-    """Get or create async SQLAlchemy engine (singleton)."""
-    global _async_engine
-    if _async_engine is None:
-        url = get_database_url(async_driver=True)
-        _async_engine = create_async_engine(
-            url,
-            pool_size=5,
-            max_overflow=10,
-            pool_timeout=30,
-            echo=os.getenv("SQL_ECHO", "false").lower() == "true",
-        )
-        logger.info("Async PostgreSQL engine created")
-    return _async_engine
-
-
-def get_async_session_factory():
-    """Get or create async session factory."""
-    global _async_session_factory
-    if _async_session_factory is None:
-        _async_session_factory = async_sessionmaker(
-            bind=get_async_engine(),
-            class_=AsyncSession,
-            autocommit=False,
-            autoflush=False,
-            expire_on_commit=False,
-        )
-    return _async_session_factory
-
-
-async def get_async_session() -> AsyncSession:
-    """Create a new async database session."""
-    return get_async_session_factory()()
-
-
-@asynccontextmanager
-async def AsyncDatabaseSession() -> AsyncGenerator[AsyncSession, None]:
-    """
-    Async context manager for database sessions.
-
-    Usage:
-        async with AsyncDatabaseSession() as db:
-            result = await db.execute(select(AlertModel))
-    """
-    session = await get_async_session()
-    try:
-        yield session
-        await session.commit()
-    except Exception:
-        await session.rollback()
-        raise
-    finally:
-        await session.close()
 
 
 # =============================================================================

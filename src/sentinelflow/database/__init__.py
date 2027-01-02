@@ -2,12 +2,10 @@
 # SentinelFlow - Database Package
 # =============================================================================
 """
-Database connectors and ORM models.
+PostgreSQL connection, ORM models and migrations.
 
-Supports:
-- PostgreSQL (primary store for alerts, cases, audit)
-- Neo4j (graph database for ring detection)
-- Redis (geo-spatial cache, rate limiting)
+Neo4j and Redis belong to the detector: ``processor/graph_engine`` and
+``processor/redis_geo.py``.
 """
 
 from sentinelflow.database.models import (
@@ -21,9 +19,7 @@ from sentinelflow.database.models import (
     UserModel,
 )
 from sentinelflow.database.postgres import (
-    AsyncDatabaseSession,
     DatabaseSession,
-    get_async_session,
     get_engine,
     get_session,
     init_db,
@@ -33,10 +29,8 @@ __all__ = [
     # Connection
     "get_engine",
     "get_session",
-    "get_async_session",
     "init_db",
     "DatabaseSession",
-    "AsyncDatabaseSession",
     # Models
     "Base",
     "AlertModel",
