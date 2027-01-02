@@ -64,7 +64,7 @@ kapatabilmesi demek olurdu.
 | Method | Path | Açıklama | Auth |
 | --- | --- | --- | --- |
 | GET | `/` | Kök karşılama | — |
-| GET | `/api/v1/system/health` | Sağlık kontrolü (`api`, `database`, `ml_model`); biri sağlıksızsa `degraded` | — |
+| GET | `/api/v1/system/health` | Sağlık kontrolü (`api`, `database`, `ml_model`); biri sağlıksızsa `degraded`. `database`, 5 saniyede bir denenen bağlantının son sonucudur | — |
 | GET | `/api/v1/system/stats` | Sistem istatistikleri | — |
 | GET | `/metrics` | Prometheus metrikleri | — |
 

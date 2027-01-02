@@ -45,7 +45,7 @@ async def health_check() -> HealthResponse:
         "api": ComponentStatus(name="api", status="healthy"),
         "database": ComponentStatus(
             name="database",
-            status="healthy" if state.db_initialized else "degraded",
+            status="healthy" if state.db_initialized and state.db_answers else "degraded",
         ),
         "ml_model": _ml_model_status(),
     }

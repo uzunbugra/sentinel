@@ -138,6 +138,8 @@ class TransactionScorer:
         history = AccountHistory()
         store.restore(history)
         with self._lock:
+            for tx, _ in self._unsaved.values():  # scored while the store was away
+                history.record(canonical_transaction(tx))
             self.history = history
 
     def score(self, tx: Mapping[str, Any], *, record: bool) -> ScoredTransaction | None:
