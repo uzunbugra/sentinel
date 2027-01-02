@@ -136,8 +136,9 @@ docker compose @composeFiles run --rm --no-deps detector python -m sentinelflow.
 
 Son komut Kafka'ya 200 sentetik işlem gönderir (yaklaşık %30'u dolandırıcılık desenli).
 Birkaç saniye içinde alarmlar panoya düşer, ağ grafiği sayfası da düğümleri ve halkaları
-gösterir. Eski yöntemle açılmış bir detector varsa önce silin (`docker rm -f demo-detector`);
-ikisi aynı işlemleri paylaşır.
+gösterir. v2.5.0'dan önce elle açılmış bir detector (`demo-detector`) kalırsa işlemleri yenisi
+yerine o alabilir; `funnel.ps1` açılışta onu kaldırır. Betiksiz başlatıyorsanız önce
+`docker rm -f demo-detector` yazın.
 
 ## 6. Kapatma
 

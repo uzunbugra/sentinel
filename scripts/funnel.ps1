@@ -99,6 +99,13 @@ try {
         }
     }
 
+    # Before v2.5.0 the detector was started by hand under this name. Next to the
+    # compose service it takes the payments from Kafka, and checks them with old code.
+    if (docker ps -aq --filter 'name=^/?demo-detector$') {
+        Write-Host 'Elle başlatılmış eski detector (demo-detector) kaldırılıyor.'
+        Invoke-Native docker @('rm', '-f', 'demo-detector')
+    }
+
     $up = $ComposeArgs + @('up', '-d')
     if (-not $NoBuild) { $up += '--build' }
     try {
