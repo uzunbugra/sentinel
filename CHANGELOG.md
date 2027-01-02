@@ -88,6 +88,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **The API scored an account as new when its payments had come through Kafka,** until it restarted. Before each score it loads what the detector stored about the two accounts.
 - **Severities and alert types had several names in the web,** some of them English. Each has one Turkish name on every page and in the CSV download now. The dashboard shows who is signed in.
 - **The Neo4j schema file described a model that is not in use.** It creates the constraint and indexes of the real one now and removes the old ones. Compose no longer downloads the APOC and GDS plugins, which no query called; the volume `sentinelflow-neo4j-plugins` can be deleted.
+- **One payment with a date far in the future switched off the history of its accounts.** Everything that came later counted as older and was not seen by the fraud model. A payment more than a day ahead is recorded with the current time now.
+- **Some invalid values ended in a `500`:** a NUL character, a huge page number, a UTC offset of 20 hours, a year before 1678, an IBAN that grows over 34 characters in capitals. The answer is `422` now, and `401` for a login.
+- **Kafka messages without the optional fields lost their alerts.** Without `transaction_id` only the first alert of a type was stored, and without the id, `timestamp` or `currency` the fraud model did not score the payment. They are filled from the message now. An id of more than 50 characters is shortened with a digest; `POST /transactions` refuses it with `422`.
 
 ### Removed
 - **SF-609 — the unused `mlops/` package.** Nothing in the application imported it (about 4,000 lines); only its own tests did. Its last version is in the `v2.4.0` tag. The model in use is described by its artifact and `docs/ml/README.md`.
