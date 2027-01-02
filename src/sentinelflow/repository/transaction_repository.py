@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from loguru import logger
-from sqlalchemy import ColumnElement, Subquery, delete, func, not_, or_, select, text
+from sqlalchemy import ColumnElement, Subquery, case, delete, func, not_, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
@@ -25,7 +25,12 @@ from sqlalchemy.orm import Session
 from sentinelflow.database.models import TransactionSummaryModel
 from sentinelflow.ml.features import AccountHistory, canonicalize
 from sentinelflow.ml.features.spec import MAX_WINDOW_NS
-from sentinelflow.ml.serving import ScoreResult, TransactionScorer, canonical_transaction
+from sentinelflow.ml.serving import (
+    MAX_AHEAD,
+    ScoreResult,
+    TransactionScorer,
+    canonical_transaction,
+)
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _WINDOW = timedelta(microseconds=MAX_WINDOW_NS // 1000)
@@ -47,16 +52,20 @@ def _history_rows() -> tuple[Subquery, ColumnElement[bool]]:
     stays that way, because the last event of an account only moves forward.
     """
     t = TransactionSummaryModel
+    # As ``TransactionScorer.score`` does since v2.5; older rows have the time they came with.
+    timestamp = case(
+        (t.timestamp > t.processed_at + MAX_AHEAD, t.processed_at), else_=t.timestamp
+    ).label("timestamp")
     rows = select(
         t.transaction_id,
-        t.timestamp,
+        timestamp,
         t.sender_iban,
         t.receiver_iban,
         t.amount,
         t.currency,
         t.processed_at,
-        func.max(t.timestamp).over(partition_by=t.sender_iban).label("last_sent"),
-        func.max(t.timestamp).over(partition_by=t.receiver_iban).label("last_received"),
+        func.max(timestamp).over(partition_by=t.sender_iban).label("last_sent"),
+        func.max(timestamp).over(partition_by=t.receiver_iban).label("last_received"),
     ).subquery()
     c = rows.c
     return rows, or_(c.timestamp >= c.last_sent - _WINDOW, c.timestamp >= c.last_received - _WINDOW)

@@ -9,6 +9,7 @@ from sentinelflow.ml.serving.artifact import (
 )
 from sentinelflow.ml.serving.evidence import CRITICAL_SCORE, model_evidence, model_severity
 from sentinelflow.ml.serving.scorer import (
+    MAX_AHEAD,
     ScoredTransaction,
     TransactionScorer,
     build_scorer,
@@ -26,6 +27,7 @@ from sentinelflow.ml.serving.service import (
 __all__ = [
     "CONTRIBUTION_UNIT",
     "CRITICAL_SCORE",
+    "MAX_AHEAD",
     "ArtifactError",
     "ArtifactNotFoundError",
     "FeatureContribution",

@@ -29,11 +29,12 @@ import time
 from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
+import pandas as pd
 from loguru import logger
 
 from sentinelflow.ml.features import AccountHistory
@@ -46,6 +47,10 @@ DEFAULT_DUPLICATE_CACHE_SIZE = 10_000
 # saves afterwards, so that no single request pays for the whole backlog.
 MAX_UNSAVED = 10_000
 UNSAVED_PER_INGESTION = 20
+
+# How far ahead of this service's clock a transaction may be. A day covers clocks that
+# differ and local times that were sent as UTC.
+MAX_AHEAD = timedelta(days=1)
 
 # Seconds fraction of 1-6 digits, before an offset or at the end of the string.
 _ISO_FRACTION = re.compile(r"\.(\d{1,6})(?=[+-]|$)")
@@ -89,6 +94,14 @@ def canonical_transaction(tx: Mapping[str, Any]) -> dict[str, Any]:
         "receiver_country": tx.get("receiver_country"),
         "payment_type": tx.get("payment_type"),
     }
+
+
+def _is_ahead(value: Any, now: datetime) -> bool:
+    try:
+        timestamp = pd.Timestamp(value)
+        return timestamp.tzinfo is not None and timestamp > now + MAX_AHEAD
+    except (TypeError, ValueError, OverflowError):
+        return False  # not a time; the feature module says so
 
 
 @dataclass(frozen=True)
@@ -145,13 +158,23 @@ class TransactionScorer:
 
         Returns ``None`` when no model is loaded; with ``record=True`` the
         transaction is still added to the history. ``duplicate`` is True when the
-        history already had this transaction and did not record it again.
+        history already had this transaction and did not record it again. One that
+        is more than ``MAX_AHEAD`` in the future is recorded with the current time.
 
         Raises:
             FeatureInputError: the transaction violates contract §1.
         """
         start = time.perf_counter()
         canonical = canonical_transaction(tx)
+        if record and _is_ahead(canonical["timestamp"], now := datetime.now(timezone.utc)):
+            # The windows of an account end at its last event. One from the year 2200
+            # would end them for good: nothing that comes later would count.
+            logger.warning(
+                f"Transaction {canonical['transaction_id']} is from the future "
+                f"({canonical['timestamp']}); the history takes the current time"
+            )
+            tx = {**tx, "timestamp": now}
+            canonical["timestamp"] = now
         tid = str(canonical["transaction_id"])
 
         duplicate = False
