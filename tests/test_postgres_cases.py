@@ -35,7 +35,7 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from sentinelflow.contracts import CaseCreate, EventType
+from sentinelflow.contracts import AlertCreate, CaseCreate, EventType
 from sentinelflow.database.models import AlertModel, Base, CaseEventModel, CaseModel
 from sentinelflow.repository import AlertRepository
 from sentinelflow.services import CaseConflictError, CaseService
@@ -260,7 +260,7 @@ def test_one_transaction_gets_one_alert_from_two_writers(engine, session_factory
     results: list[tuple[str, bool]] = []
 
     def store(session: Session) -> None:
-        stored, created = AlertRepository(session).get_or_create(alert)
+        stored, created = AlertRepository(session).get_or_create(AlertCreate(**alert))
         results.append((stored.alert_id, created))
 
     def second() -> None:
