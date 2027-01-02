@@ -82,8 +82,9 @@ bilgisayarında ve demo bilgisayarında. Oluşan rapor `reports/performance/` al
 
 ## 6. Kabul kaydı
 
-"Yerel prova" sütunu 30 Aralık 2026'da bulutta, Funnel'ın arkasındaki Caddy (8088) üzerinden,
-Funnel açılmadan denendi. İmaj, `Dockerfile` ile değil aynı kod ve Python 3.11 ile hazırlandı.
+"Yerel prova" sütunu 2 Ocak 2027'de bulutta, sürüme girecek bütün PR'lar birleştirilmiş halde,
+Funnel'ın arkasındaki Caddy (8088) üzerinden, Funnel açılmadan denendi. İmajlar `Dockerfile` ile
+değil aynı kod, Python 3.11 ve Node 22 ile hazırlandı. Web tarafı Chromium ile denendi.
 Son sütunu testi demo adresinde yapan kişi doldurur.
 
 | Kapı | Yerel prova | Demo adresi |
@@ -92,22 +93,22 @@ Son sütunu testi demo adresinde yapan kişi doldurur.
 | Şema değiştiyse yedekten yükseltme testi | SF-607 PR'ında | |
 | `/metrics`, `/docs` `404`; kayıt `403` | Geçti | |
 | Tokensız ve geçersiz token'lı akış alarm almıyor | Geçti | |
-| Detector alarmı analist ve viewer'a canlı geliyor | Geçti (WebSocket istemcisiyle, tarayıcısız) | |
-| Yeni analist giriş yapıyor, kapatılınca yapamıyor | API'de geçti (web tarafı: Playwright, `users.spec.ts`) | |
-| Geçmiş yeniden başlatmadan sonra yerinde | Geçti (80 işlem) | |
+| Detector alarmı analist ve viewer'a canlı geliyor | Geçti: iki tarayıcıda sayfa yenilenmeden aynı alarmlar | |
+| Yeni analist giriş yapıyor, kapatılınca yapamıyor | Geçti: açık oturum düştü, giriş "Hesabınız kapalı" dedi | |
+| Geçmiş yeniden başlatmadan sonra yerinde | Geçti: API ve detector 80, 20 işlemden sonra 100 yazdı | |
 | Hatalı girişler `429` alıyor | Geçti | |
-| Aynı anda 15 doğru giriş | Sınır 10: 15 ve 30 kişi de girdi (#129) | |
-| Birkaç hatalı girişten sonra aynı ağdan normal giriş | Sınır 40: 12 hatadan sonra geçti. Sınır 10: 10 hatadan sonra yaklaşık 1 dakika kapalı | |
+| Aynı anda 15 doğru giriş | Sınır 10: 15 kişi girdi (30 kişi: #129) | |
+| Birkaç hatalı girişten sonra aynı ağdan normal giriş | Sınır 10: 3 hatadan sonra geçti; 10 hatadan sonra yaklaşık 1 dakika kapalı, sayfa kalan süreyi yazıyor | |
 | Performans betiği ikinci bir bilgisayarda | Denenmedi | |
 | CI yeşil | | |
-| `lightgbm` ve `pillow` istisnaları | 31 Aralık 2026: düzeltilmiş sürüm hâlâ yok, istisnalar duruyor | |
+| `lightgbm` ve `pillow` istisnaları | 2 Ocak 2027: `pillow` 13.1.0 ile düzeldi, istisnası kalktı (#193). `lightgbm` için düzeltilmiş sürüm yok, istisnası duruyor | |
 | Web'in canlıya giden paketlerinde bilinen açık yok | #135 ile 0 açık (öncesinde 11) | |
 
 ## 7. Sürüm (v2.5.0)
 
 Kapılar geçtikten sonra, depo sahibinin onayıyla:
 
-1. `lightgbm` ve `pillow` için düzeltilmiş sürüm var mı yeniden bakılır (`.github/workflows/ci.yml`).
+1. `lightgbm` için düzeltilmiş sürüm var mı yeniden bakılır (`.github/workflows/ci.yml`).
 2. Sürüme girecek PR'lar birleşir. **Sürüm hazırlığı PR'ı en son birleşir**: sürüm numarasını
    yükseltir ve `CHANGELOG.md`'deki `Unreleased` bölümünü `2.5.0` yapar. `CHANGELOG.md`'deki
    tarih yayın gününe çevrilir.

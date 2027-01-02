@@ -126,7 +126,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 ### Security
 - **`.env` is no longer tracked.** The demo computer's `.env` is removed from the repository; its values remain in the git history and must be rotated. CI fails when any `.env` file other than `.env.example` is tracked, and `AGENTS.md` / `CLAUDE.md` tell coding agents not to commit one.
 - **Demo account passwords are no longer in the repository.** `demo-accounts.txt` is removed; the passwords it listed were changed on the demo computer and stay readable only in the git history. `docs/DEMO_TAILSCALE.md` §4 now points to the password vault.
-- **CI dependency audit ignores two advisories without a fixed release.** CVE-2026-92786 (`lightgbm`) and CVE-2026-137940 (`pillow`); the reasons are in `.github/workflows/ci.yml`. Remove each one when a fix is published.
+- **CI dependency audit ignores one advisory without a fixed release.** CVE-2026-92786 (`lightgbm`); the reason is in `.github/workflows/ci.yml`. Remove it when a fix is published.
 
 ## [2.4.0] - 2026-12-07
 
