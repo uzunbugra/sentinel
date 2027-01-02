@@ -40,8 +40,9 @@ class AppState:
 
         self._broadcast_ids: OrderedDict[str, None] = OrderedDict()
 
-        # Database initialized flag
+        # Schema and account history are loaded; the database answered when last asked
         self.db_initialized = False
+        self.db_answers = True
 
         # Fraud model + fs-1 account history (ADR 0003 §8-9)
         self.scorer: TransactionScorer = build_scorer()
@@ -49,8 +50,9 @@ class AppState:
     def init_database(self) -> bool:
         """Connect to the database and upgrade its schema.
 
-        Without a database the API runs degraded. A ``SchemaError`` is raised:
-        running on a schema the code does not fit would fail request by request.
+        Without a database the API runs degraded and tries again (``database_watch``).
+        A ``SchemaError`` is raised: running on a schema the code does not fit would
+        fail request by request.
         """
         from sentinelflow.database.migrate import SchemaError
         from sentinelflow.database.postgres import init_db

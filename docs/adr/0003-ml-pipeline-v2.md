@@ -111,7 +111,8 @@ Bu ADR, ML-02…ML-09'un dayandığı kararları test seti açılmadan sabitler.
     Tabloya hiç
     sığmayan satır loglanır ve atlanır. NUL karakteri API'de `422` alır, Kafka yolunda temizlenir.
     Bekleyenler yazılmadan süreç kapanırsa o işlemler sonraki açılışta geçmişte bulunmaz. Açılışta
-    veritabanı yoksa geçmiş boş başlar ve o çalışmada saklanmaz.
+    veritabanı yoksa API geçmişi boş başlar, gelen işlemler bellekte bekler; veritabanı yanıt verince
+    şema hazırlanır, geçmiş yüklenir ve bekleyenler eklenir (`api/database_watch.py`).
   - API'de skorlama ve yazma, olay döngüsünün dışında tek bir thread'de sırayla yapılır:
     veritabanı yanıt vermezse yeni işlemler bekler, `/system/health` yanıt vermeye devam eder. Veritabanı kullanan
     uçlar da `async def` değil `def`'tir; FastAPI bunları thread'de çalıştırır.

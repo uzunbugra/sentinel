@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from contextlib import asynccontextmanager
 
@@ -12,9 +13,9 @@ from fastapi import FastAPI
 from loguru import logger
 
 from sentinelflow.api.alert_stream import create_alert_stream
+from sentinelflow.api.database_watch import load_history, watch_database
 from sentinelflow.api.state import state
 from sentinelflow.config.settings import get_settings
-from sentinelflow.repository.transaction_repository import persist_history
 
 
 def configure_logging() -> None:
@@ -35,9 +36,10 @@ async def lifespan(app: FastAPI):
 
     auth_config.ensure_ready()
 
-    # Initialize database
-    if state.init_database():
-        persist_history(state.scorer)
+    # Without the database too: the scorer then keeps what it has to store.
+    # ``watch_database`` does both again when it answers.
+    state.init_database()
+    state.db_initialized &= load_history()
 
     # Load the fraud model; without it the API runs degraded (ADR 0003 §9)
     state.load_fraud_model()
@@ -47,8 +49,11 @@ async def lifespan(app: FastAPI):
     if alert_stream is not None:
         alert_stream.start()
 
+    database_watch = asyncio.create_task(watch_database())
+
     yield
 
+    database_watch.cancel()
     if alert_stream is not None:
         await alert_stream.stop()
     logger.info("SentinelFlow API shutting down...")
