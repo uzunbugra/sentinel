@@ -79,9 +79,8 @@ def test_it_reads_nothing_without_the_database(start) -> None:
 def test_a_database_that_is_not_configured_is_not_waited_for(start, monkeypatch) -> None:
     monkeypatch.delenv("DATABASE_URL")
     monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
-    detector, parts = start()
+    detector, parts = start(database=1)
     assert detector._alert_writer is None
-    assert parts.database.attempts == 0
     assert parts.clock.now == 1000
 
 

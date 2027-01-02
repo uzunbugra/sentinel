@@ -230,13 +230,6 @@ class FraudDetectorService(RuntimeMixin):
         from sentinelflow.database.postgres import get_database_url
 
         try:
-            get_database_url()
-        except ValueError as e:  # not configured: nothing to wait for
-            logger.warning(f"Alerts are not stored: {e}")
-            self._enable_postgres = False
-            return
-
-        try:
             from sentinelflow.processor.alert_writer import AlertWriter
 
             self._alert_writer = AlertWriter(
@@ -248,16 +241,20 @@ class FraudDetectorService(RuntimeMixin):
 
             if self._alert_writer.init_postgres():
                 logger.info("Alert writer initialized with PostgreSQL")
-            else:
-                logger.warning("No transactions are read until PostgreSQL answers")
-                self._alert_writer = None
+                return
 
         except SchemaError:
             raise  # stop, instead of running on without storing alerts
         except Exception as e:
             logger.error(f"Failed to initialize alert writer: {e}")
+
+        self._alert_writer = None
+        try:
+            get_database_url()
             logger.warning("No transactions are read until PostgreSQL answers")
-            self._alert_writer = None
+        except ValueError:  # not configured: nothing to wait for
+            logger.warning("Alerts are not stored: PostgreSQL is not configured")
+            self._enable_postgres = False
 
     def _close_connections(self) -> None:
         """Close all connections gracefully."""
