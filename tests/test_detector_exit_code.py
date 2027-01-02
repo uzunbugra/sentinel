@@ -25,6 +25,7 @@ def detector(monkeypatch) -> FraudDetectorService:
     ):
         monkeypatch.setattr(service, name, Mock())
     service._consumer = Mock()
+    service._graph_engine = service._redis_client = service._alert_writer = Mock()
     service.console = Mock()
     handlers = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
     yield service
