@@ -205,3 +205,10 @@ def test_password_is_in_no_response_and_no_log_line(api: Api, log_lines: list[st
     assert weak not in seen
     assert PASSWORD not in seen
     assert responses[2].json()["detail"][0]["loc"] == ["body", "password"]
+
+
+def test_a_password_with_a_nul_character_is_no_server_error(api):
+    """bcrypt refuses it with an exception of its own."""
+    assert api.post(json={**NEW, "password": "Parola-1\x00"}).status_code == 422
+    response = api.client.post(LOGIN, json={"username": "admin1", "password": "Admin1234\x00"})
+    assert response.status_code == 401

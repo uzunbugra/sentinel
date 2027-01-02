@@ -84,7 +84,10 @@ def timestamp_to_ns(value: Any) -> int:
         raise FeatureInputError(f"timestamp is not parseable: {value!r}") from exc
     if ts.tzinfo is None:
         raise FeatureInputError(f"timestamp must be timezone-aware (UTC), got {value!r}")
-    return int(ts.tz_convert("UTC").as_unit("ns").value)
+    try:
+        return int(ts.tz_convert("UTC").as_unit("ns").value)
+    except (OverflowError, ValueError) as exc:
+        raise FeatureInputError(f"timestamp is not between 1678 and 2261: {value!r}") from exc
 
 
 def _timestamps_to_ns(column: pd.Series) -> np.ndarray:
