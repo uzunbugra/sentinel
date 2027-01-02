@@ -35,7 +35,7 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from sentinelflow.contracts import CaseCreate, EventType
+from sentinelflow.contracts import AlertCreate, CaseCreate, EventType
 from sentinelflow.database.models import AlertModel, Base, CaseEventModel, CaseModel
 from sentinelflow.repository import AlertRepository
 from sentinelflow.services import CaseConflictError, CaseService
@@ -257,15 +257,19 @@ def test_one_transaction_gets_one_alert_from_two_writers(engine, session_factory
         "receiver_name": "Veli",
         "amount": 10.0,
     }
-    ids: list[str] = []
+    results: list[tuple[str, bool]] = []
+
+    def store(session: Session) -> None:
+        stored, created = AlertRepository(session).get_or_create(AlertCreate(**alert))
+        results.append((stored.alert_id, created))
 
     def second() -> None:
         with session_factory() as session:
-            ids.append(AlertRepository(session).create(alert).alert_id)
+            store(session)
             session.commit()
 
     with session_factory() as session:
-        ids.append(AlertRepository(session).create(alert).alert_id)
+        store(session)
         thread = threading.Thread(target=second, daemon=True)
         thread.start()
         deadline = time.monotonic() + LOCK_WAIT_TIMEOUT_S
@@ -278,8 +282,8 @@ def test_one_transaction_gets_one_alert_from_two_writers(engine, session_factory
         session.commit()
     thread.join(LOCK_WAIT_TIMEOUT_S)
 
-    assert len(ids) == 2
-    assert ids[0] == ids[1]
+    first_id = results[0][0]
+    assert results == [(first_id, True), (first_id, False)]
     with session_factory() as session:
         assert session.scalar(select(func.count()).select_from(AlertModel)) == 2
 

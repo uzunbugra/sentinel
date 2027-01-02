@@ -127,6 +127,17 @@ class AlertRepository:
 
         return Alert.model_validate(model.to_dict())
 
+    def get_or_create(self, alert_data: AlertCreate) -> tuple[Alert, bool]:
+        """Like ``create``; also tells whether this call created the alert.
+
+        The first look takes the lock of the transaction (see ``_check_duplicate_sync``),
+        so nobody can create the alert between it and ``create``.
+        """
+        existing = self._check_duplicate_sync(alert_data.transaction_id, alert_data.fraud_type)
+        if existing:
+            return Alert.model_validate(existing.to_dict()), False
+        return self.create(alert_data), True
+
     # =========================================================================
     # Read Operations
     # =========================================================================
