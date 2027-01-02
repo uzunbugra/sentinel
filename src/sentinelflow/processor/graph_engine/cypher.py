@@ -115,7 +115,11 @@ def _distinct(nodes: str) -> str:
 
 
 def fraud_rings_query(min_hops: int, max_hops: int) -> str:
-    """Rings that start at an account, with ``$transaction_id`` only those that start with it."""
+    """Rings that start at an account, with ``$transaction_id`` only those that it closed.
+
+    After a crash Kafka delivers the last transactions again. The ring is complete then,
+    but only one of them closed it: the one that was stored after all the others.
+    """
     return f"""
     MATCH (start:User {{iban: $start_iban}})-[first:SENT]->(second:User)
     WHERE ($transaction_id IS NULL OR first.transaction_id = $transaction_id)
@@ -125,6 +129,7 @@ def fraud_rings_query(min_hops: int, max_hops: int) -> str:
     MATCH rest = (second)-[others:SENT*{min_hops - 1}..{max_hops - 1}]->(start)
     WHERE ALL(r IN others WHERE
         r.timestamp > datetime() - duration({{hours: $time_window_hours}})
+        AND ($transaction_id IS NULL OR coalesce(r.created_at <= first.created_at, true))
     )
       AND {_distinct("nodes(rest)")}
 
