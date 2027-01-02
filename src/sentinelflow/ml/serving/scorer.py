@@ -31,7 +31,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -48,9 +48,6 @@ DEFAULT_DUPLICATE_CACHE_SIZE = 10_000
 # saves afterwards, so that no single request pays for the whole backlog.
 MAX_UNSAVED = 10_000
 UNSAVED_PER_INGESTION = 20
-
-# A row gets its time a moment before others can read it, and clocks differ a little.
-SHARED_OVERLAP = timedelta(minutes=1)
 
 # Seconds fraction of 1-6 digits, before an offset or at the end of the string.
 _ISO_FRACTION = re.compile(r"\.(\d{1,6})(?=[+-]|$)")
@@ -114,7 +111,9 @@ class HistoryStore(Protocol):
 
     def restore(self, history: AccountHistory) -> None: ...
 
-    def saved_since(self, accounts: Sequence[str], since: datetime) -> list[dict[str, Any]]: ...
+    def position(self) -> int: ...
+
+    def saved_since(self, accounts: Sequence[str], position: int) -> list[dict[str, Any]]: ...
 
 
 class TransactionScorer:
@@ -133,9 +132,9 @@ class TransactionScorer:
         self._vectors: OrderedDict[str, tuple[np.ndarray, bool]] = OrderedDict()
         self._cache_size = duplicate_cache_size
         self._store: HistoryStore | None = None
-        # Time up to which an account has the events of a shared store; None: not shared.
-        self._loaded_until: dict[str, datetime] | None = None
-        self._restored_at = datetime.now(timezone.utc)
+        # Position in a shared store up to which an account is loaded; None: not shared.
+        self._loaded_until: dict[str, int] | None = None
+        self._restored_at = 0
         self.failed_saves = 0
         self._unsaved: OrderedDict[str, tuple[dict[str, Any], ScoreResult | None]] = OrderedDict()
 
@@ -147,11 +146,13 @@ class TransactionScorer:
         """
         self._store = store
         self._loaded_until = {} if shared else None
-        self._restored_at = datetime.now(timezone.utc)
+        self._restored_at = 0  # if loading fails, each account is loaded when it is scored
+        restored_at = store.position() if shared else 0
         history = AccountHistory()
         store.restore(history)
         with self._lock:
             self.history = history
+        self._restored_at = restored_at
 
     def score(self, tx: Mapping[str, Any], *, record: bool) -> ScoredTransaction | None:
         """Score ``tx`` (a ``TransactionCreate`` dump with defaults applied).
@@ -205,14 +206,14 @@ class TransactionScorer:
         )
 
     def _load_shared(
-        self, store: HistoryStore, loaded_until: dict[str, datetime], canonical: Mapping[str, Any]
+        self, store: HistoryStore, loaded_until: dict[str, int], canonical: Mapping[str, Any]
     ) -> None:
         """Add what others saved about the two accounts; without the store, score anyway."""
         _, _, *accounts = canonicalize(canonical)[:4]
-        now = datetime.now(timezone.utc)
         since = min(loaded_until.get(account, self._restored_at) for account in accounts)
         try:
-            events = store.saved_since(accounts, since - SHARED_OVERLAP)
+            position = store.position()  # before the read: what it misses comes next time
+            events = store.saved_since(accounts, since)
         except Exception as e:
             logger.error(f"Scoring without the latest transactions of other services: {e}")
             return
@@ -220,7 +221,7 @@ class TransactionScorer:
             for event in events:
                 if event["transaction_id"] not in self.history:
                     self.history.record(event)
-            loaded_until.update(dict.fromkeys(accounts, now))
+            loaded_until.update(dict.fromkeys(accounts, position))
 
     def _save(self, tid: str, tx: dict[str, Any], result: ScoreResult | None) -> None:
         """Store one transaction, then some of those whose save failed before."""

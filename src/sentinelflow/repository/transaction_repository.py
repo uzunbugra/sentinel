@@ -134,8 +134,23 @@ class TransactionRepository:
             for row in session.execute(query).mappings():
                 history.record(canonical_transaction(dict(row)))
 
-    def saved_since(self, accounts: Sequence[str], since: datetime) -> list[dict[str, Any]]:
-        """The events of these accounts that were stored after ``since``, oldest first."""
+    def position(self) -> int:
+        """The oldest database transaction that is still open, or the next one.
+
+        Everything before it is finished: a later read sees its rows, if it has any.
+        """
+        with self._session_factory() as session:
+            return session.scalars(
+                text("SELECT CAST(CAST(pg_snapshot_xmin(pg_current_snapshot()) AS text) AS bigint)")
+            ).one()
+
+    def saved_since(self, accounts: Sequence[str], position: int) -> list[dict[str, Any]]:
+        """The events of these accounts that a read at ``position`` may have missed.
+
+        By the database transaction that wrote the row (``xmin``) and not by a time: a
+        commit can take long, and then a row appears behind rows with a later time.
+        ``age`` compares two transaction ids also after their numbers start again.
+        """
         t = TransactionSummaryModel
         query = (
             select(
@@ -143,7 +158,10 @@ class TransactionRepository:
             )
             .where(
                 or_(t.sender_iban.in_(accounts), t.receiver_iban.in_(accounts)),
-                t.processed_at >= since,
+                text(
+                    "age(transactions_summary.xmin)"
+                    " <= age(CAST(CAST(CAST(:position AS text) AS xid8) AS xid))"
+                ).bindparams(position=str(position)),
             )
             .order_by(t.timestamp, t.transaction_id.collate("C"))
         )

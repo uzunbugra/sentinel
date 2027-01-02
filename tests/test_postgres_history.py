@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
@@ -128,6 +128,33 @@ def test_the_api_scores_with_what_the_detector_stored(factory, tmp_path, seed: i
         assert api.history.is_cold_start(canonical) == plain.history.is_cold_start(canonical)
         plain.score(tx, record=True)
         (api if rng.random() < 0.3 else detector).score(tx, record=True)
+
+
+@pytest.mark.parametrize("loaded", ["at the start", "before a score"])
+def test_the_api_sees_a_payment_whose_commit_took_long(factory, tmp_path, loaded: str) -> None:
+    """Later payments of the account are stored, seen and scored in between."""
+    detector, late = _restarted(factory, tmp_path), factory()
+    commit = late.commit
+    late.commit = late.close = lambda: None  # the row is written, but nobody sees it
+    an_hour_ago = {"processed_at": datetime.now(timezone.utc) - timedelta(hours=1)}
+    TransactionRepository(lambda: late).save(_tx(1, T0), RESULT)
+    late.execute(update(TransactionSummaryModel).values(**an_hour_ago))
+
+    api = build_scorer(tmp_path)
+    if loaded == "before a score":
+        api.attach_store(TransactionRepository(factory), shared=True)
+    detector.score(_tx(2, T0 + timedelta(minutes=5)), record=True)
+    if loaded == "at the start":
+        api.attach_store(TransactionRepository(factory), shared=True)
+    for minute in (6, 7):
+        api.score(_tx(9, T0 + timedelta(minutes=minute)), record=False)
+    assert api.history.recorded == 1
+
+    commit()
+    del late.close
+    late.close()
+    api.score(_tx(9, T0 + timedelta(minutes=8)), record=False)
+    assert api.history.recorded == 2
 
 
 @pytest.mark.parametrize("resend", [True, False])
