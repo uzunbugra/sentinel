@@ -17,7 +17,7 @@ from typing import Any
 from uuid import uuid4
 
 from loguru import logger
-from sqlalchemy import and_, desc, func, select, update
+from sqlalchemy import and_, desc, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from sentinelflow.contracts import Alert, AlertCreate, FraudType, Severity
@@ -151,9 +151,13 @@ class AlertRepository:
         end_date: datetime | None = None,
         sender_iban: str | None = None,
         receiver_iban: str | None = None,
+        search: str | None = None,
     ) -> tuple[list[Alert], int]:
         """
         List alerts with pagination and filtering (sync).
+
+        ``search`` is a whole alert id, transaction id or IBAN of either side; spaces
+        do not count, because banks print an IBAN in groups of four.
 
         Returns:
             (alerts, total_count)
@@ -179,6 +183,15 @@ class AlertRepository:
             conditions.append(AlertModel.sender_iban == sender_iban)
         if receiver_iban:
             conditions.append(AlertModel.receiver_iban == receiver_iban)
+        if search:
+            text = "".join(search.split())
+            columns = (
+                AlertModel.alert_id,
+                AlertModel.transaction_id,
+                AlertModel.sender_iban,
+                AlertModel.receiver_iban,
+            )
+            conditions.append(or_(*(column.in_((text, text.upper())) for column in columns)))
 
         if conditions:
             stmt = stmt.where(and_(*conditions))
