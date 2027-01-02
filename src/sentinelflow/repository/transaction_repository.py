@@ -12,7 +12,8 @@ kept to the microsecond, the resolution of PostgreSQL.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -97,6 +98,17 @@ class TransactionRepository:
     def __init__(self, session_factory: Callable[[], Session]) -> None:
         self._session_factory = session_factory
 
+    @contextmanager
+    def _one_statement(self) -> Iterator[Session]:
+        """A session without BEGIN and COMMIT around its statement.
+
+        For what runs with every transaction: each message to the database counts
+        when many requests wait for their turn.
+        """
+        with self._session_factory() as session:
+            session.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
+            yield session
+
     def save(self, tx: Mapping[str, Any], result: ScoreResult | None) -> None:
         """Store one ingested transaction; an id that is already stored is left as it is.
 
@@ -124,7 +136,7 @@ class TransactionRepository:
             row["is_fraud"] = result.is_fraud
             row["fraud_score"] = result.score
             row["detector_versions"] = {"ml_model": result.model_version}
-        with self._session_factory() as session:
+        with self._one_statement() as session:
             try:
                 session.execute(
                     insert(TransactionSummaryModel).values(**row).on_conflict_do_nothing()
@@ -132,8 +144,6 @@ class TransactionRepository:
             except (DataError, ValueError) as e:  # ValueError: psycopg2 on a NUL character
                 reason = e.orig if isinstance(e, DataError) else e
                 logger.error(f"Transaction {tid!r} does not fit the history table: {reason}")
-                return
-            session.commit()
 
     def restore(self, history: AccountHistory) -> None:
         """Record every stored event that the running service would still hold."""
@@ -159,12 +169,8 @@ class TransactionRepository:
     def saved_since(
         self, accounts: Sequence[str], position: int
     ) -> tuple[int, list[dict[str, Any]]]:
-        """What a read at ``position`` may have missed of these accounts, and the next position.
-
-        One query without a transaction of its own: it runs before every score.
-        """
-        with self._session_factory() as session:
-            session.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
+        """What a read at ``position`` may have missed of these accounts, and the next position."""
+        with self._one_statement() as session:
             values = {"accounts": list(accounts), "position": str(position)}
             rows = session.execute(_SAVED_SINCE, values).mappings().all()
         # The first row is there without a payment too, only for the position.

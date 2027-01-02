@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sqlalchemy import create_engine, select, update
+from sqlalchemy import create_engine, delete, insert, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
@@ -133,12 +133,12 @@ def test_the_api_scores_with_what_the_detector_stored(factory, tmp_path, seed: i
 @pytest.mark.parametrize("loaded", ["at the start", "before a score"])
 def test_the_api_sees_a_payment_whose_commit_took_long(factory, tmp_path, loaded: str) -> None:
     """Later payments of the account are stored, seen and scored in between."""
-    detector, late = _restarted(factory, tmp_path), factory()
-    commit = late.commit
-    late.commit = late.close = lambda: None  # the row is written, but nobody sees it
+    detector, late, table = _restarted(factory, tmp_path), factory(), TransactionSummaryModel
+    TransactionRepository(factory).save(_tx(1, T0), RESULT)
+    with factory.begin() as session:
+        row = session.execute(delete(table).returning(*table.__table__.c)).mappings().one()
     an_hour_ago = {"processed_at": datetime.now(timezone.utc) - timedelta(hours=1)}
-    TransactionRepository(lambda: late).save(_tx(1, T0), RESULT)
-    late.execute(update(TransactionSummaryModel).values(**an_hour_ago))
+    late.execute(insert(table).values({**row, **an_hour_ago}))  # written, but nobody sees it
 
     api = build_scorer(tmp_path)
     if loaded == "before a score":
@@ -150,8 +150,7 @@ def test_the_api_sees_a_payment_whose_commit_took_long(factory, tmp_path, loaded
         api.score(_tx(9, T0 + timedelta(minutes=minute)), record=False)
     assert api.history.recorded == 1
 
-    commit()
-    del late.close
+    late.commit()
     late.close()
     api.score(_tx(9, T0 + timedelta(minutes=8)), record=False)
     assert api.history.recorded == 2
