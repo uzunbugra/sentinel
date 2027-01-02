@@ -104,7 +104,7 @@ export function CaseAlerts({ alertIds }: { alertIds: string[] }) {
                 <button
                   type="button"
                   aria-expanded={opened.has(id)}
-                  aria-label={`${id} ayrıntıları`}
+                  aria-label={`${id} ayrıntıları ${opened.has(id) ? "gizle" : "göster"}`}
                   onClick={() => setOpened((prev) => {
                     const next = new Set(prev)
                     if (!next.delete(id)) next.add(id)

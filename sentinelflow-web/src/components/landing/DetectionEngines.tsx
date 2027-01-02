@@ -235,7 +235,7 @@ function EngineCard({ engine, index }: { engine: DetectionEngine; index: number 
 
         {/* örnek */}
         <div className="mt-4 rounded-lg border border-line bg-base/60 p-3">
-          <div className="text-[10px] font-mono uppercase tracking-wider text-muted/70">
+          <div className="text-[10px] font-mono uppercase tracking-wider text-muted">
             {"// örnek tespit"}
           </div>
           <div

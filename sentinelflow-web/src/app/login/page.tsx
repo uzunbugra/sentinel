@@ -47,7 +47,7 @@ export default function LoginPage() {
           <h2 className="text-xl font-semibold text-white mb-6">Giriş Yap</h2>
           
           {error && (
-            <div className="flex items-center gap-2 p-3 mb-4 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">
+            <div role="alert" className="flex items-center gap-2 p-3 mb-4 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>
@@ -56,10 +56,12 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Username */}
             <div>
-              <label className="block text-sm text-zinc-400 mb-1.5">
+              <label htmlFor="username" className="block text-sm text-zinc-400 mb-1.5">
                 Kullanıcı Adı
               </label>
               <input
+                id="username"
+                autoComplete="username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -71,11 +73,13 @@ export default function LoginPage() {
             
             {/* Password */}
             <div>
-              <label className="block text-sm text-zinc-400 mb-1.5">
+              <label htmlFor="password" className="block text-sm text-zinc-400 mb-1.5">
                 Şifre
               </label>
               <div className="relative">
                 <input
+                  id="password"
+                  autoComplete="current-password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -86,6 +90,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Şifreyi gizle" : "Şifreyi göster"}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
                 >
                   {showPassword ? (

@@ -170,7 +170,7 @@ export function Hero() {
           href={REPO_URL}
           target="_blank"
           rel="noreferrer"
-          className="font-mono text-[11px] text-muted/70 hover:text-signal transition-colors"
+          className="font-mono text-[11px] text-muted hover:text-signal transition-colors"
         >
           github.com/uzunbugra/sentinel
         </a>
