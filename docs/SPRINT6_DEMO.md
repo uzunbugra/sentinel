@@ -90,7 +90,7 @@ Son sütunu testi demo adresinde yapan kişi doldurur.
 | Kapı | Yerel prova | Demo adresi |
 |---|---|---|
 | Eski kimlik bilgileri reddediliyor (plan §5 listesi) | Denenmedi | |
-| Şema değiştiyse yedekten yükseltme testi | SF-607 PR'ında | |
+| Şema değiştiyse yedekten yükseltme testi | Geçti: dolu bir v2.4.0 kurulumu (88 alarm, 4 vaka, 3 hesap) belgedeki adımlarla yükseltildi; sayılar aynı kaldı, bütün sayfalar açıldı | |
 | `/metrics`, `/docs` `404`; kayıt `403` | Geçti | |
 | Tokensız ve geçersiz token'lı akış alarm almıyor | Geçti | |
 | Detector alarmı analist ve viewer'a canlı geliyor | Geçti: iki tarayıcıda sayfa yenilenmeden aynı alarmlar | |
