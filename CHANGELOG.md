@@ -102,6 +102,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **A detector that was killed raised up to one alert per payment of the same money ring,** because Kafka delivers the last transactions again. Only the payment that closed the ring raises it now.
 - **The detector ended with exit code 0 after a fatal error** and said that it stopped gracefully. It is 1 now.
 - **After an upgrade the hand-started detector of v2.4.0 could take the payments of the new one.** Both read the same Kafka group. `funnel.ps1` removes the `demo-detector` container before it starts the stack.
+- **A copied `.env.example` started PostgreSQL with the password `***`.** The three required secrets are empty now, so that compose names what is missing. The setup steps of the README work as written.
 - **The grey text of the web was hard to read** (contrast 2.5 to 3.9, WCAG AA asks for 4.5), and the button that shows the password had no name for screen readers. A browser test scans every page with axe now.
 - **Tab left the password dialogs for the page behind,** where Escape did not close them. The focus stays in every dialog until it is closed.
 
