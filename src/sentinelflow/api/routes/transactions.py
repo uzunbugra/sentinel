@@ -24,6 +24,7 @@ from sentinelflow.ml.features import FeatureInputError
 from sentinelflow.ml.serving import (
     CRITICAL_SCORE,
     ScoredTransaction,
+    model_alert_text,
     model_evidence,
     model_severity,
 )
@@ -157,7 +158,7 @@ def _persist_model_alert(scored: ScoredTransaction, tx_data: dict[str, Any]) -> 
         severity=model_severity(score, CRITICAL_SCORE),
         confidence=score,
         tx_data=tx_data,
-        description=f"Fraud model flagged the transaction (score: {score:.2f})",
+        description=model_alert_text(score),
         evidence=[model_evidence(scored)],
         related_transactions=[scored.transaction_id],
     )

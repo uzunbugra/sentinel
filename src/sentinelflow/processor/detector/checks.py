@@ -19,7 +19,7 @@ from loguru import logger
 
 from sentinelflow.geo import get_city_coordinates
 from sentinelflow.ml.features import FeatureInputError
-from sentinelflow.ml.serving import model_evidence, model_severity
+from sentinelflow.ml.serving import model_alert_text, model_evidence, model_severity
 from sentinelflow.ml.serving.scorer import parse_iso_timestamp
 from sentinelflow.processor.graph_engine import TransactionData
 from sentinelflow.text import fold_case
@@ -55,6 +55,14 @@ def _transaction_time(value: object) -> datetime:
         return datetime.now(timezone.utc)
     timestamp = value if isinstance(value, datetime) else parse_iso_timestamp(str(value))
     return timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=timezone.utc)
+
+
+def _travel_text(details: dict[str, Any]) -> str:
+    return (
+        f"{details['from_city']} → {details['to_city']}: "
+        f"{details['distance_km']:.0f} km, arada {details['time_elapsed_minutes']:g} dakika "
+        f"({details['required_speed_kmh']:.0f} km/h gerekir)"
+    )
 
 
 def _transaction_fields(tx_data: dict) -> dict[str, Any]:
@@ -118,7 +126,8 @@ class DetectionChecksMixin(DetectorBase):
                     confidence=0.95,
                     **_transaction_fields(tx_data),
                     description=(
-                        f"Circular transaction ring detected: {' → '.join(ring['path'][:4])}..."
+                        f"{ring['transaction_count']} hesap arasında döngüsel transfer: "
+                        f"{' → '.join(ring['path'])}"
                     ),
                     evidence={
                         "ring_id": ring["ring_id"],
@@ -206,11 +215,7 @@ class DetectionChecksMixin(DetectorBase):
                     severity="high",
                     confidence=0.90,
                     **_transaction_fields(tx_data),
-                    description=(
-                        f"Impossible travel detected: {details['from_city']} → {details['to_city']} "
-                        f"({details['distance_km']} km in {details['time_elapsed_minutes']} min = "
-                        f"{details['required_speed_kmh']} km/h)"
-                    ),
+                    description=_travel_text(details),
                     evidence=details,
                 )
 
@@ -249,9 +254,7 @@ class DetectionChecksMixin(DetectorBase):
                 severity="critical" if is_critical else "medium",
                 confidence=0.85,
                 **_transaction_fields(tx_data),
-                description=(
-                    f"Suspicious keywords detected in description: {', '.join(found_keywords)}"
-                ),
+                description=f"Açıklamada şüpheli kelime: {', '.join(found_keywords)}",
                 evidence={
                     "keywords_found": found_keywords,
                     "original_description": tx_data.get("description", ""),
@@ -297,7 +300,7 @@ class DetectionChecksMixin(DetectorBase):
             severity=model_severity(result.score).value,
             confidence=result.score,
             **_transaction_fields(tx_data),
-            description=f"Fraud model flagged the transaction (score: {result.score:.2f})",
+            description=model_alert_text(result.score),
             evidence=evidence.model_dump(mode="json"),
             related_transactions=[scored.transaction_id],
             detector_version=result.model_version,

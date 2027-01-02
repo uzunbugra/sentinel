@@ -22,7 +22,7 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "SentinelFlow — Real-Time Financial Fraud Detection",
+  title: "SentinelFlow — Gerçek Zamanlı Dolandırıcılık Tespiti",
   description:
     "Para hareket ederken dolandırıcılığı yakalar. Kafka, Neo4j, Redis ve LightGBM ile dairesel aklama, imkansız seyahat ve ML dolandırıcılık skoru.",
   keywords: [
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
     "SOC",
   ],
   openGraph: {
-    title: "SentinelFlow — Real-Time Financial Fraud Detection",
+    title: "SentinelFlow — Gerçek Zamanlı Dolandırıcılık Tespiti",
     description:
       "Gerçek zamanlı finansal dolandırıcılık tespit sistemi. Graf, konum ve LightGBM tabanlı tespit; her ML alarmı model açıklamasıyla gelir.",
     type: "website",

@@ -81,6 +81,11 @@ def test_stored_alerts_keep_currency_cities_and_evidence(detector) -> None:
         assert (alert.amount, alert.currency) == (5000, "USD")
         assert (alert.sender_city, alert.receiver_city) == ("Ankara", "Berlin")
         assert alert.evidence[0].summary == alert.description
+    assert {kind: alert.description for kind, alert in stored.items()} == {
+        "circular_ring": "3 hesap arasında döngüsel transfer: A → B → C",
+        "impossible_travel": "Berlin → Ankara: 2000 km, arada 10 dakika (12000 km/h gerekir)",
+        "blacklist_keyword": "Açıklamada şüpheli kelime: casino",
+    }
     details = {kind: alert.evidence[0].details for kind, alert in stored.items()}
     assert details["circular_ring"]["ring_path"] == ["A", "B", "C"]
     assert details["impossible_travel"]["from_city"] == "Berlin"
