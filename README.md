@@ -125,9 +125,8 @@ flowchart TB
 ## ⚡ Quick Start
 
 ### Prerequisites
-- Docker & Docker Compose v2.0+
-- Python 3.10+
-- Node.js 22.12+ (22.x) *(for web dashboard)*
+- Docker with Docker Compose v2.24 or newer
+- Python 3.10+ and Node.js 22.12+ (22.x) *(only for local development, step 4)*
 
 ---
 
@@ -141,23 +140,23 @@ cd sentinel
 cp .env.example .env
 ```
 
-> ⚠️ **Required secrets (fail-fast):** before starting anything, set these in `.env`
-> (generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"`):
+> ⚠️ **Required secrets (fail-fast):** before starting anything, give these three a value in
+> `.env`, each its own (generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"`):
 > `POSTGRES_PASSWORD`, `NEO4J_PASSWORD`, `JWT_SECRET_KEY`.
 > Without them the app, detector and `docker compose` refuse to start by design.
 
 ---
 
-### 2. Launch Infrastructure Services (Docker)
+### 2. Start the Platform (Docker)
 
 ```bash
-docker-compose up -d
+docker compose --profile frontend --profile detector up -d
+
+# First admin account; prints its password
+docker compose exec api python scripts/seed_admin.py
 ```
 
-Verify running containers:
-```bash
-docker-compose ps
-```
+Open `http://localhost:3000` and sign in as `admin`. `docker compose ps` lists the containers:
 
 | Service | Host Port | Description |
 | :--- | :--- | :--- |
@@ -176,9 +175,24 @@ docker-compose ps
 
 ---
 
-### 3. Install Dependencies & Run Database Migrations
+### 3. Send Synthetic Transactions
 
 ```bash
+docker compose run --rm --no-deps detector python -m sentinelflow.generator.main --no-dashboard -b 50 -m 4 -f 0.1 -k kafka:29092 -t transactions
+```
+
+The alerts of these 200 transactions appear on the dashboard within seconds. Alerts of the fraud
+model need its artifact, which is not in the repository ([ML guide](docs/ml/README.md)).
+
+---
+
+### 4. Local Development
+
+Stop the containers of the services that you run yourself, they use the same ports and Kafka group:
+
+```bash
+docker compose stop api detector frontend
+
 # Create and activate virtual environment
 python -m venv .venv
 # On Windows:
@@ -192,13 +206,11 @@ pip install -e ".[dev]"
 # Create or upgrade the database schema (the API also does this when it starts)
 python -m sentinelflow.database.migrate
 
-# Seed initial admin user (prints a generated password if SEED_ADMIN_PASSWORD unset)
-SEED_ADMIN_PASSWORD=<strong-password> python scripts/seed_admin.py
+# First admin, if step 2 did not create it (SEED_ADMIN_PASSWORD sets the password)
+python scripts/seed_admin.py
 ```
 
----
-
-### 4. Run the Platform Services
+Each service runs in its own terminal:
 
 #### A. Synthetic Transaction Generator
 Generate live streaming financial transactions with custom fraud ratios:
@@ -209,8 +221,6 @@ sentinelflow-generate --batch-size 50 --delay 0.5 --fraud-ratio 0.1
 #### B. Real-Time Fraud Detector Service
 ```bash
 python -m sentinelflow.processor.detector
-# or as a container, together with Kafka, Neo4j and Redis:
-docker compose --profile detector up -d
 ```
 
 #### C. FastAPI REST & WebSocket Server
@@ -218,7 +228,14 @@ docker compose --profile detector up -d
 uvicorn sentinelflow.api.app:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-#### D. Streamlit Operations Dashboard
+#### D. Web Dashboard
+```bash
+cd sentinelflow-web
+npm ci
+npm run dev
+```
+
+#### E. Streamlit Operations Dashboard
 ```bash
 streamlit run src/sentinelflow/dashboard/app.py
 ```

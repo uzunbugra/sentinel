@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -20,6 +21,14 @@ def env(monkeypatch, tmp_path):
 
     yield _env
     get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("name", ["POSTGRES_PASSWORD", "NEO4J_PASSWORD", "JWT_SECRET_KEY"])
+def test_a_copied_example_has_no_usable_secret(name) -> None:
+    """Empty, so that compose and the app name what is missing instead of using a known value."""
+    example = Path(__file__).parents[1] / ".env.example"
+    lines = example.read_text(encoding="utf-8").splitlines()
+    assert [line for line in lines if line.startswith(f"{name}=")] == [f"{name}="]
 
 
 def test_detector_uses_the_ring_length_and_topics(env, tmp_path) -> None:
