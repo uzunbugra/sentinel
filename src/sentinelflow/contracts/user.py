@@ -24,6 +24,8 @@ def check_password_rules(password: str) -> str:
         raise ValueError("Password must contain at least one uppercase letter")
     if not any(c.isdigit() for c in password):
         raise ValueError("Password must contain at least one digit")
+    if "\x00" in password:
+        raise ValueError("Password must not contain a NUL character")
     return password
 
 

@@ -158,6 +158,8 @@ class TransactionCreate(ContractBase):
         v = v.strip().upper().replace(" ", "")
         if len(v) < 15:
             raise ValueError("IBAN too short")
+        if len(v) > 34:  # again: upper() can make a text longer ("ß" -> "SS")
+            raise ValueError("IBAN too long")
         return v
 
 

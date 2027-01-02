@@ -18,9 +18,9 @@ def hash_password(password: str) -> str:
 def verify_password(plain_password: str, hashed_password: str | None) -> bool:
     """Verify a password against its hash.
 
-    Without a hash (no such account) the answer is no, after the same time.
+    Without a hash (no such account), or with a password nobody can have, the answer is no, after the same time.
     """
-    if hashed_password is None:
+    if hashed_password is None or "\x00" in plain_password:  # bcrypt refuses NUL
         pwd_context.dummy_verify()
         return False
     return pwd_context.verify(plain_password, hashed_password)

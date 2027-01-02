@@ -14,7 +14,9 @@ from collections.abc import AsyncGenerator, Generator
 from contextlib import asynccontextmanager, contextmanager
 
 from loguru import logger
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import ExceptionContext
+from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import QueuePool
@@ -79,6 +81,16 @@ _PSYCOPG2_TIMEOUTS = {
 }
 
 
+def _nul_is_a_data_error(context: ExceptionContext) -> None:
+    """psycopg2 refuses a NUL character with a bare ``ValueError``.
+
+    For the caller it is the same as any other value that PostgreSQL cannot take.
+    """
+    error = context.original_exception
+    if isinstance(error, ValueError) and "NUL" in str(error):
+        raise DataError(context.statement, None, error) from None
+
+
 def get_engine():
     """Get or create SQLAlchemy engine (singleton)."""
     global _engine
@@ -94,6 +106,7 @@ def get_engine():
             connect_args=_PSYCOPG2_TIMEOUTS if url.startswith("postgresql") else {},
             echo=os.getenv("SQL_ECHO", "false").lower() == "true",
         )
+        event.listen(_engine, "handle_error", _nul_is_a_data_error)
         logger.info(
             f"PostgreSQL engine created: {url.split('@')[1] if '@' in url else 'configured'}"
         )

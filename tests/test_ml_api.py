@@ -275,6 +275,20 @@ def test_training_endpoints_are_gone(client):
     assert client.get("/api/v1/ml/train/status").status_code == 404
 
 
+@pytest.mark.parametrize("path", ["/api/v1/risk/score", "/api/v1/transactions"])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"timestamp": "1542-05-16T08:22:53Z"},  # before the first nanosecond of int64
+        {"timestamp": "9999-12-31T23:59:59Z"},
+        {"receiver_iban": "ß" * 20},  # 40 characters in upper case
+    ],
+)
+def test_a_value_out_of_range_is_refused(client, use_scorer, artifact_dir, path, change):
+    use_scorer(_service(artifact_dir))
+    assert client.post(path, json={**TX, **change}).status_code == 422
+
+
 # --- POST /risk/score ---------------------------------------------------------------
 
 

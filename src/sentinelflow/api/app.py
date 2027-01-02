@@ -21,6 +21,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from loguru import logger
+from sqlalchemy.exc import DataError
 
 from sentinelflow.api.lifecycle import lifespan
 from sentinelflow.api.risk_scoring import router as risk_router
@@ -85,6 +86,20 @@ async def _validation_error(_request: Request, exc: RequestValidationError) -> J
     return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
 
 
+async def _not_a_database_value(request: Request, exc: DataError) -> JSONResponse:
+    """A value that passed the schema and that no column or query can hold.
+
+    A NUL character, page 10^18 or a UTC offset of 20 hours: the sender's mistake.
+    """
+    logger.warning(f"{request.method} {request.url.path} refused: {exc.orig}")
+    error = {
+        "type": "value_error",
+        "loc": [],
+        "msg": "A value is out of range or contains a NUL character",
+    }
+    return JSONResponse(status_code=422, content={"detail": [error]})
+
+
 def create_app() -> FastAPI:
     """Build the FastAPI application (routers are registered in a fixed order)."""
     application = FastAPI(
@@ -98,6 +113,7 @@ def create_app() -> FastAPI:
     )
 
     application.exception_handler(RequestValidationError)(_validation_error)
+    application.exception_handler(DataError)(_not_a_database_value)
 
     cors_origins, cors_allow_credentials = _cors_settings()
     application.add_middleware(
