@@ -47,7 +47,7 @@ describe("AccountPayments", () => {
     const onAccount = vi.fn()
     render(<AccountPayments iban={RING_A} onAccount={onAccount} />)
     const [, out, into] = await screen.findAllByRole("row")
-    for (const text of ["22.11.2026 13:00", "Giden", "Burak", "15.000,5 TRY", "0,931 · şüpheli"]) {
+    for (const text of ["22.11.2026 13:00", "Giden", "Burak", "15.000,50 TRY", "0,931 · şüpheli"]) {
       expect(out).toHaveTextContent(text)
     }
     for (const text of ["Gelen", "Cem", "EUR", "skorlanmadı"]) expect(into).toHaveTextContent(text)

@@ -23,6 +23,7 @@ import {
 import { formatDateTime, formatTime } from "@/lib/datetime"
 import { cn } from "@/lib/utils"
 import { apiRequest, canWrite } from "@/lib/auth"
+import { formatAmount } from "@/lib/amount"
 import type { AlertEvidence } from "@/lib/ml"
 import { useAuth } from "@/contexts/auth-context"
 import { fraudTypeLabel, fraudTypeLabels } from "@/lib/fraud-types"
@@ -359,7 +360,7 @@ export default function AlertsPage() {
                                 {(alert.confidence * 100).toFixed(0)}%
                               </span>
                               <span className="font-mono">
-                                {alert.amount.toLocaleString("tr-TR")} {alert.currency}
+                                {formatAmount(alert.amount, alert.currency)}
                               </span>
                               <span className="flex items-center gap-1">
                                 <Clock className="h-3 w-3" />
@@ -477,7 +478,7 @@ export default function AlertsPage() {
                     <dl>
                       <dt className="text-xs text-zinc-500 block">Tutar</dt>
                       <dd className="text-xl font-bold text-white">
-                        {selectedAlert.amount.toLocaleString("tr-TR")} {selectedAlert.currency}
+                        {formatAmount(selectedAlert.amount, selectedAlert.currency)}
                       </dd>
                     </dl>
                     

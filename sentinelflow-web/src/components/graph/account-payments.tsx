@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/request-state"
+import { formatAmount } from "@/lib/amount"
 import { formatDateTime } from "@/lib/datetime"
 import { shortIban } from "@/lib/graph"
 import { fetchAccountPayments, type AccountPayments as Payments, type Payment } from "@/lib/payments"
@@ -113,7 +114,7 @@ function PaymentRow({
         </button>
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-        {payment.amount.toLocaleString("tr-TR")} {payment.currency}
+        {formatAmount(payment.amount, payment.currency)}
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
         {payment.fraud_score === null ? (

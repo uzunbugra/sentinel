@@ -91,14 +91,18 @@ export default function ScorePage() {
               noValidate
             >
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Gönderen IBAN">
-                  <input className={inputClass} value={form.sender_iban} onChange={(e) => update("sender_iban")(e.target.value)} />
-                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Gönderen IBAN">
+                    <input className={inputClass} value={form.sender_iban} onChange={(e) => update("sender_iban")(e.target.value)} />
+                  </Field>
+                </div>
+                <div className="sm:col-span-2">
+                  <Field label="Alıcı IBAN">
+                    <input className={inputClass} value={form.receiver_iban} onChange={(e) => update("receiver_iban")(e.target.value)} />
+                  </Field>
+                </div>
                 <Field label="Gönderen adı">
                   <input className={inputClass} value={form.sender_name} onChange={(e) => update("sender_name")(e.target.value)} />
-                </Field>
-                <Field label="Alıcı IBAN">
-                  <input className={inputClass} value={form.receiver_iban} onChange={(e) => update("receiver_iban")(e.target.value)} />
                 </Field>
                 <Field label="Alıcı adı">
                   <input className={inputClass} value={form.receiver_name} onChange={(e) => update("receiver_name")(e.target.value)} />
