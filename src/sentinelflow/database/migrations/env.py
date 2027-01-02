@@ -33,7 +33,7 @@ def get_url():
     url = os.getenv("DATABASE_URL")
     if url:
         return url
-    return get_database_url(async_driver=False)
+    return get_database_url()
 
 
 def run_migrations_offline() -> None:

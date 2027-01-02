@@ -10,10 +10,13 @@ including Money Laundering Rings, Mule Accounts, and Impossible Travel anomalies
 Modules:
     - config: Configuration management
     - generator: Synthetic data generation
-    - ingestor: Kafka producers
-    - detectors: Fraud detection engines
-    - database: Database connectors
-    - dashboard: Streamlit visualization
+    - ingestor: Optional bridge from Kafka to the API
+    - processor: The Kafka detector with its rules and the graph engine
+    - ml: Dataset, features, training and serving of the fraud model
+    - api, auth, services, repository: The web API and its rules
+    - database: PostgreSQL connection, models and migrations
+    - kyc: Name screening against sample lists
+    - dashboard: Streamlit panel
 """
 
 __version__ = "2.4.1"

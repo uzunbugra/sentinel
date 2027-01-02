@@ -62,8 +62,8 @@ export const ENGINES: DetectionEngine[] = [
     id: "impossible-travel",
     code: "GEO-02",
     name: "Impossible Travel",
-    tech: "Redis Geo",
-    techNote: "Geospatial distance",
+    tech: "Redis",
+    techNote: "Great-circle distance",
     severity: "high",
     description:
       "Aynı kullanıcıdan peş peşe gelen iki işlem arasındaki fiziksel mesafeyi ve zamanı ölçer; insanca aşılması mümkün olmayan hızları işaretler.",
@@ -117,7 +117,7 @@ export const FLOW_STEPS: FlowStep[][] = [
   ],
   [
     { id: "neo", label: "Neo4j", sub: "Graph DB", kind: "store" },
-    { id: "redis", label: "Redis", sub: "Cache / Geo", kind: "store" },
+    { id: "redis", label: "Redis", sub: "Last location", kind: "store" },
   ],
   [{ id: "ui", label: "Dashboard", sub: "SOC console", kind: "ui" }],
 ]
@@ -155,7 +155,7 @@ export interface TechItem {
 export const TECH_STACK: TechItem[] = [
   { name: "Apache Kafka", role: "Event streaming", color: "#e74c3c" },
   { name: "Neo4j", role: "Graph database", color: "#018bff" },
-  { name: "Redis", role: "Cache / Geo-spatial", color: "#ff4438" },
+  { name: "Redis", role: "Son konumlar", color: "#ff4438" },
   { name: "LightGBM", role: "Fraud modeli", color: "#f89939" },
   { name: "Streamlit", role: "SOC dashboard", color: "#ff4b4b" },
   { name: "Docker", role: "Container runtime", color: "#2496ed" },

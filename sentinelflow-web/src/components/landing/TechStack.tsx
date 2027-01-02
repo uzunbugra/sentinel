@@ -26,8 +26,8 @@ export function TechStack() {
           </h2>
           <p className="mt-4 text-muted leading-relaxed">
             Her katman, çözdüğü probleme en uygun teknolojiyle inşa edildi —
-            graf döngüleri için graf veritabanı, coğrafi hız için geo-spatial
-            önbellek, aklama örüntüleri için etiketli veriyle eğitilmiş model.
+            graf döngüleri için graf veritabanı, hesabın son konumu için bellekte
+            tutulan anahtar-değer deposu, aklama örüntüleri için etiketli veriyle eğitilmiş model.
           </p>
         </motion.div>
 

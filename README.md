@@ -19,7 +19,7 @@
 **SentinelFlow** is a graduation project: a real-time financial fraud detection and AML platform that analyzes streaming transactions and gives analysts an alert-to-case investigation workflow. It covers multi-layer fraud vectors including:
 
 - 🔄 **Money Laundering Rings (AML)**: Circular fund flow detection ($A \rightarrow B \rightarrow C \rightarrow A$) using graph algorithms.
-- ✈️ **Impossible Travel Anomalies**: Geo-spatial velocity validation across consecutive card/transfer events via Redis Geo.
+- ✈️ **Impossible Travel Anomalies**: Speed between the cities of two consecutive transfers of an account; Redis keeps its last location.
 - 🤖 **ML Fraud Scoring**: One LightGBM model trained offline on the SAML-D AML dataset, served by the API and the Kafka detector, with the top 5 feature contributions on every alert ([ML guide](docs/ml/README.md)).
 - 📋 **KYC & Sanctions Screening**: Name screening against a small built-in sample list in the style of the OFAC, EU, UN and PEP lists. The real lists are not included.
 
@@ -38,7 +38,7 @@ flowchart TB
 
     subgraph Detector["2. Detector Service (reads Kafka)"]
         GRAPH["Neo4j Engine\n(Money Rings)"]
-        GEO["Redis Geo Engine\n(Impossible Travel)"]
+        GEO["Location Check, Redis\n(Impossible Travel)"]
         NLP["Keyword Blacklist"]
         ML["Fraud Model\n(LightGBM, top 5 contributions)"]
     end
@@ -93,7 +93,7 @@ flowchart TB
 | Engine | Technology | Detection Strategy | Severity |
 | :--- | :--- | :--- | :--- |
 | **Circular Money Ring** | Neo4j Graph DB | Scans transaction topology for directed cyclic paths ($N$-hop loops) within 7-day windows (3 to 5 transfers). | 🔴 **CRITICAL** |
-| **Impossible Travel** | Redis GeoSpatial | Computes geographical distance & velocity between sequential card/transfer events. Flags $>900\text{ km/h}$. | 🟠 **HIGH** |
+| **Impossible Travel** | Redis + great-circle distance | Computes geographical distance & velocity between sequential card/transfer events. Flags $>900\text{ km/h}$. | 🟠 **HIGH** |
 | **Keyword Blacklist** | Keyword list | Looks for Turkish and English keywords in the transaction description (gambling, crypto, anonymity, urgency). | 🟡 **MEDIUM** – 🔴 **CRITICAL** |
 | **Fraud Model** | LightGBM (`fs-1`, 15 features) | Scores each transaction against the account history before it; alerts at the validation-chosen threshold (test PR-AUC 0.615, recall 0.667, precision 0.246). | 🟠 **HIGH** – 🔴 **CRITICAL** (score ≥ 0.85) |
 
@@ -105,7 +105,7 @@ flowchart TB
 - **Language**: Python 3.10+ (CI matrix: 3.10 / 3.11 / 3.12)
 - **API Framework**: FastAPI, Pydantic v2, Uvicorn
 - **ORM & Database**: SQLAlchemy 2.0 (psycopg2), Alembic, PostgreSQL 16
-- **Cache & Key-Value**: Redis 7.2
+- **Key-Value Store**: Redis 7.2
 
 ### Machine Learning & Data Science
 - **Fraud model**: one LightGBM binary classifier on the `fs-1` feature set, trained offline on SAML-D and served by the API and the Kafka detector (ADR `docs/adr/0003-ml-pipeline-v2.md`)
@@ -167,7 +167,7 @@ docker-compose ps
 | **Kafka Broker** | `9092` | Event Streaming Bus |
 | **Kafka UI** | `8080` | Web UI for Topic & Message Inspection |
 | **Neo4j Graph DB** | `7474` (HTTP), `7687` (Bolt) | Graph Database Browser |
-| **Redis Server** | `6379` | GeoSpatial Indexing & Caching |
+| **Redis Server** | `6379` | Last location of each account |
 | **Redis Commander** | `8081` | Web UI for Redis Key Exploration |
 | **Prometheus** | `9090` | Operational metrics & alert rules (`--profile monitoring`) |
 
@@ -326,6 +326,7 @@ sentinel/
 │   ├── kyc/                   # PEP & Sanctions Screening Engine
 │   ├── ml/                    # SAML-D dataset, fs-1 features, training, model serving
 │   ├── processor/             # Main Fraud Detector Engine (Neo4j, Redis, ML)
+│   ├── repository/, services/ # Database Queries & Workflow Rules
 │   └── dashboard/             # Streamlit Analyst Dashboard
 │
 └── tests/                     # Backend test suite (pytest)
@@ -346,7 +347,7 @@ Key configuration parameters (set in `.env`):
 | `KAFKA_TOPIC_ALERTS` | Generated alert topic | `alerts` |
 | `NEO4J_URI` | Neo4j Bolt URL | `bolt://localhost:7687` |
 | `NEO4J_USER` | Neo4j database user | `neo4j` |
-| `REDIS_HOST` | Redis cache host | `localhost` |
+| `REDIS_HOST` | Redis host | `localhost` |
 | `IMPOSSIBLE_TRAVEL_MAX_SPEED_KMH` | Max travel speed threshold ($km/h$) | `900` |
 | `IMPOSSIBLE_TRAVEL_MIN_DISTANCE_KM` | Closer cities raise no travel alert ($km$) | `150` |
 | `CIRCULAR_TRANSACTION_MIN_DEPTH` | Minimum money ring cycle length | `3` |

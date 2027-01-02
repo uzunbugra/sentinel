@@ -13,7 +13,7 @@ const LINES = [
   "kernel://sentinelflow",
   "kafka broker ........... OK",
   "neo4j graph ............ OK",
-  "redis geo .............. OK",
+  "redis .................. OK",
   "detectors [4] .......... ARMED",
 ]
 

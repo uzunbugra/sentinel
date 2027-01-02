@@ -9,11 +9,11 @@ bileşenler anlatılmıştır.
 flowchart LR
     subgraph Ingest["Veri Girişi"]
         GEN["sentinelflow-generate\n(sentetik üretici)"]
-        HTTP["HTTP besleyiciler\n(http_gen / replay)"]
+        HTTP["HTTP istemcileri\n(web demo formu, ingestor,\nreplay_transactions.py)"]
     end
 
     subgraph Bus["Mesajlaşma"]
-        KAFKA[("Kafka\ntransactions")]
+        KAFKA[("Kafka\ntransactions, alerts")]
     end
 
     subgraph Engine["Tespit Motoru"]
@@ -25,27 +25,28 @@ flowchart LR
     end
 
     subgraph Store["Kalıcılık"]
-        PG[("PostgreSQL\nalert / case / kullanıcı")]
+        PG[("PostgreSQL\nalarm / vaka / kullanıcı /\nhesap geçmişi")]
         NEO[("Neo4j\n:User -[:SENT]-> :User")]
-        RDS[("Redis\nkonum + geo indeksi")]
+        RDS[("Redis\nhesabın son konumu")]
     end
 
     subgraph Serve["Sunum"]
         API["FastAPI :8000\nREST + WebSocket"]
         WEB["Next.js :3000\n(frontend profili)"]
-        ST["Streamlit :8501\n(yerel çalışır)"]
+        ST["Streamlit :8501\n(compose dışında)"]
     end
 
     GEN --> KAFKA
-    HTTP -->|X-API-Key| API
-    KAFKA --> DET
+    HTTP -->|JWT veya X-API-Key| API
+    KAFKA -->|transactions| DET
+    DET -->|alerts| KAFKA
+    KAFKA -->|alerts| API & ST
     DET --> GRAPH & GEO & ML & KW
     GRAPH --> NEO
     GEO --> RDS
     DET --> PG
-    API --> PG & NEO & RDS
+    API --> PG & NEO & ML
     WEB -->|REST/WS| API
-    ST -->|REST| API
 ```
 
 ## 2. Modül Yapısı (gerçek)
@@ -56,12 +57,14 @@ src/sentinelflow/
 ├── auth/           # JWT (PyJWT), parola (passlib), rol bağımlılıkları
 ├── config/         # Pydantic-settings (.env) — Settings grupları
 ├── contracts/      # Domain Pydantic modelleri (Transaction, Alert, Case, User…)
-├── database/       # SQLAlchemy async modeller + PostgreSQL oturumu, Alembic (migrate.py)
-├── detectors/      # İnce CLI kabuğu (python -m sentinelflow.detectors)
+├── database/       # SQLAlchemy modelleri + PostgreSQL oturumu (psycopg2), Alembic (migrate.py)
 ├── generator/      # Sentetik işlem üretici (CLI: sentinelflow-generate)
 ├── ingestor/       # Kafka → API köprüsü (X-API-Key ile besler)
-├── kyc/            # PEP/yaptırım listesi taraması, CDD, risk skoru
+├── geo.py          # Şehirlerin konumu ve iki şehir arası mesafe
+├── kyc/            # PEP/yaptırım listesi taraması, risk skoru (cdd.py hiçbir uçta kullanılmıyor)
 ├── ml/             # SAML-D verisi, fs-1 özellikleri, eğitim, artifact, servis (ADR 0003)
+├── services/       # Vaka iş akışı ve kullanıcı yönetimi kuralları
+├── text.py         # Büyük/küçük harf ve Türkçe harf ayırmadan karşılaştırma
 ├── processor/      # Ana motor: detector, graph_engine, redis_geo, alert_writer
 ├── repository/     # Alert/Case/Event kalıcı katman soyutlamaları
 └── dashboard/      # Streamlit operasyon paneli (app.py + i18n)
