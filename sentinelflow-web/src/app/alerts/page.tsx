@@ -20,7 +20,7 @@ import {
   XCircle,
   Link as LinkIcon
 } from "lucide-react"
-import { formatDateTime, formatTime } from "@/lib/datetime"
+import { formatDateTime, formatAlertTime } from "@/lib/datetime"
 import { cn } from "@/lib/utils"
 import { apiRequest, canWrite } from "@/lib/auth"
 import type { AlertEvidence } from "@/lib/ml"
@@ -395,7 +395,7 @@ export default function AlertsPage() {
                               </span>
                               <span className="flex items-center gap-1">
                                 <Clock className="h-3 w-3" />
-                                {formatTime(alert.detected_at)}
+                                {formatAlertTime(alert.detected_at)}
                               </span>
                             </div>
                           </div>
