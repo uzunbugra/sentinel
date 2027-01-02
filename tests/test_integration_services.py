@@ -172,6 +172,13 @@ class TestGraphEngine:
 
         assert pay("A", "Shop") == pay("Shop", "Farm") == []
 
+    def test_a_ring_that_is_read_again_is_reported_by_the_same_payment(self, pay):
+        """After a crash Kafka delivers the last transactions once more."""
+        legs = [("A", "B"), ("B", "C"), ("C", "A")]
+        for _ in range(2):
+            rings = [pay(*leg, transaction_id=f"ITEST-AGAIN-{leg[0]}") for leg in legs]
+            assert [len(ring) for ring in rings] == [0, 0, 1]
+
     def test_repeated_payments_are_one_ring(self, pay):
         for amount in (100.0, 200.0):
             pay("A", "B", amount=amount)
