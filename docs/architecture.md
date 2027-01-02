@@ -131,7 +131,9 @@ Compose'da `--profile monitoring` ile açılan Prometheus (`http://localhost:909
   `alerts_total{fraud_type}`, `errors_total`, `processing_seconds` (bir işlemin gecikmesi) ve
   `component_up{component}` (Neo4j, Redis, model ve veritabanı; `0`: detector şu anda onsuz çalışıyor).
   Detector, açılışta hazır olmayan Neo4j ve Redis'i 1 dakika, PostgreSQL'i yanıt verene kadar bekler;
-  Neo4j ve Redis'e sonra da her 30 saniyede bir yeniden bağlanmayı dener.
+  Neo4j ve Redis'e sonra da her 30 saniyede bir yeniden bağlanmayı dener. İkisi çalışırken koparsa da
+  `component_up` `0` olur. O sırada gelen işlemler sonradan denetlenmez: Neo4j yokken ödeme grafa
+  eklenmez ve halka aranmaz, Redis yokken imkânsız seyahate bakılmaz; öbür kurallar ve model çalışır.
 
 Uyarı kuralları `config/prometheus_alerts.yml` içindedir ve Prometheus'un *Alerts* sayfasında
 görünür; e-posta veya mesaj gönderen bir Alertmanager yoktur. Detector başlatılmadıysa

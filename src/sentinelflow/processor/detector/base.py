@@ -39,6 +39,7 @@ class DetectorBase:
         _producer: Producer | None
         _graph_engine: GraphEngine | None
         _redis_client: RedisGeoClient | None
+        _unreachable: set[str]
         _scorer: TransactionScorer
         _alert_writer: AlertWriter | None
         _enable_postgres: bool

@@ -64,8 +64,8 @@ class DetectorMetrics(Collector):
             labels=["component"],
         )
         for component, ready in {
-            "graph": detector._graph_engine is not None,
-            "geo": detector._redis_client is not None,
+            "graph": detector._graph_engine is not None and "graph" not in detector._unreachable,
+            "geo": detector._redis_client is not None and "geo" not in detector._unreachable,
             "model": detector._scorer.service.is_loaded,
             "database": writer is not None,
         }.items():

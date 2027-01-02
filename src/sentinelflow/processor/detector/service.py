@@ -95,6 +95,8 @@ class FraudDetectorService(RuntimeMixin):
         self._graph_engine: GraphEngine | None = None
         self._redis_client: RedisGeoClient | None = None
         self._last_attempt = 0.0
+        # Connected once ("graph", "geo") but gone since; the client reconnects by itself
+        self._unreachable: set[str] = set()
 
         # Fraud model (ADR 0003 §8): same artifact and feature set as the API.
         # In a Kafka deployment the detector is the only ingestion path, so it
@@ -186,8 +188,22 @@ class FraudDetectorService(RuntimeMixin):
     def _retry_engines(self) -> None:
         """Between two transactions: try again to connect to what is missing."""
         missing = self._graph_engine is None or self._redis_client is None
-        if missing and time.monotonic() - self._last_attempt >= RETRY_SECONDS:
+        if not (missing or self._unreachable):
+            return
+        if time.monotonic() - self._last_attempt >= RETRY_SECONDS:
             self._connect_engines()
+            if (
+                "graph" in self._unreachable
+                and self._graph_engine
+                and self._graph_engine.is_connected
+            ):
+                self._unreachable.discard("graph")
+            if (
+                "geo" in self._unreachable
+                and self._redis_client
+                and self._redis_client.is_connected
+            ):
+                self._unreachable.discard("geo")
 
     def _init_history(self) -> None:
         """Load the stored account history; needs PostgreSQL (``_init_alert_writer``)."""

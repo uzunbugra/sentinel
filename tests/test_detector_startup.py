@@ -5,6 +5,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+import redis
+from neo4j.exceptions import ServiceUnavailable
 from sqlalchemy.exc import OperationalError
 
 from sentinelflow.processor.detector import FraudDetectorService, service
@@ -67,6 +69,35 @@ def test_neo4j_that_comes_late_is_used_without_a_restart(start) -> None:
         detector._retry_engines()
     assert parts.graph.attempts == 26
     assert parts.redis.attempts == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "error"),
+    [("graph", ServiceUnavailable("gone")), ("geo", redis.TimeoutError("slow"))],
+)
+def test_a_service_that_goes_away_is_reported_until_it_answers(start, name, error) -> None:
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise error
+
+    def up() -> float:
+        family = next(f for f in detector.metrics.collect() if f.name.endswith("component_up"))
+        return {s.labels["component"]: s.value for s in family.samples}[name]
+
+    detector, parts = start()
+    engine = detector._graph_engine if name == "graph" else detector._redis_client
+    engine.add_transaction = engine.check_impossible_travel = fail
+    engine.is_connected = False
+    assert up() == 1
+    transaction = {"sender_iban": "TR1", "sender_city": "Ankara", "amount": 1}
+    detector._check_circular_ring(transaction)
+    detector._check_impossible_travel(transaction)
+    assert up() == 0
+
+    for answers in (False, True):
+        engine.is_connected = answers
+        parts.clock.sleep(service.RETRY_SECONDS)
+        detector._retry_engines()
+        assert up() == answers
 
 
 def test_it_reads_nothing_without_the_database(start) -> None:

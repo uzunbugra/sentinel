@@ -166,7 +166,7 @@ class RedisGeoClient:
         try:
             self._client.ping()
             return True
-        except redis.ConnectionError:
+        except (redis.ConnectionError, redis.TimeoutError):
             return False
 
     def close(self) -> None:
